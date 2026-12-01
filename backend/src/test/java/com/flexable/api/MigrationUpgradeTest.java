@@ -32,7 +32,7 @@ class MigrationUpgradeTest {
 	void freshDatabaseIncludesWitchCatAndBothUiExtensions() {
 		var database = database();
 		var flyway = current(database);
-		assertThat(flyway.migrate().targetSchemaVersion).isEqualTo("30");
+		assertThat(flyway.migrate().targetSchemaVersion).isEqualTo("31");
 		flyway.validate();
 		assertExtensionsAndWitchCat(new JdbcTemplate(database));
 	}
@@ -71,7 +71,7 @@ class MigrationUpgradeTest {
 		jdbc.update("insert into daily_budgets(user_id,budget_date,daily_budget) values(2,CURRENT_DATE - 2,30000)");
 
 		var flyway = current(database);
-		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17);
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(18);
 		flyway.validate();
 		assertThat(jdbc.queryForObject("select checksum from flyway_schema_history where version='13'", Integer.class))
 			.isEqualTo(deployedChecksum);
@@ -120,7 +120,7 @@ class MigrationUpgradeTest {
 		var oldWallets = jdbc.queryForList("select * from coin_wallets order by user_id");
 		var oldOutfits = jdbc.queryForList("select * from user_outfits order by user_id,outfit_id");
 		var flyway = current(database);
-		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(4);
 		flyway.validate();
 		assertThat(jdbc.queryForList("select user_id from user_outfits where outfit_id='outfit-06' order by user_id", Long.class))
 			.containsExactly(1L, 3L, 4L);
@@ -157,7 +157,7 @@ class MigrationUpgradeTest {
 			+ "values(1,6,'EXPENSE',3000,'CU 광운',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)");
 
 		var flyway = current(database);
-		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+		assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
 		flyway.validate();
 		String order = "select name from categories where user_id=? and type=? order by sort_order, id";
 		assertThat(jdbc.queryForList(order, String.class, 1, "EXPENSE")).containsExactly("식비", "카페", "쇼핑", "교통",

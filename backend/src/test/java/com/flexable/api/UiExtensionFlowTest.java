@@ -21,10 +21,19 @@ import com.jayway.jsonpath.JsonPath;
 @SpringBootTest
 @AutoConfigureMockMvc
 class UiExtensionFlowTest {
+    /** 예산은 2026-10-30 기준으로 검사한다. 토큰 만료는 실제 시각으로 검사하므로 가입(토큰 발급)만 지금 시각에 한다. */
+    static class TestClock extends Clock {
+        static final Instant FIXED=Instant.parse("2026-10-30T03:00:00Z");
+        volatile boolean real;
+        @Override public ZoneId getZone(){return ZoneOffset.UTC;}
+        @Override public Clock withZone(ZoneId zone){return Clock.fixed(instant(),zone);}
+        @Override public Instant instant(){return real?Instant.now():FIXED;}
+    }
     @TestConfiguration static class Time {
-        @Bean @Primary Clock testClock(){return Clock.fixed(Instant.parse("2026-10-30T03:00:00Z"),ZoneOffset.UTC);}
+        @Bean @Primary TestClock testClock(){return new TestClock();}
     }
     @Autowired MockMvc mvc;
+    @Autowired TestClock clock;
     @Autowired JdbcTemplate jdbc;
     static final String PASSWORD="UiTest1234";
     MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request,String token,String body){
@@ -33,7 +42,9 @@ class UiExtensionFlowTest {
         return request;
     }
     String signup() throws Exception {
-        return read(mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"ui-"+UUID.randomUUID()+"@example.com\",\"password\":\""+PASSWORD+"\",\"agreeTerms\":true,\"agreePrivacy\":true}")).andExpect(status().isCreated()).andReturn(),"$.accessToken");
+        clock.real=true;
+        try { return read(mvc.perform(post("/api/v1/auth/signup").contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"ui-"+UUID.randomUUID()+"@example.com\",\"password\":\""+PASSWORD+"\",\"agreeTerms\":true,\"agreePrivacy\":true}")).andExpect(status().isCreated()).andReturn(),"$.accessToken"); }
+        finally { clock.real=false; }
     }
     <T>T read(MvcResult result,String path)throws Exception{return JsonPath.read(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8),path);}
     List<Integer> ids(String token,String type)throws Exception{return read(mvc.perform(auth(get("/api/v1/categories?type="+type),token,null)).andReturn(),"$[*].id");}

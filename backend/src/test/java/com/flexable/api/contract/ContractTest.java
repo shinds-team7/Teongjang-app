@@ -248,6 +248,7 @@ class ContractTest {
 		app(auth(get("/api/v1/budget/settings"), token), 404);
 		app(auth(get("/api/v1/budget/today"), token), 404);
 		app(auth(get("/api/v1/budget/seed-money"), token), 404);
+		app(auth(get("/api/v1/budget/income"), token), 404);
 		app(auth(get("/api/v1/budget/day-weights"), token), 404);
 		app(auth(json(put("/api/v1/budget/day-weights"), "{\"preset\":\"WEEKEND\"}"), token), 404);
 		app(auth(json(put("/api/v1/budget/settings"), "{\"balance\":1000,\"payday\":40,\"incomeAmount\":0}"), token), 400);
@@ -262,6 +263,10 @@ class ContractTest {
 		app(auth(get("/api/v1/budget/today"), token), 200);
 		app(auth(get("/api/v1/budget/seed-money"), token), 200);
 		app(auth(json(post("/api/v1/budget/seed-money/entries"), "{\"cycleEnd\":\"2026-09-25\",\"choice\":\"GOAL\"}"), token), 409);
+		app(auth(get("/api/v1/budget/income"), token), 200);
+		app(auth(json(post("/api/v1/budget/income"), "{\"payday\":\"2026-09-25\",\"record\":true}"), token), 409);
+		app(auth(json(post("/api/v1/budget/income"), "{\"payday\":\"2026-09-25\"}"), token), 400);
+		app(auth(json(post("/api/v1/budget/income"), "{\"payday\":\"2026-09-25\",\"record\":true,\"amount\":0}"), token), 400);
 		app(auth(json(post("/api/v1/budget/seed-money/transfers"), "{\"amount\":1}"), token), 201);
 		app(auth(json(post("/api/v1/budget/seed-money/transfers"), "{\"amount\":0}"), token), 400);
 		app(auth(json(put("/api/v1/budget/seed-money/base"), "{\"base\":10}"), token), 200);

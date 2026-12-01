@@ -526,6 +526,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budget/income": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 수입일 확인 — 이번 수입일 예정 수입이 들어왔는지 물을지(docs/policies.md §11) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["Income"];
+                401: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** 수입일 확인에 답한다. record=true면 그 수입일 날짜의 수입 거래로 기록(수입일당 한 번) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description 지금 pending.payday와 같아야 한다
+                         */
+                        payday: string;
+                        /** @description false면 기록 없이 이번 수입일은 다시 묻지 않는다 */
+                        record: boolean;
+                        /**
+                         * Format: int64
+                         * @description record=true일 때 실제 받은 금액. 없으면 예정 수입액
+                         */
+                        amount?: number;
+                    };
+                };
+            };
+            responses: {
+                200: components["responses"]["Income"];
+                400: components["responses"]["Error"];
+                401: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                409: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/budget/seed-money": {
         parameters: {
             query?: never;
@@ -2160,7 +2223,7 @@ export interface components {
     schemas: {
         Error: {
             /** @enum {string} */
-            code: "VALIDATION_FAILED" | "UNAUTHORIZED" | "INVALID_CREDENTIALS" | "SOCIAL_ACCOUNT" | "OAUTH_CODE_INVALID" | "NOT_FOUND" | "BUDGET_NOT_SET" | "BUDGET_INCOME_CHANGED" | "EMAIL_UNAVAILABLE" | "CATEGORY_DUPLICATE" | "CATEGORY_DEFAULT" | "SEED_NOT_PENDING" | "OUTFIT_NOT_FOR_SALE" | "OUTFIT_OWNED" | "OUTFIT_LOCKED" | "COINS_NOT_ENOUGH" | "REFERRAL_CODE_INVALID" | "REFERRAL_ALREADY" | "LINK_CODE_INVALID" | "LINK_NOT_FOUND" | "TOO_MANY_ATTEMPTS" | "AD_NOT_REWARDED" | "CHAT_UNAVAILABLE" | "CHAT_FAILED" | "STATEMENT_PASSWORD" | "STATEMENT_UNSUPPORTED" | "INTERNAL_ERROR";
+            code: "VALIDATION_FAILED" | "UNAUTHORIZED" | "INVALID_CREDENTIALS" | "SOCIAL_ACCOUNT" | "OAUTH_CODE_INVALID" | "NOT_FOUND" | "BUDGET_NOT_SET" | "BUDGET_INCOME_CHANGED" | "EMAIL_UNAVAILABLE" | "CATEGORY_DUPLICATE" | "CATEGORY_DEFAULT" | "SEED_NOT_PENDING" | "INCOME_NOT_PENDING" | "OUTFIT_NOT_FOR_SALE" | "OUTFIT_OWNED" | "OUTFIT_LOCKED" | "COINS_NOT_ENOUGH" | "REFERRAL_CODE_INVALID" | "REFERRAL_ALREADY" | "LINK_CODE_INVALID" | "LINK_NOT_FOUND" | "TOO_MANY_ATTEMPTS" | "AD_NOT_REWARDED" | "CHAT_UNAVAILABLE" | "CHAT_FAILED" | "STATEMENT_PASSWORD" | "STATEMENT_UNSUPPORTED" | "INTERNAL_ERROR";
             message: string;
             /** @description VALIDATION_FAILED에서 필드별 문장 */
             fields?: {
@@ -2513,6 +2576,29 @@ export interface components {
                 minDays: number;
                 minWeekdays: number;
             };
+        };
+        /**
+         * @example {
+         *       "pending": {
+         *         "payday": "2026-12-01",
+         *         "amount": 2500000
+         *       }
+         *     }
+         */
+        Income: {
+            /** @description 확인할 수입일. 없으면 null */
+            pending: {
+                /**
+                 * Format: date
+                 * @description 이번 정산 주기를 시작한 수입일(주말·공휴일이면 다음 평일)
+                 */
+                payday: string;
+                /**
+                 * Format: int64
+                 * @description 예정 수입액
+                 */
+                amount: number;
+            } | null;
         };
         /**
          * @example {
@@ -2958,6 +3044,15 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["SeedMoney"];
+            };
+        };
+        /** @description 수입일 확인 */
+        Income: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Income"];
             };
         };
         /** @description 카테고리 */

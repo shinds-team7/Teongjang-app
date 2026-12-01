@@ -43,3 +43,4 @@
 | 2026-11-07 | [오류 기록: 운영 DB 테이블 error_events](2026-11-07-error-events.md) |
 | 2026-11-14 | [거래내역서 PDF를 서버에서 읽어 검토 없이 모두 저장](2026-11-14-statement-pdf-import.md) |
 | 2026-11-14 | [다른 카드사 결제 알림: 개발자용 원문 확인과 카드사별 단계 추가](2026-11-14-dev-notification-capture.md) |
+| 2026-12-02 | [수입일 확인 후 예정 수입 기록](2026-12-02-payday-income-check.md) |

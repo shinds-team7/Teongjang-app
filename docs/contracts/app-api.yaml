@@ -237,6 +237,34 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /budget/income:
+    get:
+      tags: [budget]
+      summary: 수입일 확인 — 이번 수입일 예정 수입이 들어왔는지 물을지(docs/policies.md §11)
+      responses:
+        '200': { $ref: '#/components/responses/Income' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [budget]
+      summary: 수입일 확인에 답한다. record=true면 그 수입일 날짜의 수입 거래로 기록(수입일당 한 번)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payday, record]
+              properties:
+                payday: { type: string, format: date, description: '지금 pending.payday와 같아야 한다' }
+                record: { type: boolean, description: 'false면 기록 없이 이번 수입일은 다시 묻지 않는다' }
+                amount: { type: integer, format: int64, minimum: 1, description: 'record=true일 때 실제 받은 금액. 없으면 예정 수입액' }
+      responses:
+        '200': { $ref: '#/components/responses/Income' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /budget/seed-money:
     get:
       tags: [budget]
@@ -1007,6 +1035,11 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/SeedMoney' }
+    Income:
+      description: 수입일 확인
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Income' }
     Category:
       description: 카테고리
       content:
@@ -1037,7 +1070,7 @@ components:
         code:
           type: string
           enum: [VALIDATION_FAILED, UNAUTHORIZED, INVALID_CREDENTIALS, SOCIAL_ACCOUNT, OAUTH_CODE_INVALID, NOT_FOUND,
-            BUDGET_NOT_SET, BUDGET_INCOME_CHANGED, EMAIL_UNAVAILABLE, CATEGORY_DUPLICATE, CATEGORY_DEFAULT, SEED_NOT_PENDING,
+            BUDGET_NOT_SET, BUDGET_INCOME_CHANGED, EMAIL_UNAVAILABLE, CATEGORY_DUPLICATE, CATEGORY_DEFAULT, SEED_NOT_PENDING, INCOME_NOT_PENDING,
             OUTFIT_NOT_FOR_SALE, OUTFIT_OWNED, OUTFIT_LOCKED, COINS_NOT_ENOUGH, REFERRAL_CODE_INVALID,
             REFERRAL_ALREADY, LINK_CODE_INVALID, LINK_NOT_FOUND, TOO_MANY_ATTEMPTS, AD_NOT_REWARDED, CHAT_UNAVAILABLE, CHAT_FAILED,
             STATEMENT_PASSWORD, STATEMENT_UNSUPPORTED, INTERNAL_ERROR]
@@ -1288,6 +1321,22 @@ components:
           - { id: WEEKEND, weights: [12, 12, 12, 12, 14, 19, 19] }
           - { id: WEEKDAY, weights: [16, 16, 16, 16, 16, 10, 10] }
         record: { from: '2026-09-29', to: '2026-10-26', days: 28, weekdays: 7, minDays: 7, minWeekdays: 3 }
+    Income:
+      type: object
+      required: [pending]
+      additionalProperties: false
+      properties:
+        pending:
+          type: object
+          nullable: true
+          description: 확인할 수입일. 없으면 null
+          required: [payday, amount]
+          additionalProperties: false
+          properties:
+            payday: { type: string, format: date, description: '이번 정산 주기를 시작한 수입일(주말·공휴일이면 다음 평일)' }
+            amount: { type: integer, format: int64, description: '예정 수입액' }
+      example:
+        pending: { payday: '2026-12-01', amount: 2500000 }
     SeedMoney:
       type: object
       required: [base, saved, total, monthlyGoal, movable, pending, entries]
