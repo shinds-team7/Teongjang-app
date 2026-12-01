@@ -68,7 +68,7 @@ public final class ShinhanStatementParser {
 			}
 			else if (!COLUMNS.matcher(line).find() && !FOOTER.matcher(line).matches()) {
 				// 날짜가 깨진 거래 줄 등. 버리면 거래가 빠진 채 저장되므로 전체를 거절한다.
-				throw new UnreadableStatementException("읽지 못한 줄 (" + rows.size() + "번째 거래 다음)");
+				throw new UnreadableStatementException("신한: 읽지 못한 줄 (" + rows.size() + "번째 거래 다음)", line);
 			}
 		}
 		checkBalances(rows);
