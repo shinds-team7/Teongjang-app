@@ -287,6 +287,12 @@ class ContractTest {
 		web(json(put("/internal/v1/web-links/" + linkId + "/seed-money"), "{\"total\":2000000}"), 200);
 		web(json(put("/internal/v1/web-links/" + linkId + "/seed-money"), "{\"total\":0}"), 400);
 
+		// 수입일 다음 날: 확인할 수입일이 있고, 답하면 사라진다(policies §11)
+		clock.seoulNoon("2026-10-27");
+		String payday = read(app(auth(get("/api/v1/budget/income"), token), 200), "$.pending.payday");
+		app(auth(json(post("/api/v1/budget/income"), "{\"payday\":\"" + payday + "\",\"record\":true,\"amount\":1900000}"), token), 200);
+		app(auth(get("/api/v1/budget/income"), token), 200);
+
 		clock.now = Instant.now();
 		app(auth(get("/api/v1/me/web-links"), token), 200);
 		web(json(post("/internal/v1/web-links"), "{\"code\":\"ZZZZZZ\"}"), 400);

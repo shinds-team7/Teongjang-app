@@ -74,6 +74,10 @@ public class BudgetSettings {
 	}
 
     public void changeIncome(long amount, int payday, Instant now) {
+        if (payday != this.payday) {
+            // 수입일이 바뀌면 지난 답은 새 수입일과 맞지 않으므로 지운다(policies §11).
+            this.incomeAnsweredOn = null;
+        }
         this.incomeAmount = amount;
         this.payday = payday;
         this.updatedAt = now;

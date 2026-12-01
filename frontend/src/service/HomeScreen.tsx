@@ -181,7 +181,8 @@ export function HomeScreen() {
           <>
             {income.data?.pending && (
               <IncomeCheckCard
-                key={income.data.pending.payday}
+                // 같은 수입일에 예정 금액이 바뀌면 입력칸도 새 금액으로 시작한다
+                key={`${income.data.pending.payday}:${income.data.pending.amount}`}
                 pending={income.data.pending}
                 onDone={() => {
                   income.retry();
