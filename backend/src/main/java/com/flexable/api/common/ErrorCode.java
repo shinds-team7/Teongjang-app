@@ -15,6 +15,7 @@ public enum ErrorCode {
 	CATEGORY_DUPLICATE(HttpStatus.CONFLICT, "같은 이름의 카테고리가 이미 있어요"),
 	CATEGORY_DEFAULT(HttpStatus.CONFLICT, "기본 카테고리는 삭제할 수 없어요"),
 	SEED_NOT_PENDING(HttpStatus.CONFLICT, "이미 반영했거나 반영할 수 있는 기간이 지났어요"),
+	INCOME_NOT_PENDING(HttpStatus.CONFLICT, "이미 답했거나 확인할 수입일이 아니에요"),
 	OUTFIT_NOT_FOR_SALE(HttpStatus.CONFLICT, "코인으로 살 수 없는 코스튬이에요"),
 	OUTFIT_OWNED(HttpStatus.CONFLICT, "이미 가진 코스튬이에요"),
 	OUTFIT_LOCKED(HttpStatus.CONFLICT, "아직 열리지 않은 코스튬이에요"),

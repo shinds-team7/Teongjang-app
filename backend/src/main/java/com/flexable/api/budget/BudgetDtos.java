@@ -119,6 +119,19 @@ public final class BudgetDtos {
 			List<DayPresetItem> presets, DayRecordInfo record) {
 	}
 
+	/** 수입일 확인(policies §11). 확인할 수입일이 없으면 pending이 null. */
+	public record IncomeResponse(IncomePending pending) {
+	}
+
+	public record IncomePending(LocalDate payday, long amount) {
+	}
+
+	/** record=true면 amount(없으면 예정 수입액)를 그 수입일의 수입 거래로 기록, false면 기록 없이 건너뛴다. */
+	public record IncomeAnswerRequest(@NotNull(message = "수입일이 필요해요") LocalDate payday,
+			@NotNull(message = "기록할지 골라 주세요") Boolean record,
+			@Min(value = 1, message = "금액은 1원 이상이어야 해요") @Max(value = MAX_AMOUNT, message = "금액이 너무 커요") Long amount) {
+	}
+
 	/** 예정 지출이 있는 날짜의 하루 예산(몫 + 예정 금액). */
 	public record DayPlan(LocalDate date, long planned, long budget) {
 	}

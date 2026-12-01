@@ -27,12 +27,13 @@ import { levelName } from "@/components/LevelIcon";
 import { TodayHeroView } from "@/components/TodayHeroView";
 import { colors } from "@/theme";
 import { SeedMoneyCard } from "./SeedMoneyCard";
+import { IncomeCheckCard } from "./IncomeCheckCard";
 import { DayBudgets } from "@/components/DayBudgets";
 import { SwipePager } from "@/components/SwipePager";
 import { useSeedReminderSetting } from "./reminderSetting";
 import { cancelSeedReminder, scheduleSeedReminder } from "./seedReminder";
 import { ErrorNotice, Loading, money, useResource } from "./ui";
-import type { CoinReward, SeedMoney, Today } from "./types";
+import type { CoinReward, Income, SeedMoney, Today } from "./types";
 import { publishWallet, useWallet } from "./wallet";
 import { useServerExtensions } from "./serverExtensions";
 import { afterSplashHidden } from "./splashVisibility";
@@ -42,6 +43,8 @@ export function HomeScreen() {
   const result = useResource<Today>("/budget/today");
   // Seed money is the hero's second page, swiped in from the right.
   const seed = useResource<SeedMoney>("/budget/seed-money");
+  // 수입일 확인(서버가 이 기능 전이면 오류라 카드를 그리지 않는다)
+  const income = useResource<Income>("/budget/income");
   const [basis, setBasis] = useState(false);
   const [attendance, setAttendance] = useState(false);
   const [splashHidden, setSplashHidden] = useState(false);
@@ -176,6 +179,17 @@ export function HomeScreen() {
         <ErrorNotice error={result.error} retry={result.retry} />
         {s && status && (
           <>
+            {income.data?.pending && (
+              <IncomeCheckCard
+                // 같은 수입일에 예정 금액이 바뀌면 입력칸도 새 금액으로 시작한다
+                key={`${income.data.pending.payday}:${income.data.pending.amount}`}
+                pending={income.data.pending}
+                onDone={() => {
+                  income.retry();
+                  result.retry();
+                }}
+              />
+            )}
             <CharacterStage
               level={status.level}
               character={

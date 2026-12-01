@@ -23,6 +23,7 @@ export type BudgetSettings = Required<Omit<S["SettingsRequest"], "seedBase">> &
   Pick<S["SettingsRequest"], "seedBase">;
 export type SeedChoice = S["SeedChoice"];
 export type SeedMoney = S["SeedMoney"];
+export type Income = S["Income"];
 export type Today = S["Today"];
 export type DayPreset = S["DayPreset"];
 export type DayWeights = S["DayWeights"];

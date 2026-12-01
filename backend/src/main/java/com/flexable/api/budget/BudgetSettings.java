@@ -1,6 +1,7 @@
 package com.flexable.api.budget;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -52,6 +53,10 @@ public class BudgetSettings {
 	@Column(name = "day_weights_chosen_at")
 	private Instant dayWeightsChosenAt;
 
+	/** 예정 수입을 기록했거나 건너뛴 수입일(policies §11). 그 수입일까지는 다시 묻지 않는다. */
+	@Column(name = "income_answered_on")
+	private LocalDate incomeAnsweredOn;
+
 	protected BudgetSettings() {
 	}
 
@@ -69,6 +74,10 @@ public class BudgetSettings {
 	}
 
     public void changeIncome(long amount, int payday, Instant now) {
+        if (payday != this.payday) {
+            // 수입일이 바뀌면 지난 답은 새 수입일과 맞지 않으므로 지운다(policies §11).
+            this.incomeAnsweredOn = null;
+        }
         this.incomeAmount = amount;
         this.payday = payday;
         this.updatedAt = now;
@@ -89,6 +98,15 @@ public class BudgetSettings {
 		this.dayPreset = days.preset().name();
 		this.dayWeights = DayWeights.encode(days.weights());
 		this.dayWeightsChosenAt = now;
+	}
+
+	public LocalDate getIncomeAnsweredOn() {
+		return incomeAnsweredOn;
+	}
+
+	/** 수입일 확인에 답했다. 웹 연동에 넘기는 값이 아니라 updatedAt은 그대로 둔다. */
+	public void answerIncome(LocalDate payday) {
+		this.incomeAnsweredOn = payday;
 	}
 
 	public Instant getDayWeightsChosenAt() {

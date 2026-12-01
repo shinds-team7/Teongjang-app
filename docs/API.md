@@ -32,6 +32,7 @@
 | 409 | `CATEGORY_DUPLICATE` | 같은 종류에 같은 이름 카테고리 존재 |
 | 409 | `CATEGORY_DEFAULT` | 기본 카테고리는 삭제 불가 |
 | 409 | `SEED_NOT_PENDING` | 시드머니 반영: 이미 반영했거나 그 주기를 반영할 수 있는 기간이 지남 |
+| 409 | `INCOME_NOT_PENDING` | 수입일 확인: 이미 답했거나 지금 확인할 수입일이 아님 |
 | 409 | `OUTFIT_NOT_FOR_SALE` | 코스튬 구매: 레벨 코스튬이거나 판매하지 않는 상품 |
 | 409 | `OUTFIT_OWNED` | 코스튬 구매: 이미 가진 상품 |
 | 409 | `OUTFIT_LOCKED` | 코스튬 적용: 사지 않았거나 레벨이 안 된 코스튬 |
@@ -317,6 +318,28 @@ state와 loginCode는 주입 Clock 기준 메모리 저장소에 보관하고 �
 ```
 
 - 시드머니 기록 시트 맨 아래 [시드머니 수정]이 쓴다. 모아둔 돈(`seedBase`)만 바꾸고 반영·보낸 기록과 예산 계산은 그대로다. 0 이상 1조 미만, 아니면 400, 예산 설정 전 404 `BUDGET_NOT_SET`
+
+## 수입일 확인
+
+[policies §11](policies.md). 예정 수입액은 저절로 기록하지 않고, 수입일이 지나면 묻는다.
+
+### `GET /budget/income` → 200
+
+```json
+{ "pending": { "payday": "2026-12-01", "amount": 2500000 } }
+```
+
+- 확인할 수입일이 없으면 `pending`이 null. 예산 미설정이면 404 `BUDGET_NOT_SET`
+
+### `POST /budget/income` → 200 (응답은 GET과 같음, 답한 뒤라 `pending`은 null)
+
+```json
+{ "payday": "2026-12-01", "record": true, "amount": 2300000 }
+```
+
+- `payday`는 지금 `pending.payday`와 같아야 한다. 다르거나 이미 답했으면 409 `INCOME_NOT_PENDING`
+- `record: true`면 그 수입일 0시의 수입 거래("월 수입")를 만든다. `amount`가 없으면 예정 수입액, 있으면 1원 이상 1조 미만. `record: false`면 기록 없이 답만 저장
+- 수입일마다 한 번(설정 행 잠금 + 답한 수입일 `income_answered_on`)
 
 ## 카테고리
 
