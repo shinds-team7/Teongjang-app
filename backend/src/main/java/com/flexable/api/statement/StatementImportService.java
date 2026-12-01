@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,11 @@ import com.flexable.api.user.UserRepository;
  */
 @Service
 public class StatementImportService {
+
+	private static final Logger log = LoggerFactory.getLogger(StatementImportService.class);
+
+	/** 형식을 알아보지 못했을 때 모양을 남길 앞쪽 줄 수 */
+	private static final int HEAD_LINES = 6;
 
 	static final int TITLE_MAX = 40;
 	static final int MAX_ROWS = 5000;
@@ -69,14 +76,20 @@ public class StatementImportService {
 	public ParsedStatement read(byte[] pdf, String password) {
 		List<String> lines = reader.lines(pdf, password);
 		try {
-			ParsedStatement parsed = parseAny(lines)
-				.orElseThrow(() -> new ApiException(ErrorCode.STATEMENT_UNSUPPORTED));
+			ParsedStatement parsed = parseAny(lines).orElseThrow(() -> {
+				// 어느 은행 형식도 아님. 원문 대신 앞쪽 줄의 모양만 남긴다(글자·숫자를 가림).
+				log.warn("Statement format not recognized: lines={} head={}", lines.size(),
+						lines.stream().limit(HEAD_LINES).map(UnreadableStatementException::shape).toList());
+				return new ApiException(ErrorCode.STATEMENT_UNSUPPORTED);
+			});
 			if (parsed.rows().size() > MAX_ROWS) {
 				throw new ApiException(ErrorCode.STATEMENT_UNSUPPORTED, "거래가 너무 많아요. 기간을 나눠서 올려 주세요");
 			}
 			return parsed;
 		}
 		catch (UnreadableStatementException e) {
+			// 지원하는 은행 형식인데 거절했다. 이유와 읽지 못한 줄의 모양만 남긴다(거래 내용은 남기지 않음).
+			log.warn("Statement rejected: {}", e.getMessage());
 			throw new ApiException(ErrorCode.STATEMENT_UNSUPPORTED);
 		}
 	}

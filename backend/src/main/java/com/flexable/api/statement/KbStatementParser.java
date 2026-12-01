@@ -81,7 +81,7 @@ public final class KbStatementParser {
 				continue;
 			}
 			if (!COLUMNS.matcher(line).find() && !FOOTER.matcher(line).matches()) {
-				throw new UnreadableStatementException("읽지 못한 줄 (" + rows.size() + "번째 거래 다음)");
+				throw new UnreadableStatementException("KB: 읽지 못한 줄 (" + rows.size() + "번째 거래 다음)", line);
 			}
 		}
 		ShinhanStatementParser.checkBalances(rows);

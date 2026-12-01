@@ -121,4 +121,14 @@ class ShinhanStatementParserTest {
 			.orElseThrow();
 		assertThat(p.rows()).hasSize(2);
 	}
+
+	@Test
+	void 읽지_못한_줄은_모양만_남기고_원문은_남기지_않는다() {
+		assertThatThrownBy(() -> ShinhanStatementParser.parse(statement(
+				"20261031 09:00:00 CMS 공동 12,000 0 홍길동보험 235,500 본점")))
+			.isInstanceOf(UnreadableStatementException.class)
+			.hasMessageContaining("모양=[99999999 99:99:99 aaa 가가 99,999 9 가가가가가 999,999 가가]")
+			.hasMessageNotContaining("홍길동")
+			.hasMessageNotContaining("12,000");
+	}
 }
