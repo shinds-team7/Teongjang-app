@@ -85,7 +85,8 @@ public class IncomePoster {
 			after = s.getIncomePostedOn();
 		}
 		List<LocalDate> list = new ArrayList<>();
-		for (YearMonth ym = YearMonth.from(after); !ym.isAfter(YearMonth.from(today)); ym = ym.plusMonths(1)) {
+		// 전달 수입일이 주말·공휴일로 이번 달에 밀려 올 수 있어 한 달 앞부터 본다.
+		for (YearMonth ym = YearMonth.from(after).minusMonths(1); !ym.isAfter(YearMonth.from(today)); ym = ym.plusMonths(1)) {
 			LocalDate d = BudgetCalculator.incomeDayIn(ym, s.getPayday());
 			if (d.isAfter(after) && !d.isAfter(today) && !list.contains(d)) {
 				list.add(d);
