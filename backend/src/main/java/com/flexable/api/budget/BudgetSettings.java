@@ -53,9 +53,9 @@ public class BudgetSettings {
 	@Column(name = "day_weights_chosen_at")
 	private Instant dayWeightsChosenAt;
 
-	/** 예정 수입을 기록했거나 건너뛴 수입일(policies §11). 그 수입일까지는 다시 묻지 않는다. */
-	@Column(name = "income_answered_on")
-	private LocalDate incomeAnsweredOn;
+	/** 예정 수입 자동 기록을 마친 마지막 수입일(policies §11). 이 날짜까지는 다시 기록하지 않는다. */
+	@Column(name = "income_posted_on")
+	private LocalDate incomePostedOn;
 
 	protected BudgetSettings() {
 	}
@@ -73,10 +73,10 @@ public class BudgetSettings {
 		this.updatedAt = now;
 	}
 
-    public void changeIncome(long amount, int payday, Instant now) {
+    public void changeIncome(long amount, int payday, Instant now, LocalDate today) {
         if (payday != this.payday) {
-            // 수입일이 바뀌면 지난 답은 새 수입일과 맞지 않으므로 지운다(policies §11).
-            this.incomeAnsweredOn = null;
+            // 수입일을 바꾼 날까지의 새 수입일은 거슬러 올라가 기록하지 않는다(policies §11).
+            this.incomePostedOn = today;
         }
         this.incomeAmount = amount;
         this.payday = payday;
@@ -100,13 +100,13 @@ public class BudgetSettings {
 		this.dayWeightsChosenAt = now;
 	}
 
-	public LocalDate getIncomeAnsweredOn() {
-		return incomeAnsweredOn;
+	public LocalDate getIncomePostedOn() {
+		return incomePostedOn;
 	}
 
-	/** 수입일 확인에 답했다. 웹 연동에 넘기는 값이 아니라 updatedAt은 그대로 둔다. */
-	public void answerIncome(LocalDate payday) {
-		this.incomeAnsweredOn = payday;
+	/** 이 수입일까지 예정 수입을 기록했다. 웹 연동에 넘기는 값이 아니라 updatedAt은 그대로 둔다. */
+	public void markIncomePosted(LocalDate payday) {
+		this.incomePostedOn = payday;
 	}
 
 	public Instant getDayWeightsChosenAt() {

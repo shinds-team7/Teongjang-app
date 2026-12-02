@@ -55,6 +55,7 @@ public class FixedExpensePoster {
 	private final SettingsRepository settings;
 	private final FixedExpenseRepository fixed;
 	private final FixedExpensePostingRepository postings;
+	private final IncomePoster income;
 	private final TransactionRepository transactions;
 	private final CategoryRepository categories;
 	private final TransactionTemplate tx;
@@ -63,7 +64,8 @@ public class FixedExpensePoster {
 
 	public FixedExpensePoster(SettingsRepository settings, FixedExpenseRepository fixed,
 			FixedExpensePostingRepository postings, TransactionRepository transactions, CategoryRepository categories,
-			PlatformTransactionManager txManager, Clock clock, AppProperties props) {
+			IncomePoster income, PlatformTransactionManager txManager, Clock clock, AppProperties props) {
+		this.income = income;
 		this.settings = settings;
 		this.fixed = fixed;
 		this.postings = postings;
@@ -99,6 +101,8 @@ public class FixedExpensePoster {
 		if (s == null) {
 			return;
 		}
+		// 수입일이 된 예정 수입도 같은 잠금 안에서 기록한다(policies §11).
+		income.post(s, today);
 		List<FixedExpense> items = fixed.findOrdered(userId);
 		if (items.isEmpty()) {
 			return;

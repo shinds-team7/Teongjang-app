@@ -1,60 +1,71 @@
 {
-  "policy": "docs/policies.md §11 수입일 확인",
-  "note": "API로 검사한다. start 날 정오(서울)에 예산을 설정(잔액 기준 시각 = 그때)하고, date 날 정오에 수입일 확인을 조회·답한다. answer가 없으면 조회만 한다.",
+  "policy": "docs/policies.md §11 수입일 자동 기록",
+  "note": "API로 검사한다. start 날 정오(서울)에 예산을 설정(잔액 기준 시각 = 그때)한다. visits 날마다 정오에 오늘 쓸 수 있는 돈을 조회하고(자동 기록이 이때 일어남), 마지막으로 date 날 정오에 조회해 start~date 사이 수입 거래와 추정 잔액을 본다. manual은 그날 정오에 직접 기록하는 수입, deleteAuto는 date 조회 뒤 자동 기록을 지우고 다시 조회.",
   "cases": [
     {
-      "name": "수입일이 지나면 예정 수입액을 묻고, [기록]하면 수입 거래로 추정 잔액에 들어감",
+      "name": "수입일이 지나 조회하면 예정 수입액이 그 수입일 날짜의 수입 거래로 들어감",
       "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
       "start": "2026-11-20", "date": "2026-12-02",
-      "pending": { "payday": "2026-12-01", "amount": 2500000 },
-      "answer": { "record": true },
-      "after": { "estimatedBalance": 2800000, "incomeTransactions": 1 }
+      "incomes": [{ "date": "2026-12-01", "amount": 2500000 }], "estimatedBalance": 2800000
     },
     {
-      "name": "실제 받은 금액이 다르면 그 금액으로 기록",
+      "name": "수입일 당일에도 기록",
       "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
       "start": "2026-11-20", "date": "2026-12-01",
-      "pending": { "payday": "2026-12-01", "amount": 2500000 },
-      "answer": { "record": true, "amount": 2300000 },
-      "after": { "estimatedBalance": 2600000, "incomeTransactions": 1 }
+      "incomes": [{ "date": "2026-12-01", "amount": 2500000 }], "estimatedBalance": 2800000
     },
     {
-      "name": "건너뛰면 기록 없이 이번 수입일은 다시 묻지 않음",
+      "name": "수입일 전에는 기록하지 않음",
       "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
-      "start": "2026-11-20", "date": "2026-12-02",
-      "pending": { "payday": "2026-12-01", "amount": 2500000 },
-      "answer": { "record": false },
-      "after": { "estimatedBalance": 300000, "incomeTransactions": 0 }
+      "start": "2026-11-20", "date": "2026-11-30",
+      "incomes": [], "estimatedBalance": 300000
     },
     {
       "name": "수입일이 주말·공휴일이면 다음 평일(12-25 성탄절, 26·27 주말 → 12-28)",
       "settings": { "balance": 300000, "payday": 25, "incomeAmount": 2500000 },
-      "start": "2026-12-10", "date": "2026-12-28",
-      "pending": { "payday": "2026-12-28", "amount": 2500000 }
+      "start": "2026-12-10", "visits": ["2026-12-27"], "date": "2026-12-28",
+      "incomes": [{ "date": "2026-12-28", "amount": 2500000 }], "estimatedBalance": 2800000
     },
     {
-      "name": "수입일 전에는 묻지 않음",
-      "settings": { "balance": 300000, "payday": 25, "incomeAmount": 2500000 },
-      "start": "2026-12-10", "date": "2026-12-24",
-      "pending": null
-    },
-    {
-      "name": "수입일 당일이나 그 뒤에 잔액을 입력했으면 이미 들어 있다고 보고 묻지 않음",
+      "name": "수입일 당일이나 그 뒤에 잔액을 입력했으면 이미 들어 있다고 보고 기록하지 않음",
       "settings": { "balance": 2800000, "payday": 1, "incomeAmount": 2500000 },
       "start": "2026-12-01", "date": "2026-12-02",
-      "pending": null
+      "incomes": [], "estimatedBalance": 2800000
     },
     {
-      "name": "예정 수입액이 0원이면 묻지 않음",
+      "name": "예정 수입액이 0원이면 기록하지 않음",
       "settings": { "balance": 300000, "payday": 1, "incomeAmount": 0 },
       "start": "2026-11-20", "date": "2026-12-02",
-      "pending": null
+      "incomes": [], "estimatedBalance": 300000
     },
     {
-      "name": "답하지 않은 지난 수입일은 다음 수입일이 오면 묻지 않음(이번 수입일만)",
+      "name": "처음에는 가장 최근 수입일 하나만(지난달 수입을 몰아서 만들지 않음)",
       "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
       "start": "2026-10-20", "date": "2026-12-02",
-      "pending": { "payday": "2026-12-01", "amount": 2500000 }
+      "incomes": [{ "date": "2026-12-01", "amount": 2500000 }], "estimatedBalance": 2800000
+    },
+    {
+      "name": "그 뒤로는 앱을 열지 않은 달의 수입일도 모두 기록(1-1 신정 → 1-4)",
+      "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
+      "start": "2026-11-20", "visits": ["2026-12-02"], "date": "2027-02-03",
+      "incomes": [
+        { "date": "2026-12-01", "amount": 2500000 },
+        { "date": "2027-01-04", "amount": 2500000 },
+        { "date": "2027-02-01", "amount": 2500000 }
+      ],
+      "estimatedBalance": 7800000
+    },
+    {
+      "name": "수입일에 같은 금액을 직접 기록해 두었으면 새로 만들지 않음",
+      "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
+      "start": "2026-11-20", "manual": [{ "date": "2026-12-01", "amount": 2500000 }], "date": "2026-12-02",
+      "incomes": [{ "date": "2026-12-01", "amount": 2500000 }], "estimatedBalance": 2800000
+    },
+    {
+      "name": "자동 기록을 지우면 다시 만들지 않음",
+      "settings": { "balance": 300000, "payday": 1, "incomeAmount": 2500000 },
+      "start": "2026-11-20", "date": "2026-12-02", "deleteAuto": true,
+      "incomes": [], "estimatedBalance": 300000
     }
   ]
 }

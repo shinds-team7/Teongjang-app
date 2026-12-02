@@ -132,7 +132,7 @@ public class BudgetService {
         if (s.getIncomeAmount() != req.expectedIncomeAmount() || s.getPayday() != req.expectedPayday()) {
             throw new ApiException(ErrorCode.BUDGET_INCOME_CHANGED);
         }
-        s.changeIncome(req.incomeAmount(), req.payday(), clock.instant());
+        s.changeIncome(req.incomeAmount(), req.payday(), clock.instant(), LocalDate.now(clock.withZone(zone)));
         return toResponse(s, userId);
     }
 

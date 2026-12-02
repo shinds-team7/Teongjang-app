@@ -324,6 +324,7 @@ class ApiFlowTest {
 	}
 
 	@Test
+	// 고정지출 기록만 보려고 예정 수입액은 0(수입일 자동 기록은 IncomePolicyTest)
 	void fixedExpensesArePostedAsTransactions() throws Exception {
 		String token = signup("fixed@example.com");
 		LocalDate from = todayDate.minusDays(40);
@@ -332,7 +333,7 @@ class ApiFlowTest {
 		String range = "?from=" + from + "&to=" + today;
 		// 40일 전 잔액, 오늘 날짜 월세 → 지난달과 오늘 두 번 나갔다
 		String settings = """
-				{"balance":1000000,"balanceAt":"%s","payday":%d,"incomeAmount":2400000,
+				{"balance":1000000,"balanceAt":"%s","payday":%d,"incomeAmount":0,
 				 "fixedExpenses":[{"name":"월세","amount":450000,"day":%d}]}
 				""".formatted(OffsetDateTime.now(SEOUL).minusDays(40), payday, todayDate.getDayOfMonth());
 		mvc.perform(json(put("/api/v1/budget/settings"), token, settings)).andExpect(status().isOk());
@@ -360,7 +361,7 @@ class ApiFlowTest {
 		mvc.perform(json(delete("/api/v1/transactions/" + older), token, null)).andExpect(status().isNoContent());
 		mvc.perform(json(get("/api/v1/transactions" + range), token, null)).andExpect(jsonPath("$.items", hasSize(1)));
 		mvc.perform(json(put("/api/v1/budget/settings"), token, """
-				{"balance":550000,"payday":%d,"incomeAmount":2400000,
+				{"balance":550000,"payday":%d,"incomeAmount":0,
 				 "fixedExpenses":[{"name":"월세","amount":450000,"day":%d}]}
 				""".formatted(payday, todayDate.getDayOfMonth()))).andExpect(status().isOk());
 		mvc.perform(json(get("/api/v1/transactions" + range), token, null)).andExpect(jsonPath("$.items", hasSize(1)));
@@ -374,7 +375,7 @@ class ApiFlowTest {
 		OffsetDateTime balanceAt = OffsetDateTime.now(SEOUL).minusDays(40);
 		String rent = "{\"name\":\"월세\",\"amount\":450000,\"day\":" + day + "}";
 		String settings = """
-				{"balance":2000000,"balanceAt":"%s","payday":25,"incomeAmount":2400000,
+				{"balance":2000000,"balanceAt":"%s","payday":25,"incomeAmount":0,
 				 "fixedExpenses":[%s,{"name":"Netflix","amount":17000,"day":%d},{"name":"netflix","amount":17000,"day":%d}]}
 				""";
 		// 같은 이름 두 개, 대소문자만 다른 이름 두 개 — 모두 따로 기록된다
@@ -411,7 +412,7 @@ class ApiFlowTest {
 		// 자동 기록 도입 전에 설정한 사용자: 도입 이후 날짜만 기록한다
 		String old = signup("fixed-old@example.com");
 		mvc.perform(json(put("/api/v1/budget/settings"), old, """
-				{"balance":1000000,"balanceAt":"%s","payday":25,"incomeAmount":2400000,
+				{"balance":1000000,"balanceAt":"%s","payday":25,"incomeAmount":0,
 				 "fixedExpenses":[{"name":"월세","amount":450000,"day":%d}]}
 				""".formatted(OffsetDateTime.now(SEOUL).minusDays(40), day))).andExpect(status().isOk());
 		jdbc.update("update budget_settings set fixed_posting_since = ? where user_id = (select id from users where email = ?)",
@@ -426,7 +427,7 @@ class ApiFlowTest {
 		String range = "?from=" + todayDate.minusDays(40) + "&to=" + today;
 		OffsetDateTime balanceAt = OffsetDateTime.now(SEOUL).minusDays(40);
 		String settings = """
-				{"balance":1000000,"balanceAt":"%s","payday":25,"incomeAmount":2400000,
+				{"balance":1000000,"balanceAt":"%s","payday":25,"incomeAmount":0,
 				 "fixedExpenses":[{"name":"%s","amount":450000,"day":%d}]}
 				""";
 		// 40일 전 잔액, 오늘 날짜 월세 → 지난달과 오늘 두 번 기록

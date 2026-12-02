@@ -1,6 +1,7 @@
 package com.flexable.api.budget;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -12,6 +13,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -34,7 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * docs/policies.md §11 예시 표 = tests/policy/income.json. 케이스마다 새 회원으로 start 날 정오(서울)에 예산을 설정하고,
- * date 날 정오에 수입일 확인을 조회·답한다.
+ * visits·date 날 정오에 오늘 쓸 수 있는 돈을 조회해(이때 자동 기록) 수입 거래와 추정 잔액을 본다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -96,36 +99,46 @@ class IncomePolicyTest {
 		String token = signup();
 		clock.seoulNoon(c.get("start").asString());
 		call(put("/api/v1/budget/settings"), token, settings(c.get("settings")), 200);
-
+		if (c.has("manual")) {
+			long category = JSON.readTree(mvc.perform(get("/api/v1/categories").param("type", "INCOME")
+				.header("Authorization", "Bearer " + token)).andReturn().getResponse()
+				.getContentAsString(StandardCharsets.UTF_8)).get(0).get("id").asLong();
+			for (JsonNode m : c.get("manual")) {
+				clock.seoulNoon(m.get("date").asString());
+				ObjectNode tx = JSON.createObjectNode().put("type", "INCOME").put("amount", m.get("amount").asLong())
+					.put("categoryId", category).put("title", "월급")
+					.put("occurredAt", m.get("date").asString() + "T12:00:00+09:00");
+				call(post("/api/v1/transactions"), token, tx.toString(), 201);
+			}
+		}
+		if (c.has("visits")) {
+			for (JsonNode v : c.get("visits")) {
+				clock.seoulNoon(v.asString());
+				call(get("/api/v1/budget/today"), token, null, 200);
+			}
+		}
 		clock.seoulNoon(c.get("date").asString());
-		JsonNode income = call(get("/api/v1/budget/income"), token, null, 200);
-		JsonNode pending = c.get("pending");
-		if (pending.isNull()) {
-			assertThat(income.get("pending").isNull()).as("확인할 수입일 없음").isTrue();
-			return;
+		call(get("/api/v1/budget/today"), token, null, 200);
+		if (c.has("deleteAuto") && c.get("deleteAuto").asBoolean()) {
+			for (JsonNode t : incomes(token, c)) {
+				call(delete("/api/v1/transactions/" + t.get("id").asLong()), token, null, 204);
+			}
 		}
-		JsonNode p = income.get("pending");
-		assertThat(p.get("payday").asString()).isEqualTo(pending.get("payday").asString());
-		assertThat(p.get("amount").asLong()).isEqualTo(pending.get("amount").asLong());
-		if (!c.has("answer")) {
-			return;
-		}
-
-		ObjectNode body = ((ObjectNode) c.get("answer").deepCopy()).put("payday", p.get("payday").asString());
-		JsonNode answered = call(post("/api/v1/budget/income"), token, body.toString(), 200);
-		assertThat(answered.get("pending").isNull()).isTrue();
-		assertThat(call(get("/api/v1/budget/income"), token, null, 200).get("pending").isNull()).as("다시 묻지 않음")
-			.isTrue();
-		// 같은 수입일에 두 번 답하면 409(기록이 두 번 생기지 않음)
-		call(post("/api/v1/budget/income"), token, body.toString(), 409);
-
-		JsonNode ex = c.get("after");
 		JsonNode today = call(get("/api/v1/budget/today"), token, null, 200);
-		assertThat(today.get("estimatedBalance").asLong()).isEqualTo(ex.get("estimatedBalance").asLong());
-		String day = p.get("payday").asString();
-		JsonNode list = call(get("/api/v1/transactions").param("from", day).param("to", day).param("type", "INCOME"),
-				token, null, 200);
-		assertThat(list.get("items").size()).isEqualTo(ex.get("incomeTransactions").asInt());
+
+		List<String> actual = new ArrayList<>();
+		for (JsonNode t : incomes(token, c)) {
+			actual.add(t.get("occurredAt").asString().substring(0, 10) + " " + t.get("amount").asLong());
+		}
+		List<String> expected = new ArrayList<>();
+		c.get("incomes").forEach(i -> expected.add(i.get("date").asString() + " " + i.get("amount").asLong()));
+		assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+		assertThat(today.get("estimatedBalance").asLong()).isEqualTo(c.get("estimatedBalance").asLong());
+	}
+
+	private JsonNode incomes(String token, JsonNode c) throws Exception {
+		return call(get("/api/v1/transactions").param("from", c.get("start").asString())
+			.param("to", c.get("date").asString()).param("type", "INCOME"), token, null, 200).get("items");
 	}
 
 	private static String settings(JsonNode s) {
@@ -156,6 +169,6 @@ class IncomePolicyTest {
 		var res = mvc.perform(req).andReturn().getResponse();
 		String text = res.getContentAsString(StandardCharsets.UTF_8);
 		assertThat(res.getStatus()).as(text).isEqualTo(status);
-		return JSON.readTree(text);
+		return text.isEmpty() ? JSON.nullNode() : JSON.readTree(text);
 	}
 }

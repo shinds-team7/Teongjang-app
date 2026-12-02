@@ -108,7 +108,7 @@ class SeedMoneyFlowTest {
 		}
 	}
 
-	private static final String SETTINGS = "{\"balance\":1000000,\"payday\":26,\"incomeAmount\":2000000,"
+	private static final String SETTINGS = "{\"balance\":1000000,\"payday\":26,\"incomeAmount\":0,"
 			+ "\"cardUnpaid\":50000,\"fixedExpenses\":[],\"protectedItems\":[{\"name\":\"적금\",\"amount\":300000}]";
 
 	private String link(String token) throws Exception {

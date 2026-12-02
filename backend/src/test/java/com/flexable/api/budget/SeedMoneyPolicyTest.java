@@ -128,7 +128,7 @@ class SeedMoneyPolicyTest {
 		ObjectNode body = JSON.createObjectNode()
 			.put("balance", s.get("balance").asLong())
 			.put("payday", s.get("payday").asInt())
-			.put("incomeAmount", 2_000_000)
+			.put("incomeAmount", 0) // 시드머니만 본다(수입일 자동 기록은 §11)
 			.put("cardUnpaid", s.get("cardUnpaid").asLong())
 			.put("seedBase", s.get("seedBase").asLong());
 		ArrayNode fixed = body.putArray("fixedExpenses");
