@@ -31,23 +31,10 @@ public class BudgetController {
 
 	private final BudgetService service;
 	private final SeedMoneyService seedMoney;
-	private final IncomeService income;
 
-	public BudgetController(BudgetService service, SeedMoneyService seedMoney, IncomeService income) {
+	public BudgetController(BudgetService service, SeedMoneyService seedMoney) {
 		this.service = service;
 		this.seedMoney = seedMoney;
-		this.income = income;
-	}
-
-	@GetMapping("/income")
-	BudgetDtos.IncomeResponse income(@AuthenticationPrincipal Jwt jwt) {
-		return income.get(CurrentUser.id(jwt));
-	}
-
-	@PostMapping("/income")
-	BudgetDtos.IncomeResponse answerIncome(@AuthenticationPrincipal Jwt jwt,
-			@Valid @RequestBody BudgetDtos.IncomeAnswerRequest req) {
-		return income.answer(CurrentUser.id(jwt), req);
 	}
 
 	@GetMapping("/settings")

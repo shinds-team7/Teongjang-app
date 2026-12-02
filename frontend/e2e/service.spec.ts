@@ -797,60 +797,6 @@ test("onboarding saves the money already set aside, and the payday prompt moves 
   });
 });
 
-test("payday income check: the home asks whether the expected income came in and records it only when asked (pending answer mocked)", async ({
-  page,
-}) => {
-  await signup(page, email());
-  await page.getByLabel("생활비 잔액 (원)", { exact: true }).fill("300000");
-  for (let i = 0; i < 3; i++)
-    await page.getByRole("button", { name: "다음", exact: true }).click();
-  await expect(
-    page.getByText("매달 얼마씩 저축할까요?", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "완료", exact: true }).click();
-  await expect(page).toHaveURL(/\/onboarding\/done$/);
-  await page.getByRole("button", { name: "홈으로", exact: true }).click();
-  await expect(page).toHaveURL(/\/home$/);
-  await closeGift(page);
-  // A real payday needs a finished cycle, so the pending answer is mocked; the POST body is what matters.
-  const question = "12월 1일 수입이 들어왔나요?";
-  const bodies: unknown[] = [];
-  await page.route(`${apiBase}/budget/income`, (route) => {
-    if (route.request().method() === "POST") {
-      bodies.push(route.request().postDataJSON());
-      return route.fulfill({ json: { pending: null } });
-    }
-    return route.fulfill({
-      json: {
-        pending: bodies.length
-          ? null
-          : { payday: "2026-12-01", amount: 2500000 },
-      },
-    });
-  });
-  await page.reload();
-  await expect(page.getByText(question, { exact: true })).toBeVisible();
-  await expect(
-    page.getByText(/예정 수입 2,500,000원을 수입으로 기록하면/),
-  ).toBeVisible();
-  await page.screenshot({ path: "test-results/service-income-check.png" });
-  // A different amount is typed and recorded as is; cancel goes back without saving.
-  await page.getByRole("button", { name: "금액이 달라요", exact: true }).click();
-  await page.getByRole("button", { name: "취소", exact: true }).click();
-  expect(bodies).toEqual([]);
-  await page.getByRole("button", { name: "금액이 달라요", exact: true }).click();
-  await page
-    .getByLabel("실제로 받은 금액 (원)", { exact: true })
-    .fill("2300000");
-  await page
-    .getByRole("button", { name: "이 금액으로 기록", exact: true })
-    .click();
-  await expect(page.getByText(question, { exact: true })).toBeHidden();
-  expect(bodies).toEqual([
-    { payday: "2026-12-01", record: true, amount: 2300000 },
-  ]);
-});
-
 test("seed money card: + sends money from the current budget, the card opens the history with an edit button at the bottom", async ({
   page,
 }) => {
