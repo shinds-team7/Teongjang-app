@@ -471,6 +471,8 @@ class ContractTest {
     @Test
     void incomeProposalsNeverWriteAndUpdateOnlyRequestedFields() throws Exception {
         String token = signup();
+        // Issue both JWTs before freezing the business date; validation uses real time.
+        String other = signup();
         clock.seoulNoon("2026-11-09");
         app(auth(json(put("/api/v1/budget/settings"), SETTINGS), token), 200);
         MvcResult created = incomeAsk(token, new ChatModel.IncomeCall("TRANSACTION", "CREATE", "용돈", "2026-11-09", null, 50000L, null, null, null, null));
@@ -488,7 +490,6 @@ class ContractTest {
         assertThat(read(saved, "$.memo")).isEqualTo("보존할 비밀 메모");
         assertThat(read(saved, "$.title")).isEqualTo("용돈");
         assertThat(read(saved, "$.occurredAt")).contains("11:00:00");
-        String other = signup();
         assertThat(read(incomeAsk(other, call), "$.action")).isEqualTo("null");
         app(auth(json(post("/api/v1/transactions"), "{\"type\":\"INCOME\",\"title\":\"용돈\",\"amount\":60000,\"categoryId\":" + categoryId + "}"), token), 201);
         var ambiguous = new ChatModel.IncomeCall("TRANSACTION", "UPDATE", null, null, null, 70000L, null, null, null, "용돈");
