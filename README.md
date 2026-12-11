@@ -1,75 +1,69 @@
-# Flex-able 텅장관리
+# 텅장관리
 
-사회초년생을 위한 생활비 관리 앱 — 잔액·수입일·고정지출과 직접 기록한 거래로
-**오늘 쓸 수 있는 돈**을 계산해 보여준다.
+**다음 월급날까지, 오늘 얼마 써도 될까?**
 
-신한 DS 금융SW아카데미 7팀
+텅장관리는 다음 수입일까지 쓸 생활비를 계산해 주는 예산 관리 앱입니다. 잔액에서 카드값, 고정지출, 예정 지출, 저축할 돈을 고려해 오늘과 이번 주에 얼마를 쓸 수 있는지 보여줍니다.
 
-- 웹: https://project2-flex-sh.vercel.app (서비스·약관 등 공개 페이지)
-- 데스크톱 웹사이트·앱 시연: https://flexable-web-delta.vercel.app (시연은 `/m`, 저장소 [`shinds-team7/flexable-web`](https://github.com/shinds-team7/flexable-web))
-- Android: Google Play 출시(2.1.0)
-- iPhone: App Store 첫 제출 준비 중([`docs/ios-release.md`](docs/ios-release.md))
+**[Google Play에서 설치](https://play.google.com/store/apps/details?id=com.flexable.app&hl=ko)** · [앱 둘러보기](https://solpa.shinhanacademy.co.kr/info-app) · [개인정보처리방침](https://project2-flex-sh.vercel.app/privacy)
+
+## 화면 미리보기
+
+| 오늘의 예산 | 소비 분석 | 시드머니 |
+| :---: | :---: | :---: |
+| <img src="docs/play-store/screenshots/02-home.png" width="180" alt="하루와 주간 예산을 보여주는 홈 화면"> | <img src="docs/play-store/screenshots/04-analysis.png" width="180" alt="카테고리별 소비를 보여주는 분석 화면"> | <img src="docs/play-store/screenshots/08-seed-money.png" width="180" alt="모아둔 돈에 반영할 금액을 고르는 화면"> |
+
+*예시 데이터로 촬영한 화면입니다. 설치 버전에 따라 UI가 다를 수 있습니다.*
 
 ## 주요 기능
 
-- 이메일·카카오·Google 가입·로그인(iPhone은 이메일만)
-- 초기 예산 설정: 잔액, 수입일·수입액, 고정지출, 카드 미결제액, 모아둔 돈, 매달 저축할 돈
-- 홈: 오늘·이번 주 쓸 수 있는 돈, 다음 수입일까지 남은 생활비, 예산을 지킨 만큼 성장하는 캐릭터
-- 거래 직접 기록·수정·삭제, 카테고리 관리, 고정지출 자동 기록
-- 소비 분석(기간별 카테고리 합계), 계정·데이터 삭제
-- 시드머니(모아둔 돈 + 수입일 전날 반영 기록), 앱에서만 쓰는 코인·코스튬 상점·추천 코드, 웹사이트 연동(선택 동의)
-- 예정 지출, 거래내역서 PDF 가져오기, AI 메이트(Gemini, 지출·수입·일정 제안은 확인 뒤 저장)
-- Android 전용: 카드 결제 알림 자동 기록(지원 카드 앱, 선택), 스크린샷 가져오기, 상시 예산 알림, 음성 입력, 광고 보상
+- **하루·주간 예산:** 다음 수입일까지 남은 생활비를 한눈에 봅니다. 평일과 주말에 쓰는 돈이 다르면 요일별로 배분 비중을 바꿀 수 있습니다.
+- **예정 지출:** 아직 결제하지 않은 약속비도 미리 빼 두고, 실제로 쓴 돈과 구분해 관리합니다.
+- **거래 가져오기:** 직접 입력하거나 지원하는 거래내역서 PDF를 가져올 수 있습니다. Android에서는 지원 카드 앱의 결제 알림을 선택적으로 기록하고, 거래내역 스크린샷에서 읽은 내용을 확인한 뒤 저장할 수 있습니다.
+- **소비 분석과 저축:** 달력과 카테고리별 분석으로 돈을 어디에 썼는지 보고, 남긴 돈은 시드머니로 따로 기록합니다. 예산을 지키며 모은 앱 내 코인으로 캐릭터를 꾸밀 수 있습니다.
+- **AI 메이트:** 예산과 소비 기록에 대해 질문할 수 있습니다. AI가 제안한 거래나 일정은 사용자가 확인한 뒤 반영됩니다.
 
-계좌 연결, 정산은 시연(웹사이트 저장소의 `/m`)에만 있다. 전체 목록과 구현 근거는 [`docs/FEATURES.md`](docs/FEATURES.md).
+예산은 사용자가 입력한 잔액과 거래 기록을 기준으로 계산됩니다. 텅장관리는 은행 계좌를 직접 연결하거나 돈을 이체하지 않습니다.
 
-## 구성
+## 코드 구조
 
-```text
-Android·iPhone 앱 ─┐
-                  ├─ HTTPS ─▶ API 서버 (Spring Boot, EC2 + Docker + Caddy) ─▶ MySQL (RDS)
-웹 (Vercel) ───────┘           https://flex-able-sh.duckdns.org/api/v1
-```
+이 저장소에는 **앱과 앱 API**가 함께 있습니다. 텅장관리의 시드머니를 가져와 금융 선택을 연습하는 웹 서비스는 [Solpa 저장소](https://github.com/shinds-team7/Solpa-web)에 있습니다.
 
-| 영역 | 기술 | 디렉토리 |
-|---|---|---|
-| 앱·웹 | Expo SDK 57, React Native 0.86, Expo Router, TypeScript | [`frontend/`](frontend/README.md) |
-| API | Spring Boot 4.1, Java 21, Spring Security(JWT), JPA, Flyway | [`backend/`](backend/README.md) |
-| DB | MySQL 8 (로컬은 H2) | `backend/src/main/resources/db/migration` |
-| 배포 | Vercel(웹), EAS Build·Update(앱), EC2 + RDS(API) | [`docs/HANDOFF.md`](docs/HANDOFF.md) |
+| 경로 | 역할 | 주요 기술 |
+| --- | --- | --- |
+| [`frontend/`](frontend/) | 앱 화면과 API 클라이언트 | Expo, React Native, Expo Router, TypeScript |
+| [`backend/`](backend/) | 예산 계산, 거래 기록, 소비 분석 API | Java 21, Spring Boot, Spring Data JPA, Flyway, MySQL |
+| [`docs/`](docs/) | 기능, 예산 계산 규칙과 API 계약 | Markdown, OpenAPI |
 
-"오늘 쓸 수 있는 돈"은 서버가 계산한 값이 최종값이다(계산식은 [`docs/API.md`](docs/API.md) `GET /budget/today`).
+앱은 서버에서 계산한 예산을 화면에 표시합니다. 수입일 경계와 예정 지출 반영 기준은 [예산 정책](docs/policies.md), 요청·응답은 [API 명세](docs/contracts/app-api.yaml)에서 확인할 수 있습니다.
 
-## 로컬에서 실행
+## 로컬에서 실행하기
 
-JDK 21, Node 22 이상이 필요하다.
+**JDK 21, Node.js 22, npm**이 필요합니다. 브라우저에서 실행할 때는 Android SDK나 별도 MySQL이 필요하지 않습니다.
+
+터미널 1: 앱 API를 H2로 실행합니다.
 
 ```bash
-# 1) API 서버 — MySQL 없이 H2 파일 DB로 뜬다 (http://localhost:8080)
-cd backend
+git clone https://github.com/shinds-team7/Teongjang-app.git
+cd Teongjang-app/backend
 ./gradlew bootRun --args='--spring.profiles.active=local'
+```
 
-# 2) 웹 — 다른 터미널에서 (http://localhost:8081)
-cd frontend
+[API 상태 확인](http://localhost:8080/api/v1/health)에서 서버가 열렸는지 확인합니다.
+
+터미널 2: 저장소의 `frontend/`에서 웹 화면을 실행합니다.
+
+```bash
 npm ci
-cp .env.example .env.local      # API 주소 = http://localhost:8080
+cp .env.example .env.local
 npm run web
 ```
 
-검증 명령(타입 검사, 린트, 백엔드 테스트, E2E)은 [`AGENTS.md`](AGENTS.md) "검증 명령".
+[localhost:8081](http://localhost:8081)에서 테스트 계정으로 가입해 예산 설정부터 해 볼 수 있습니다. Windows PowerShell에서는 `./gradlew` 대신 `./gradlew.bat`, `cp` 대신 `Copy-Item`을 사용하세요. 카드 결제 알림과 스크린샷 OCR은 Android 빌드에서 확인해야 합니다.
 
-웹 제품의 기능·화면·데이터 계획과 개발 책임은 [flexable-web 제품 문서](https://github.com/shinds-team7/flexable-web/blob/main/docs/product/README.md)에서 관리한다. 웹 서버는 flexable-web `backend/`에 따로 있고, 이 저장소 `backend/`는 앱 API와 웹 연동 API(`weblink` 패키지: 앱의 연동 코드 발급·연동 목록·해제, 웹 서버 전용 `/internal/v1/web-links/*`의 연동 생성·회원 정보·시드머니 조회·해제)를 맡는다([앱·웹 서비스 경계](https://github.com/shinds-team7/flexable-web/blob/main/docs/product/04-service-boundaries.md)).
+## 테스트와 피드백
 
-## 처음 보는 사람이 읽는 순서
+- 프런트엔드 (`frontend/`): `npm run typecheck`, `npm run lint`, `npm run test:unit`
+- 백엔드 (`backend/`): `./gradlew test`
+- 버그나 제안은 [GitHub Issues](https://github.com/shinds-team7/Teongjang-app/issues)에 남겨 주세요. 앱 버전과 재현 순서를 적되, 실명·거래 내역·계좌정보는 제외해 주세요.
 
-1. [`docs/FEATURES.md`](docs/FEATURES.md) — 지금 되는 기능, 시연에만 있는 기능, 아직 없는 기능
-2. [`AGENTS.md`](AGENTS.md) — 기준 문서, 작업 절차(Issue → PR), 검증 명령 (AI 도구도 이 파일을 읽는다). 폴더 구조·의존 방향·배포 갈래는 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
-3. [`docs/API.md`](docs/API.md) — API와 "오늘 쓸 수 있는 돈" 계산식
-4. [`frontend/README.md`](frontend/README.md), [`backend/README.md`](backend/README.md) — 영역별 실행·구조
-5. [`docs/HANDOFF.md`](docs/HANDOFF.md) — 배포·출시 현황과 다음 할 일
-
-| 문서 | 내용 |
-|---|---|
-| [`docs/play-store/`](docs/play-store/README.md) | Google Play 제출 자료, 개인정보처리방침·이용약관 원문 |
-| [`docs/bug-transaction-edit-blank-screen.md`](docs/bug-transaction-edit-blank-screen.md) | Android 저장 후 빈 화면 버그 분석과 재발 방지 규칙 |
-| [`flexable-guide`](https://github.com/shinds-team7/flexable-guide) (팀 비공개 저장소) | 앱·웹 코드 학습 가이드. 2026-11-07에 `docs/learning-guide`에서 옮김 |
+신한 DS 금융SW 아카데미 7기 7팀의 프로젝트입니다.
