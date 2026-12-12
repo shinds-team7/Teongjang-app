@@ -211,6 +211,13 @@ test("ad notices are dropped from the queue without a problem entry or any reque
       title: "[KB국민카드] 이벤트",
       body: " (광고) 체크카드 더 이용하고 선물 받기",
     },
+    {
+      ...notice(),
+      id: "ad3",
+      packageName: "com.kbcard.cxh.appcard",
+      title: "[광고] KB Pay 이벤트",
+      body: "체크카드 결제 혜택을 확인하세요",
+    },
   ];
   const result = await importPaymentNotices(ads, e.deps);
   assert.equal(result.saved, 0);
@@ -218,6 +225,7 @@ test("ad notices are dropped from the queue without a problem entry or any reque
   assert.deepEqual(e.calls, [
     ["ack", "ad1"],
     ["ack", "ad2"],
+    ["ack", "ad3"],
   ]);
   // "광고"가 가운데에 있는 승인 알림은 광고로 보지 않는다
   const approval = environment();
@@ -226,6 +234,17 @@ test("ad notices are dropped from the queue without a problem entry or any reque
     approval.deps,
   );
   assert.equal(ok.saved, 1);
+});
+
+test("unrecognized notices with mismatched ad brackets stay queued for review", async () => {
+  for (const marker of ["(광고]", "[광고)"]) {
+    const e = environment();
+    const n = { ...notice(), title: marker + " 결제 안내", body: "결제 안내" };
+    const result = await importPaymentNotices([n], e.deps);
+    assert.deepEqual(e.calls, [], marker);
+    assert.equal(result.problems.length, 1, marker);
+    assert.equal(result.problems[0].id, n.id);
+  }
 });
 
 test("automatic import persists the exact request before sending and acknowledges only after success", async () => {

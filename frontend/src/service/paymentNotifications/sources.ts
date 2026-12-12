@@ -18,13 +18,10 @@ export const CARD_PACKAGES: Record<string, CardBrand> = {
   "nh.smart.nhallonepay": "NH", // NH pay(2025-03 NH농협카드 앱을 통합)
 };
 
-/**
- * 광고 알림. 정보통신망법상 광고성 정보는 제목·본문 맨 앞에 "(광고)"를 적어야 해서 이 표시로 가른다.
- * 결제 알림이 아니므로 확인 목록에 남기지 않고 대기열에서 바로 지운다.
- */
+/** 제목이나 본문 맨 앞에 (광고) 또는 [광고] 표시가 있는지 확인한다. */
 export function isAdNotice(notice: Pick<PaymentNotice, "title" | "body">) {
   return [notice.title, notice.body].some((text) =>
-    /^\s*[(\[]\s*광고\s*[)\]]/.test(text ?? ""),
+    /^\s*(?:\(\s*광고\s*\)|\[\s*광고\s*\])/.test(text ?? ""),
   );
 }
 
