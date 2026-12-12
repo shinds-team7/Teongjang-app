@@ -18,6 +18,13 @@ export const CARD_PACKAGES: Record<string, CardBrand> = {
   "nh.smart.nhallonepay": "NH", // NH pay(2025-03 NH농협카드 앱을 통합)
 };
 
+/** 제목이나 본문 맨 앞에 (광고) 또는 [광고] 표시가 있는지 확인한다. */
+export function isAdNotice(notice: Pick<PaymentNotice, "title" | "body">) {
+  return [notice.title, notice.body].some((text) =>
+    /^\s*(?:\(\s*광고\s*\)|\[\s*광고\s*\])/.test(text ?? ""),
+  );
+}
+
 export function parsePaymentNotice(notice: PaymentNotice): PaymentParse {
   const name = notice.packageName || SHINHAN_PACKAGE;
   if (name === SHINHAN_PACKAGE) return parseShinhanNotice(notice);
