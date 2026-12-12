@@ -194,6 +194,40 @@ test("screenshot-format approval imports only transaction fields; collapsed prev
   assert.equal(collapsed.calls.length, 0);
 });
 
+test("ad notices are dropped from the queue without a problem entry or any request", async () => {
+  const e = environment();
+  const ads = [
+    {
+      ...notice(),
+      id: "ad1",
+      packageName: "com.kbcard.cxh.appcard",
+      title: "(광고)[KB국민카드] 올영 결제 꿀팁",
+      body: "(광고)[KB국민카드]올영 가기 전에 잠시만요\n할인 기간에도 바로할인 5%는 챙기셔야죠\n수신거부:설정> 알림설정",
+    },
+    {
+      ...notice(),
+      id: "ad2",
+      packageName: "com.kbcard.cxh.appcard",
+      title: "[KB국민카드] 이벤트",
+      body: " (광고) 체크카드 더 이용하고 선물 받기",
+    },
+  ];
+  const result = await importPaymentNotices(ads, e.deps);
+  assert.equal(result.saved, 0);
+  assert.equal(result.problems.length, 0);
+  assert.deepEqual(e.calls, [
+    ["ack", "ad1"],
+    ["ack", "ad2"],
+  ]);
+  // "광고"가 가운데에 있는 승인 알림은 광고로 보지 않는다
+  const approval = environment();
+  const ok = await importPaymentNotices(
+    [{ ...notice(), body: notice().body.replace("가상커피", "광고대행사") }],
+    approval.deps,
+  );
+  assert.equal(ok.saved, 1);
+});
+
 test("automatic import persists the exact request before sending and acknowledges only after success", async () => {
   const e = environment();
   const result = await importPaymentNotices([notice()], e.deps);
@@ -553,5 +587,11 @@ test("auto-record picks the category guessed from the merchant, else the default
   // 추정한 이름(여가)이 내 목록에 없으면 기타
   assert.equal(pickExpenseCategory(categories, "짱오락실강남"), 12);
   assert.equal(pickExpenseCategory(categories, "처음 보는 가게"), 12);
-  assert.equal(pickExpenseCategory([{ id: 1, name: "식비", isDefault: true }], "처음 보는 가게"), null);
+  assert.equal(
+    pickExpenseCategory(
+      [{ id: 1, name: "식비", isDefault: true }],
+      "처음 보는 가게",
+    ),
+    null,
+  );
 });

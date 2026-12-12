@@ -1,6 +1,6 @@
 import { guessCategoryName } from "../receiptImport/guessCategory";
 import { normalizeTitle } from "../receiptImport/review";
-import { paymentSourceName, parsePaymentNotice } from "./sources";
+import { isAdNotice, paymentSourceName, parsePaymentNotice } from "./sources";
 import type { PaymentNotice } from "./native";
 
 export type PaymentBody = {
@@ -81,6 +81,11 @@ export async function importPaymentNotices(
         postedAt: notice.postedAt,
         reason: rejected,
       });
+      continue;
+    }
+    // 광고 알림은 확인할 것이 없으므로 목록에 남기지 않고 대기열에서 지운다
+    if (!notice.prepared && isAdNotice(notice)) {
+      await deps.acknowledge(notice.id);
       continue;
     }
     let body: PaymentBody;
