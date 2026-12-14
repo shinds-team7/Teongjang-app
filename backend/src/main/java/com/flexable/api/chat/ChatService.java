@@ -138,7 +138,41 @@ public class ChatService {
 		if (r.schedule() != null && !scheduleCategories.isEmpty()) {
 			return schedules.reply(userId, req, context, r.schedule(), scheduleCategories, started);
 		}
+		if (r.proposedPreset() == null && claimsScheduleConfirmation(r.text())) {
+			if (!scheduleCategories.isEmpty()) {
+				ChatModel.ScheduleCall retry = retrySchedule(req, context, scheduleCategories, started);
+				if (retry != null) {
+					return schedules.reply(userId, req, context, retry, scheduleCategories, started);
+				}
+			}
+			return new ChatResponse("예정 지출 제안을 만들지 못했어요. 날짜와 금액을 다시 알려 주세요. 내역의 예정 지출에서 직접 등록할 수도 있어요.", null);
+		}
 		return presetReply(r, context);
+	}
+
+	private static boolean claimsScheduleConfirmation(String text) {
+		return (text.contains("일정") || text.contains("약속") || text.contains("예정 지출"))
+				&& (text.contains("버튼") || text.contains("등록해 둘게") || text.contains("등록해둘게")
+						|| text.contains("등록했어요") || text.contains("등록할게"));
+	}
+
+	private ChatModel.ScheduleCall retrySchedule(ChatRequest req, ChatPrompt.Context context,
+			List<Category> scheduleCategories, long started) {
+		Duration remaining = replyBudget.minus(Duration.ofNanos(System.nanoTime() - started));
+		if (remaining.toMillis() < 1000) {
+			return null;
+		}
+		String system = ChatPrompt.system(req.mate(), context, ScheduleProposals.info(req, scheduleCategories))
+				+ "\n직전 답변에 일정 제안 데이터가 없었어요. 마지막 사용자 메시지를 바탕으로 "
+				+ "propose_schedule 도구를 호출하세요. 날짜가 불분명하면 추정해서 호출하지 마세요.";
+		try {
+			return calls.within(() -> model.generate(system, req.messages(), List.of(), names(scheduleCategories)),
+					remaining).schedule();
+		}
+		catch (TimeoutException | RejectedExecutionException | ChatModel.Failure e) {
+			log.warn("AI 메이트 일정 제안 재시도 실패: {}", e.getClass().getSimpleName());
+			return null;
+		}
 	}
 
 	/** 앱이 받을 수 있다고 알린 제안(accepts)에 맞춰 프롬프트와 도구를 고른다. */

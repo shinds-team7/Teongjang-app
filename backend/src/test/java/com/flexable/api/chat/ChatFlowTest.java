@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -398,6 +399,35 @@ class ChatFlowTest {
 			.andExpect(status().isBadGateway())
 			.andExpect(jsonPath("$.code", is("CHAT_FAILED")));
 		assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+	}
+
+	@Test
+	void recoversScheduleConfirmationWhenTheModelOnlyReturnsText() throws Exception {
+		String token = signup();
+		mvc.perform(auth(put("/api/v1/budget/settings"), token, SETTINGS)).andExpect(status().isOk());
+		ChatModel.Reply textOnly = new ChatModel.Reply("이번 주 금요일 일정을 등록해둘게요. 확인버튼을 눌러주세요.", null);
+		when(model.generate(anyString(), anyList(), anyList(), anyList(), anyBoolean(), anyList()))
+			.thenReturn(textOnly);
+		when(model.generate(anyString(), anyList(), anyList(), anyList()))
+			.thenReturn(new ChatModel.Reply("", null, new ChatModel.ScheduleCall("영화관 데이트", "2026-10-30", "여가", 20000L)))
+			.thenReturn(textOnly);
+		when(model.generate(anyString(), anyList(), anyList()))
+			.thenReturn(new ChatModel.Reply("영화관 데이트에 **20,000원**을 예정 지출로 등록할까요?", null));
+		String request = """
+				{"messages":[{"role":"USER","text":"이번주 금요일에 영화관 데이트 있어서 2만원만 빼두자"}],
+				"mate":"FRIEND","accepts":["SCHEDULE","INCOME","EXPENSE"]}
+				""";
+
+		mvc.perform(auth(post("/api/v1/chat/messages"), token, request))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.action.type", is("SCHEDULE")))
+			.andExpect(jsonPath("$.action.schedule.title", is("영화관 데이트")))
+			.andExpect(jsonPath("$.action.schedule.date", is("2026-10-30")))
+			.andExpect(jsonPath("$.action.schedule.amount", is(20000)));
+		mvc.perform(auth(post("/api/v1/chat/messages"), token, request))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.action", is(nullValue())))
+			.andExpect(jsonPath("$.reply", containsString("예정 지출 제안을 만들지 못했어요")));
 	}
 
 	@Test
