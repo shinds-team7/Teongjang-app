@@ -1,7 +1,6 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { router } from "expo-router";
-import { Platform, Pressable, Share, View } from "react-native";
+import { Platform, Share, View } from "react-native";
 import { Button, Card, Screen, T } from "@/components/ui";
 import { SubHeader } from "@/components/SubHeader";
 import { colors } from "@/theme";
@@ -12,6 +11,7 @@ import {
   paymentNative,
 } from "./paymentNotifications/native";
 import { sessionGeneration } from "./api/client";
+import { PaymentSetup } from "./paymentNotifications/PaymentSetup";
 import { maskedNoticeJson } from "./paymentNotifications/mask";
 import {
   refreshPaymentImport,
@@ -23,11 +23,8 @@ export function PaymentNotificationsScreen() {
   const { user } = useSession();
   const owner = user ? String(user.id) : undefined;
   const data = usePaymentImportState();
-  const [agreement, setAgreement] = useState<{
-    owner?: string;
-    accepted: boolean;
-  }>({ accepted: false });
-  const consent = agreement.owner === owner && agreement.accepted;
+  const [setupOwner, setSetupOwner] = useState<string>();
+  const closeSetup = useCallback(() => setSetupOwner(undefined), []);
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const available = Platform.OS === "android" && !!paymentNative;
@@ -78,77 +75,51 @@ export function PaymentNotificationsScreen() {
           ) : (
             <>
               <T>
-                수집: {status?.enabled ? "켜짐" : "꺼짐"} · 알림 접근:{" "}
-                {status?.allowed ? "허용" : "허용 필요"}
+                {status
+                  ? `수집 ${status.enabled ? "켜짐" : "꺼짐"} · 알림 접근 ${status.allowed ? "허용" : "허용 필요"}`
+                  : "수집 상태 확인 중…"}
               </T>
-              {status?.enabled && !status.connected && (
-                <T>
-                  알림 연결을 기다리고 있어요. 알림 접근 설정을 확인해 주세요.
-                </T>
-              )}
-              <T>
-                선택한 앱의 알림 제목·본문·시각만 기기에서 암호화해 최대 200개
-                보관해요. 7일 지난 대기 알림은 다음 앱 실행이나 수집 처리에서
-                지워요. 거래로 반영하면 원문을 지우고, 서버에는
-                금액·가맹점·일시·카테고리만 기록해요. 저장된 거래는 직접
-                삭제하거나 회원 탈퇴할 때까지 보관해요. 알림
-                원문·카드번호·이름은 서버로 보내지 않아요.
-              </T>
-              <T>
-                동의하지 않아도 나머지 기능은 사용할 수 있어요. 끄거나
-                로그아웃하면 수집과 미반영 원문 보관을 중단해요.
-              </T>
-              {!status?.enabled && (
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityLabel="선택 카드 결제 알림 자동 기록 개인정보 수집·이용 동의"
-                  accessibilityState={{ checked: consent }}
-                  aria-checked={consent}
-                  onPress={() => setAgreement({ owner, accepted: !consent })}
-                  hitSlop={8}
-                  style={{
-                    minHeight: 56,
-                    paddingVertical: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                  }}
-                >
-                  <Ionicons
-                    name={consent ? "checkbox" : "square-outline"}
-                    size={30}
-                    color={consent ? colors.brand : colors.textSub}
-                  />
-                  <T style={{ flex: 1 }}>
-                    (선택) 위 내용을 확인하고 자동 기록에 동의해요
+              {status?.enabled && (
+                <>
+                  <T>
+                    {status.connected
+                      ? "Android 알림 수집기 연결됨"
+                      : "Android 알림 수집기 연결 대기 중"}
                   </T>
-                </Pressable>
+                  {!status.allowed || !status.connected ? (
+                    <Button
+                      variant="soft"
+                      label={
+                        status.allowed && paymentNative?.reconnect
+                          ? "수집기 다시 연결"
+                          : "Android 알림 접근 설정 열기"
+                      }
+                      disabled={busy}
+                      onPress={() =>
+                        act(() =>
+                          status.allowed && paymentNative?.reconnect
+                            ? paymentNative.reconnect(owner!)
+                            : paymentNative!.openSettings(),
+                        )
+                      }
+                    />
+                  ) : null}
+                </>
               )}
-              <Button
-                variant="soft"
-                label="Android 알림 접근 설정 열기"
-                disabled={busy || (!consent && !status?.enabled)}
-                onPress={() => act(() => paymentNative!.openSettings())}
-              />
               {status?.enabled ? (
                 <Button
                   variant="soft"
                   label="자동 기록 끄고 대기 알림 지우기"
                   disabled={busy}
                   onPress={() =>
-                    act(async () => {
-                      await paymentNative!.configure(owner!, false);
-                      setAgreement({ owner, accepted: false });
-                    })
+                    act(() => paymentNative!.configure(owner!, false))
                   }
                 />
               ) : (
                 <Button
-                  label="동의하고 자동 기록 켜기"
-                  disabled={busy || !owner || !consent || !status?.allowed}
-                  onPress={() =>
-                    act(() => paymentNative!.configure(owner!, true))
-                  }
+                  label="자동 기록 설정하기"
+                  disabled={busy || !owner || !status}
+                  onPress={() => setSetupOwner(owner)}
                 />
               )}
               <Button
@@ -177,6 +148,26 @@ export function PaymentNotificationsScreen() {
             />
           )}
         </Card>
+        {available && status && (
+          <Card style={{ gap: 8 }}>
+            <T weight="700">수집 현황</T>
+            <T>
+              처리 대기 {status.pending}건 · 이번 앱 실행 중 기록 {data.saved}건
+            </T>
+            {status.lastCollectedAt != null && status.lastCollectedAt > 0 && (
+              <T>
+                마지막 수집{" "}
+                {new Date(status.lastCollectedAt).toLocaleString("ko-KR")}
+              </T>
+            )}
+            {problems.length === 0 && <T>확인이 필요한 알림이 없어요.</T>}
+            <Button
+              variant="soft"
+              label="수집 상태 새로고침"
+              onPress={refreshPaymentImport}
+            />
+          </Card>
+        )}
         {problems.map((item) => (
           <Card key={item.id} style={{ gap: 10 }}>
             <T>{item.reason}</T>
@@ -227,6 +218,9 @@ export function PaymentNotificationsScreen() {
           </Card>
         ))}
       </Screen>
+      {owner && setupOwner === owner && (
+        <PaymentSetup key={owner} owner={owner} onClose={closeSetup} />
+      )}
     </View>
   );
 }

@@ -14,6 +14,7 @@ export type CollectionStatus = {
   allowed: boolean;
   connected: boolean;
   pending: number;
+  lastCollectedAt?: number;
   dropped: number;
 };
 export type PaymentNative = {
@@ -21,6 +22,7 @@ export type PaymentNative = {
   status(owner: string): Promise<CollectionStatus>;
   configure(owner: string, enabled: boolean): Promise<void>;
   openSettings(): Promise<void>;
+  reconnect?(owner: string): Promise<void>;
   pending(owner: string): Promise<PaymentNotice[]>;
   prepare(owner: string, id: string, body: string): Promise<string>;
   acknowledge(owner: string, id: string): Promise<void>;

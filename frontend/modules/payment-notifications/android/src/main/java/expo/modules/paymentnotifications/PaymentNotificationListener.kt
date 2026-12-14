@@ -3,6 +3,7 @@ package expo.modules.paymentnotifications
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.security.MessageDigest
@@ -17,6 +18,15 @@ internal object PaymentEvents {
 
 /** 개발자용 원문 확인에서 결제처럼 보이는 알림만 남기는 기준(메신저·광고 알림까지 쌓이지 않게) */
 private val DEV_KEYWORDS = Regex("승인|결제|취소|이용|\\d\\s*원")
+
+internal fun paymentBody(extras: Bundle): String {
+  val expanded = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+  if (!expanded.isNullOrBlank()) return expanded.toString().take(2000)
+  val text = extras.getCharSequence(Notification.EXTRA_TEXT)
+  if (!text.isNullOrBlank()) return text.toString().take(2000)
+  val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.filter { it.isNotBlank() }
+  return lines.orEmpty().joinToString("\n").take(2000)
+}
 
 class PaymentNotificationListener : NotificationListenerService() {
   override fun onListenerConnected() { PaymentEvents.connected = true; PaymentEvents.changed() }
@@ -38,7 +48,7 @@ class PaymentNotificationListener : NotificationListenerService() {
       var amount: Long? = null
       val collected = PaymentStore.enqueue(this, notification.postTime) {
         val title = item.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().take(300)
-        val body = (item.extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: item.extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty().take(2000)
+        val body = paymentBody(item.extras)
         // 롯데카드 한 줄 형식처럼 "승인"이 없는 승인 알림도 있어 할부 표시도 받는다(다음 네이티브 빌드부터).
         if (!Regex("승인|결제|이용|취소|일시불|할부|\\d\\s*개월").containsMatchIn("$title\n$body")) return@enqueue null
         amount = PaymentAmount.parse(title, body)

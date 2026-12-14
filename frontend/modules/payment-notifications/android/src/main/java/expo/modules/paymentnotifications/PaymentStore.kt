@@ -62,6 +62,7 @@ internal object PaymentStore {
 
   private fun prune(state: JSONObject): JSONObject {
     val since = System.currentTimeMillis() - RETENTION
+    if (state.optLong("lastCollectedAt") < since) state.remove("lastCollectedAt")
     val queue = state.optJSONArray("queue") ?: JSONArray()
     val kept = JSONArray()
     var expired = 0
@@ -79,14 +80,17 @@ internal object PaymentStore {
     val state = prune(read(context))
     if (state.optString("owner") != owner) return mapOf("enabled" to false, "pending" to 0, "dropped" to 0)
     write(context, state)
-    return mapOf("enabled" to state.optBoolean("enabled"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
+    return mapOf("enabled" to state.optBoolean("enabled"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"), "lastCollectedAt" to state.optLong("lastCollectedAt"))
   }
 
   @Synchronized fun configure(context: Context, owner: String, enabled: Boolean) {
     val old = read(context)
     val state = if (old.optString("owner") == owner) prune(old) else JSONObject().put("owner", owner)
     // Revoking consent removes raw pending notifications. Keep only hashes to prevent re-import on reconnect.
-    if (!enabled) state.put("queue", JSONArray())
+    if (!enabled) {
+      state.put("queue", JSONArray())
+      state.remove("lastCollectedAt")
+    }
     if (enabled && !state.optBoolean("enabled")) state.put("enabledAt", System.currentTimeMillis())
     write(context, state.put("enabled", enabled))
   }
@@ -106,6 +110,7 @@ internal object PaymentStore {
       return false
     }
     queue.put(row)
+    state.put("lastCollectedAt", postedAt)
     write(context, state)
     return true
   }

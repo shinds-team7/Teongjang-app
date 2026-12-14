@@ -16,13 +16,13 @@ import {
   type PaceStatus,
 } from "@/components/CharacterStage";
 import { LevelGuide } from "./LevelGuide";
-import { AttendanceModal } from "./AttendanceModal";
+import { FirstPaymentSetup } from "./paymentNotifications/PaymentSetup";
 import { HomeGuide, useHomeGuide } from "./HomeGuide";
 import { WeekExpensesSheet } from "./WeekExpensesSheet";
 import { OutfitView } from "./OutfitView";
 import { RewardModal } from "./RewardModal";
 import { sessionGeneration } from "./api/client";
-import { ackRewards, checkIn, getAttendance } from "./coinApi";
+import { ackRewards, checkIn } from "./coinApi";
 import { levelName } from "@/components/LevelIcon";
 import { TodayHeroView } from "@/components/TodayHeroView";
 import { colors } from "@/theme";
@@ -43,7 +43,6 @@ export function HomeScreen() {
   // Seed money is the hero's second page, swiped in from the right.
   const seed = useResource<SeedMoney>("/budget/seed-money");
   const [basis, setBasis] = useState(false);
-  const [attendance, setAttendance] = useState(false);
   const [splashHidden, setSplashHidden] = useState(false);
   useEffect(() => afterSplashHidden(() => setSplashHidden(true)), []);
   const [levelHelp, setLevelHelp] = useState(false);
@@ -52,7 +51,7 @@ export function HomeScreen() {
   const wallet = useWallet();
   const [rewards, setRewards] = useState<CoinReward[]>([]);
   const checking = useRef(false);
-  // 첫 check-in이 끝나야 가입 선물·출석 모달을 띄울지 알 수 있다. 첫 홈 가이드는 그 뒤에 띄운다
+  // 첫 check-in이 끝나야 보상 안내을 띄울지 알 수 있다. 첫 홈 가이드는 그 뒤에 띄운다
   const [checkedIn, setCheckedIn] = useState(false);
   const guide = useHomeGuide();
   const homeScroll = useRef<ScrollView>(null);
@@ -74,8 +73,6 @@ export function HomeScreen() {
   const prepareGuide = useCallback(() => {
     homeScroll.current?.scrollTo({ y: 0, animated: false });
   }, []);
-  // 자동 출석 모달은 하루(서버 날짜)에 한 번만 연다. 실패하거나 닫아도 같은 날 또 띄우지 않는다.
-  const autoDay = useRef<string | null>(null);
   // Opening or returning to the home runs check-in; the coin chip reads the wallet it returns.
   const runCheckIn = useCallback(() => {
     if (checking.current) return;
@@ -89,17 +86,7 @@ export function HomeScreen() {
             ...q,
             ...r.rewards.filter((x) => !q.some((y) => y.id === x.id)),
           ]);
-          // 어제 예산을 지킨 보너스는 따로 모달을 띄우지 않고 출석 모달에 합쳐 보여 준다
-          if (r.rewards.some((x) => x.reason === "BUDGET_BONUS"))
-            setAttendance(true);
         }
-      })
-      .then(() => getAttendance())
-      .then((a) => {
-        // 자정이 지난 뒤 처음 열었으면 출석 모달이 열려 출석을 자동으로 처리한다
-        if (a.checkedToday || autoDay.current === a.today) return;
-        autoDay.current = a.today;
-        setAttendance(true);
       })
       .catch(() => {})
       .finally(() => {
@@ -114,18 +101,13 @@ export function HomeScreen() {
     });
     return () => sub.remove();
   }, [runCheckIn]);
-  const budgetBonus = rewards.find((x) => x.reason === "BUDGET_BONUS") ?? null;
-  const shownReward = rewards.find((x) => x.reason !== "BUDGET_BONUS") ?? null;
+  const shownReward = rewards[0] ?? null;
   const ackReward = (reward: CoinReward) => {
     setRewards((q) => q.filter((x) => x.id !== reward.id));
     ackRewards([reward.id]).catch(() => {});
   };
   const closeReward = () => {
     if (shownReward) ackReward(shownReward);
-  };
-  const closeAttendance = () => {
-    setAttendance(false);
-    if (budgetBonus) ackReward(budgetBonus);
   };
   const s = result.data;
   const status = s && statusOf(s);
@@ -196,21 +178,6 @@ export function HomeScreen() {
                 </View>
               }
               coin={<CoinChip balance={wallet?.balance ?? 0} />}
-              attendance={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="출석체크 열기"
-                  onPress={() => setAttendance(true)}
-                  hitSlop={8}
-                  style={styles.calendar}
-                >
-                  <Ionicons
-                    name="calendar-outline"
-                    size={20}
-                    color={colors.text}
-                  />
-                </Pressable>
-              }
               gauge={status}
               help={
                 <Pressable
@@ -359,15 +326,11 @@ export function HomeScreen() {
         )}
       </Screen>
       <RewardModal reward={splashHidden ? shownReward : null} onClose={closeReward} />
-      <AttendanceModal
-        visible={splashHidden && attendance && !shownReward}
-        budgetBonus={budgetBonus}
-        onClose={closeAttendance}
-      />
+      <FirstPaymentSetup ready={splashHidden && checkedIn && !shownReward && !guide.pending && !!s} />
       <HomeGuide
         onPrepare={prepareGuide}
         visible={
-          splashHidden && guide.pending && checkedIn && !shownReward && !attendance && !!s
+          splashHidden && guide.pending && checkedIn && !shownReward && !!s
         }
         onDone={guide.finish}
       />
@@ -388,19 +351,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "rgba(255,255,255,0.9)",
   },
-  calendar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.9)",
-  },
 });
-// Mirrors the server rule in docs/policies.md §4: attending adds 10, a kept day adds 20, an overspent day takes 50, within 0-500.
-// The home screen shows after the attendance modal, so the hint counts today's attendance: kept 10+20, overspent 10-50.
-const UP = 30;
-const DOWN = 40;
+const UP = 20;
+const DOWN = 50;
 const MAX = 500;
 function statusOf(s: Today): PaceStatus {
   const points = Math.min(MAX, Math.max(0, s.characterPoints ?? 0));
