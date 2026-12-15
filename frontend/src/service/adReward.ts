@@ -2,6 +2,6 @@
 export const adsSupported = false;
 export type AdResult = "earned" | "closed" | "failed";
 export type AdOutcome = { result: AdResult; seconds: number };
-export async function showRewardedAd(_userId: number): Promise<AdOutcome> {
+export async function showRewardedAd(): Promise<AdOutcome> {
   return { result: "failed", seconds: 0 };
 }

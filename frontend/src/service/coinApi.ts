@@ -1,4 +1,4 @@
-// Coin, costume and referral endpoints (docs/API.md "코인·코스튬"). Screens call these instead of api() directly.
+// Coin and costume endpoints (docs/API.md "코인·코스튬"). Screens call these instead of api() directly.
 import { api } from "./api/client";
 import type {
   AdBonus,
@@ -9,15 +9,16 @@ import type {
   CoinWallet,
   CollectResult,
   OutfitList,
-  Referral,
-  ReferralResult,
 } from "./types";
 
 export const checkIn = () => api<CheckIn>("/coins/check-in", { method: "POST" });
 export const ackRewards = (ids: number[]) =>
   api<void>("/coins/rewards/ack", { method: "POST", body: { ids } });
 export const getWallet = () => api<CoinWallet>("/coins");
-/** 광고를 다 본 뒤 시청 시간 보너스. SSV 콜백이 아직 안 왔으면 409 AD_NOT_REWARDED */
+/** 광고를 끝까지 본 뒤 기본 보상(하루 3번, 같은 requestId는 한 번만). 한도를 넘으면 rewarded false */
+export const grantAdReward = (requestId: string) =>
+  api<{ rewarded: boolean; wallet: CoinWallet }>("/coins/ad-reward", { method: "POST", body: { requestId } });
+/** 기본 보상을 받은 같은 requestId로 시청 시간 보너스. 기본 보상이 없으면 AD_NOT_REWARDED */
 export const claimAdBonus = (requestId: string, watchedSeconds: number) =>
   api<AdBonus>("/coins/ad-bonus", {
     method: "POST",
@@ -36,7 +37,3 @@ export const purchaseOutfit = (id: string) =>
   api<OutfitList>(`/outfits/${encodeURIComponent(id)}/purchase`, { method: "POST" });
 export const equipOutfit = (outfitId: string | null) =>
   api<OutfitList>("/outfits/equipped", { method: "PUT", body: { outfitId } });
-
-export const getReferral = () => api<Referral>("/referrals/me");
-export const registerReferral = (code: string) =>
-  api<ReferralResult>("/referrals", { method: "POST", body: { code } });

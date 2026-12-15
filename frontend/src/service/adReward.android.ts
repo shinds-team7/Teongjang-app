@@ -1,6 +1,6 @@
-// 보상형 광고(Android·iOS 앱). 기본 10코인은 광고를 끝까지 보면 구글이 서버로 보내는 검증 콜백(SSV)이 지급한다.
-// 앱은 user_id만 실어 보내고, 다 본 뒤 광고가 열려 있던 시간(초)을 재서 POST /coins/ad-bonus로 보너스를 받는다
-// (15~30초 +5, 30초 이상 +10, docs/coin-plan.md "광고 보상").
+// 보상형 광고(Android 앱). 광고를 끝까지 보면(EARNED_REWARD) 기기 원장이 기본 10코인을 적립하고,
+// 광고가 열려 있던 시간(초)으로 보너스를 더한다(15~30초 +5, 30초 이상 +10, docs/coin-plan.md "광고 보상").
+// 3.0부터 서버가 없어 구글 검증 콜백(SSV)은 쓰지 않으므로 사용자 식별값을 광고 요청에 싣지 않는다.
 import mobileAds, {
   AdEventType,
   RewardedAd,
@@ -20,7 +20,7 @@ const UNIT = __DEV__ ? TestIds.REWARDED : REWARDED_UNIT;
 
 let started: Promise<unknown> | null = null;
 
-export async function showRewardedAd(userId: number): Promise<AdOutcome> {
+export async function showRewardedAd(): Promise<AdOutcome> {
   started ??= mobileAds().initialize();
   try {
     await started;
@@ -31,7 +31,6 @@ export async function showRewardedAd(userId: number): Promise<AdOutcome> {
     const ad = RewardedAd.createForAdRequest(UNIT, {
       // 개인정보처리방침 11장: 맞춤형 광고에는 쓰지 않도록 요청한다
       requestNonPersonalizedAdsOnly: true,
-      serverSideVerificationOptions: { userId: String(userId) },
     });
     let earned = false;
     let openedAt = 0;
