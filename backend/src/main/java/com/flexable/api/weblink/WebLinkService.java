@@ -53,10 +53,12 @@ public class WebLinkService {
 	private final SeedMoneyService seedMoney;
 	private final Clock clock;
 	private final ZoneId zone;
+	private final WebLinkAvailability availability;
 
 	public WebLinkService(WebLinkCodeRepository codes, WebLinkRepository links, UserRepository users,
 			UserIdentityRepository identities, WebLinkAttemptLimiter limiter, SeedMoneyService seedMoney, Clock clock,
-			AppProperties props) {
+			AppProperties props, WebLinkAvailability availability) {
+		this.availability = availability;
 		this.codes = codes;
 		this.links = links;
 		this.users = users;
@@ -71,6 +73,7 @@ public class WebLinkService {
 
 	@Transactional
 	public LinkCodeResponse issueCode(long userId) {
+		availability.requireActive();
 		Instant now = clock.instant();
 		codes.deleteByUserIdOrExpired(userId, now);
 		StringBuilder code = new StringBuilder(CODE_LENGTH);
@@ -84,6 +87,7 @@ public class WebLinkService {
 
 	@Transactional(readOnly = true)
 	public List<LinkItem> list(long userId) {
+		availability.requireActive();
 		return links.findByUserIdOrderByCreatedAtDesc(userId).stream()
 			.map(l -> new LinkItem(l.getId(), Times.at(l.getCreatedAt(), zone)))
 			.toList();
@@ -91,6 +95,7 @@ public class WebLinkService {
 
 	@Transactional
 	public void unlinkByUser(long userId, long id) {
+		availability.requireActive();
 		if (links.deleteByIdAndUserId(id, userId) == 0) {
 			throw new ApiException(ErrorCode.NOT_FOUND);
 		}
@@ -100,6 +105,7 @@ public class WebLinkService {
 
 	@Transactional
 	public LinkCreated link(String rawCode) {
+		availability.requireActive();
 		limiter.check();
 		String code = rawCode.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
 		Optional<WebLinkCode> found = code.length() == CODE_LENGTH ? codes.findByCodeHash(sha256(code))
@@ -138,12 +144,14 @@ public class WebLinkService {
 
 	@Transactional
 	public void unlink(String linkId) {
+		availability.requireActive();
 		if (links.deleteByLinkHash(sha256(linkId)) == 0) {
 			throw new ApiException(ErrorCode.LINK_NOT_FOUND);
 		}
 	}
 
 	private WebLink find(String linkId) {
+		availability.requireActive();
 		return links.findByLinkHash(sha256(linkId)).orElseThrow(() -> new ApiException(ErrorCode.LINK_NOT_FOUND));
 	}
 

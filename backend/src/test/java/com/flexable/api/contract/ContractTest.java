@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
+import com.flexable.api.weblink.WebLinkAvailability;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -103,6 +104,9 @@ class ContractTest {
 
 	@MockitoBean
 	ChatModel chatModel;
+
+	@MockitoBean
+	WebLinkAvailability availability;
 
 	@MockitoBean
 	AdSignatureVerifier adVerifier;
@@ -234,6 +238,32 @@ class ContractTest {
 		app(auth(json(delete("/api/v1/me"), "{\"password\":\"wrong1234\"}"), other), 401);
 		app(auth(json(delete("/api/v1/me"), "{}"), other), 400);
 		app(auth(json(delete("/api/v1/me"), "{\"password\":\"" + PASSWORD + "\"}"), other), 204);
+	}
+
+	@Test
+	void 웹_연동_종료시_기존_연결과_미사용_코드는_동작하지_않고_원장은_유지된다() throws Exception {
+		String token = signup();
+		app(auth(json(put("/api/v1/budget/settings"), SETTINGS), token), 200);
+		String code = read(app(auth(post("/api/v1/me/web-link-codes"), token), 201), "$.code");
+		String linkId = read(web(json(post("/internal/v1/web-links"), "{\"code\":\"" + code + "\"}"), 201), "$.linkId");
+		String unused = read(app(auth(post("/api/v1/me/web-link-codes"), token), 201), "$.code");
+		String path = "/internal/v1/web-links/" + linkId;
+		String total = read(app(auth(get("/api/v1/budget/seed-money"), token), 200), "$.total");
+		org.mockito.Mockito.doAnswer(invocation -> {
+			new WebLinkAvailability(true).requireActive();
+			return null;
+		}).when(availability).requireActive();
+		app(auth(post("/api/v1/me/web-link-codes"), token), 410);
+		app(auth(get("/api/v1/me/web-links"), token), 410);
+		app(auth(delete("/api/v1/me/web-links/1"), token), 410);
+		web(json(post("/internal/v1/web-links"), "{\"code\":\"" + unused + "\"}"), 410);
+		web(get(path + "/profile"), 410);
+		web(get(path + "/seed-money"), 410);
+		web(json(put(path + "/seed-money"), "{\"total\":2000000}"), 410);
+		web(delete(path), 410);
+		call(WEB, get(path + "/profile").header("X-Service-Key", "wrong"), 401);
+		app(get("/api/v1/me/web-links"), 401);
+		assertThat(read(app(auth(get("/api/v1/budget/seed-money"), token), 200), "$.total")).isEqualTo(total);
 	}
 
 	@Test
