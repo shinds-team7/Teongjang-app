@@ -38,7 +38,7 @@ async function snapshot(page: Page, path: string) {
   expect(response.ok()).toBeTruthy();
   return response.json();
 }
-// 새로 가입해 설정을 마친 첫 홈은 가입 선물·출석 모달 뒤에 첫 홈 가이드를 한 번 띄운다.
+// 새로 가입해 설정을 마친 첫 홈은 가입 선물 안내 뒤에 첫 홈 가이드를 한 번 띄운다.
 async function skipGuide(page: Page) {
   const guide = page.getByRole("heading", {
     name: "+ 버튼으로 거래를 기록해요",
@@ -52,11 +52,6 @@ async function skipGuide(page: Page) {
 async function closeGift(page: Page) {
   await expect(
     page.getByRole("heading", { name: "신규가입 500코인 선물" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "확인", exact: true }).click();
-  // The first visit of the day then attends by itself in the attendance modal.
-  await expect(
-    page.getByRole("heading", { name: "1번째 출석 시작", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "확인", exact: true }).click();
   await skipGuide(page);
@@ -387,7 +382,7 @@ test("changing input after a failed post-save step re-saves before finishing", a
   expect(settings.protectedItems[0].amount).toBe(9000);
 });
 
-test("a new account sees the home guide once after the gift and attendance modals", async ({
+test("a new account sees the home guide once after the signup gift", async ({
   page,
 }) => {
   await signup(page, email());
@@ -397,18 +392,13 @@ test("a new account sees the home guide once after the gift and attendance modal
   await page.getByRole("button", { name: "완료", exact: true }).click();
   await page.getByRole("button", { name: "홈으로", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
-  // 가이드는 가입 선물·출석 모달이 닫힌 뒤에 뜬다
+  // 가이드는 가입 선물 안내이 닫힌 뒤에 뜬다
   const first = page.getByRole("heading", {
     name: "+ 버튼으로 거래를 기록해요",
     exact: true,
   });
   await expect(
     page.getByRole("heading", { name: "신규가입 500코인 선물" }),
-  ).toBeVisible();
-  await expect(first).toHaveCount(0);
-  await page.getByRole("button", { name: "확인", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "1번째 출석 시작", exact: true }),
   ).toBeVisible();
   await expect(first).toHaveCount(0);
   await page.getByRole("button", { name: "확인", exact: true }).click();
@@ -438,7 +428,7 @@ test("a new account sees the home guide once after the gift and attendance modal
   });
   // 단계를 넘기면 다음 자리를 재는 동안 설명 카드가 잠깐 빠지므로, 버튼이 다시 보일 때까지 기다린다
   const stepButton = page.getByRole("button", { name: /^(다음|시작하기)$/ });
-  await expect(page.getByText("3 / 11", { exact: true })).toBeVisible();
+  await expect(page.getByText("3 / 10", { exact: true })).toBeVisible();
   for (let i = 0; i < 15; i++) {
     await expect(stepButton).toBeVisible();
     await expect(
@@ -453,13 +443,13 @@ test("a new account sees the home guide once after the gift and attendance modal
   await expect(startButton).toHaveCount(0);
   await page.getByRole("button", { name: "다음", exact: true }).click();
   await expect(page.getByRole("heading", { name: "카드 결제 알림을 자동으로 기록해요", exact: true })).toBeVisible();
-  await expect(page.getByText(/동의하고 알림 접근을 허용한 뒤 켜 주세요/)).toBeVisible();
-  await expect(page.getByText("10 / 11", { exact: true })).toBeVisible();
+  await expect(page.getByText(/동의하고 알림 접근을 허용하면 켜져요/)).toBeVisible();
+  await expect(page.getByText("9 / 10", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "다음", exact: true }).click();
   const budgetGuide = page.getByRole("heading", { name: "알림창에서 오늘 남은 예산을 봐요", exact: true });
   await expect(budgetGuide).toBeVisible();
   await expect(page.getByText(/기본은 꺼져 있고, 직접 켤 때 알림 권한을 요청해요/)).toBeVisible();
-  await expect(page.getByText("11 / 11", { exact: true })).toBeVisible();
+  await expect(page.getByText("10 / 10", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("guide-budget-notification.png"), animations: "disabled" });
   await page.getByRole("button", { name: "이전", exact: true }).click();
   await expect(page.getByRole("heading", { name: "카드 결제 알림을 자동으로 기록해요", exact: true })).toBeVisible();

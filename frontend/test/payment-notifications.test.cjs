@@ -356,9 +356,20 @@ function settingsScreen(platform = "android", present = true) {
     busy: false,
   };
   const element = (type, props) => ({ type, props });
+  let onAppState;
   const modules = {
     "react/jsx-runtime": { jsx: element, jsxs: element },
     react: {
+      useCallback(fn) {
+        return fn;
+      },
+      useRef(value) {
+        const i = cursor++;
+        return (slots[i] ??= { current: value });
+      },
+      useEffect(fn) {
+        fn();
+      },
       useState(initial) {
         const i = cursor++;
         if (!(i in slots)) slots[i] = initial;
@@ -373,6 +384,12 @@ function settingsScreen(platform = "android", present = true) {
     "expo-router": { router: { push() {} } },
     "react-native": {
       Platform: { OS: platform },
+      AppState: {
+        addEventListener(_, fn) {
+          onAppState = fn;
+          return { remove() {} };
+        },
+      },
       View: "View",
       Pressable: "Pressable",
       Share: { share: async () => {} },
@@ -394,6 +411,7 @@ function settingsScreen(platform = "android", present = true) {
     "./paymentNotifications/native": {
       paymentNative: present
         ? {
+            status: async () => data.status,
             configure: async (...args) => calls.push(args),
             prepare: async (...args) => calls.push(args),
             openSettings: async () => calls.push("settings"),
@@ -410,34 +428,44 @@ function settingsScreen(platform = "android", present = true) {
       interruptPaymentImport() {},
     },
   };
-  const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(
-      fs.readFileSync(
-        path.resolve(
-          __dirname,
-          "../src/service/PaymentNotificationsScreen.tsx",
+  Object.assign(modules, {
+    "./native": modules["./paymentNotifications/native"],
+    "./usePaymentImport": modules["./paymentNotifications/usePaymentImport"],
+    "../api/client": modules["./api/client"],
+    "../Session": modules["./Session"],
+    "../storage": {},
+  });
+  function component(file) {
+    const exports = {};
+    vm.runInNewContext(
+      ts.transpileModule(
+        fs.readFileSync(
+          path.resolve(__dirname, "../src/service", file),
+          "utf8",
         ),
-        "utf8",
-      ),
+        {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+            jsx: ts.JsxEmit.ReactJSX,
+          },
+        },
+      ).outputText,
       {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2022,
-          jsx: ts.JsxEmit.ReactJSX,
+        exports,
+        Date,
+        require: (name) => {
+          assert.ok(name in modules, name);
+          return modules[name];
         },
       },
-    ).outputText,
-    {
-      exports,
-      Date,
-      require: (name) => {
-        assert.ok(name in modules, name);
-        return modules[name];
-      },
-    },
-  );
-  function render() {
+    );
+    return exports;
+  }
+  const setup = component("paymentNotifications/PaymentSetup.tsx");
+  modules["./paymentNotifications/PaymentSetup"] = setup;
+  const screen = component("PaymentNotificationsScreen.tsx");
+  function render(consent = false) {
     cursor = 0;
     const nodes = [];
     function walk(node) {
@@ -449,11 +477,24 @@ function settingsScreen(platform = "android", present = true) {
       nodes.push(node);
       walk(node.props?.children);
     }
-    walk(exports.PaymentNotificationsScreen());
+    walk(
+      consent
+        ? setup.PaymentSetup({ owner: "42", onClose() {} })
+        : screen.PaymentNotificationsScreen(),
+    );
     return nodes;
   }
-  return { data, calls, render };
+  return { data, calls, render, resume: () => onAppState("active") };
 }
+
+test("a labelled ad in the old queue is discarded without saving or blocking a genuine payment", async () => {
+  const e = environment();
+  const ad = { ...notice(), id: "ad", title: "（광고） 결제 혜택" };
+  const result = await importPaymentNotices([ad, notice()], e.deps);
+  assert.deepEqual(e.calls[0], ["ack", "ad"]);
+  assert.equal(result.saved, 1);
+  assert.equal(result.problems.length, 0);
+});
 
 test("bulk approval only prepares checked drafts, never duplicate candidates", async () => {
   const s = settingsScreen();
@@ -478,25 +519,36 @@ test("partial cancellation suggests only matching expenses without writes", asyn
   assert.deepEqual(e.calls, []);
 });
 
-test("settings never auto-enable: optional consent starts unchecked and permission alone is insufficient", async () => {
+test("a system grant alone never enables collection", async () => {
   const screen = settingsScreen();
-  const enable = () =>
-    screen
-      .render()
-      .find((node) => node.props?.label === "동의하고 자동 기록 켜기").props;
-  const checkbox = () =>
-    screen.render().find((node) => node.props?.accessibilityRole === "checkbox")
-      .props;
-  assert.equal(checkbox().accessibilityState.checked, false);
-  assert.equal(enable().disabled, true);
   screen.data.status.allowed = true;
-  assert.equal(enable().disabled, true);
-  assert.equal(screen.calls.length, 0);
-  checkbox().onPress();
-  assert.equal(checkbox().accessibilityState.checked, true);
-  assert.equal(enable().disabled, false);
-  await enable().onPress();
+  const consent = screen
+    .render(true)
+    .find((node) => node.props?.label === "동의하고 자동 기록 켜기");
+  screen.resume();
+  assert.deepEqual(screen.calls, []);
+  consent.props.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(screen.calls, [["42", true]]);
+});
+
+test("consent opens Android settings and enables collection only after returning with a grant", async () => {
+  for (const granted of [false, true]) {
+    const screen = settingsScreen();
+    const consent = screen
+      .render(true)
+      .find((node) => node.props?.label === "동의하고 자동 기록 켜기");
+    consent.props.onPress();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(screen.calls, ["settings"]);
+    screen.data.status.allowed = granted;
+    screen.resume();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      screen.calls,
+      granted ? ["settings", ["42", true]] : ["settings"],
+    );
+  }
 });
 
 test("web or an older Android build without the native collector never offers collection permission or enable controls", () => {
@@ -505,7 +557,7 @@ test("web or an older Android build without the native collector never offers co
     settingsScreen("android", false),
   ]) {
     const labels = screen.render().map((node) => node.props?.label);
-    assert.equal(labels.includes("동의하고 자동 기록 켜기"), false);
+    assert.equal(labels.includes("자동 기록 설정하기"), false);
     assert.equal(labels.includes("Android 알림 접근 설정 열기"), false);
     assert.equal(screen.calls.length, 0);
   }
@@ -578,7 +630,13 @@ test("auto-record picks the category guessed from the merchant, else the default
   // 추정한 이름(여가)이 내 목록에 없으면 기타
   assert.equal(pickExpenseCategory(categories, "짱오락실강남"), 12);
   assert.equal(pickExpenseCategory(categories, "처음 보는 가게"), 12);
-  assert.equal(pickExpenseCategory([{ id: 1, name: "식비", isDefault: true }], "처음 보는 가게"), null);
+  assert.equal(
+    pickExpenseCategory(
+      [{ id: 1, name: "식비", isDefault: true }],
+      "처음 보는 가게",
+    ),
+    null,
+  );
 });
 
 test("review mode waits for confirmation and replays a confirmed draft once", async () => {

@@ -14,13 +14,6 @@ const RULES: {
   points: string;
 }[] = [
   {
-    icon: "calendar",
-    tint: colors.brand,
-    bg: colors.brandSoft,
-    title: "출석만 해도",
-    points: "+10점",
-  },
-  {
     icon: "shield-checkmark",
     tint: colors.positive,
     bg: colors.positiveSoft,
@@ -62,7 +55,7 @@ export function LevelGuide() {
           </View>
         ))}
         <T size={13} color={colors.textMuted}>
-          출석한 날 예산도 지키면 하루 최대 +30점이에요.
+          출석 체크는 잠시 쉬어요. 이전에 받은 출석 점수는 유지돼요.
         </T>
       </View>
 

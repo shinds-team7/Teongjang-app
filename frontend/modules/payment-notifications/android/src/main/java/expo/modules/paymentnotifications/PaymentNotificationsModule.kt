@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -54,7 +55,17 @@ class PaymentNotificationsModule : Module() {
       PaymentEvents.changed()
     }
     AsyncFunction("openSettings") {
-      context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      val component = ComponentName(context, PaymentNotificationListener::class.java)
+      val detail = if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString()) else null
+      if (detail == null || runCatching { context.startActivity(detail.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+    }
+    AsyncFunction("reconnect") { owner: String ->
+      if (allowed() && !PaymentEvents.connected && PaymentStore.status(context, owner)["enabled"] == true) {
+        NotificationListenerService.requestRebind(ComponentName(context, PaymentNotificationListener::class.java))
+      }
     }
     AsyncFunction("pending") { owner: String -> PaymentStore.pending(context, owner) }
     AsyncFunction("prepare") { owner: String, id: String, body: String -> PaymentStore.prepare(context, owner, id, body) }

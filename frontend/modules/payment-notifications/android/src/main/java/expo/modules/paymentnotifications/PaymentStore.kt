@@ -62,6 +62,7 @@ internal object PaymentStore {
 
   private fun prune(state: JSONObject): JSONObject {
     val since = System.currentTimeMillis() - RETENTION
+    if (state.optLong("lastCollectedAt") < since) state.remove("lastCollectedAt")
     val queue = state.optJSONArray("queue") ?: JSONArray()
     val kept = JSONArray()
     var expired = 0
@@ -82,7 +83,7 @@ internal object PaymentStore {
     return mapOf("enabled" to state.optBoolean("enabled"), "sms" to state.has("smsAt"),
       "include" to state.optString("include"), "exclude" to state.optString("exclude"),
       "wallets" to wallets.filter { state.has(it) }, "review" to state.optBoolean("review"),
-      "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
+      "lastCollectedAt" to state.optLong("lastCollectedAt"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
   }
 
   @Synchronized fun reviewing(context: Context) = read(context).optBoolean("review")
@@ -140,6 +141,7 @@ internal object PaymentStore {
       state.remove("include")
       state.remove("exclude")
       wallets.forEach { state.remove(it) }
+      state.remove("lastCollectedAt")
     }
     if (enabled && !state.optBoolean("enabled")) state.put("enabledAt", System.currentTimeMillis())
     write(context, state.put("enabled", enabled))
@@ -164,6 +166,7 @@ internal object PaymentStore {
       return false
     }
     queue.put(row)
+    state.put("lastCollectedAt", postedAt)
     write(context, state)
     return true
   }

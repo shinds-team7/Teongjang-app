@@ -70,7 +70,7 @@ async function api(page: Page, method: "GET" | "POST", path: string) {
   expect(response.ok()).toBeTruthy();
   return response.json();
 }
-// 새로 가입해 설정을 마친 첫 홈은 가입 선물·출석 모달 뒤에 첫 홈 가이드를 한 번 띄운다.
+// 새로 가입해 설정을 마친 첫 홈은 가입 선물 안내 뒤에 첫 홈 가이드를 한 번 띄운다.
 async function skipGuide(page: Page) {
   const guide = page.getByRole("heading", {
     name: "+ 버튼으로 거래를 기록해요",
@@ -80,12 +80,11 @@ async function skipGuide(page: Page) {
   await page.getByRole("button", { name: "건너뛰기", exact: true }).click();
   await expect(guide).toHaveCount(0);
 }
-// A new account's first home visit also opens the attendance modal, which pays today by itself; `attendance` closes it too.
 async function closeReward(
   page: Page,
   title: string,
   amount: number,
-  attendance = true,
+  firstHome = true,
 ) {
   const dialog = page.getByRole("heading", { name: title, exact: true });
   await expect(dialog).toBeVisible();
@@ -97,16 +96,7 @@ async function closeReward(
   }
   await page.getByRole("button", { name: "확인", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  if (attendance) {
-    await expect(
-      page.getByRole("heading", { name: "1번째 출석 시작", exact: true }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "확인", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "1번째 출석 시작", exact: true }),
-    ).toHaveCount(0);
-    await skipGuide(page);
-  }
+  if (firstHome) await skipGuide(page);
 }
 const balance = (page: Page, n: number) =>
   expect(page.getByLabel(`코인 ${n}개`, { exact: true })).toBeVisible();
@@ -155,7 +145,7 @@ test("signup gift, buy and apply a costume, the home shows it; a referral pays b
   const collect = page.getByRole("button", { name: "모으기", exact: true });
   await expect(collect).toHaveCount(0);
   await openShop(page);
-  await balance(page, 505);
+  await balance(page, 500);
   await expect(page.getByText(/앱에서만 쓰는 코인/)).toHaveCount(0);
   await expect(page.getByLabel("준비 중인 코스튬, 업데이트 예정")).toHaveCount(2);
   // The shop's top card has the [광고 🪙] button instead of [모으기]; the web build cannot show ads, so it is disabled.
@@ -256,22 +246,21 @@ test("signup gift, buy and apply a costume, the home shows it; a referral pays b
   // Back on the home with the new costume; the shop shows the balance spent.
   await expect(page).toHaveURL(/\/home$/);
   const wallet = await api(page, "GET", "/coins");
-  expect(wallet.balance).toBe(305);
+  expect(wallet.balance).toBe(300);
   expect(wallet.equippedOutfitId).toBe("outfit-03");
   // The coin chip over the video opens the history, newest first with the amount in front.
   await page
-    .getByRole("button", { name: "보유 코인 305개, 코인 내역 보기", exact: true })
+    .getByRole("button", { name: "보유 코인 300개, 코인 내역 보기", exact: true })
     .click();
   await expect(page).toHaveURL(/\/coins\/history$/);
   const rows = page.getByLabel(/^[+-]\d[\d,]* .+, \d\d:\d\d$/);
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveText(/^-200 코스튬 구매/);
-  await expect(rows.nth(1)).toHaveText(/^\+5 출석체크/);
-  await expect(rows.nth(2)).toHaveText(/^\+500 가입 선물/);
+  await expect(rows.nth(1)).toHaveText(/^\+500 가입 선물/);
   await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
   await openShop(page);
-  await balance(page, 305);
+  await balance(page, 300);
   await expect(page.getByRole("button", { name: "광부", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "선비냥이", exact: true })).toBeVisible();
   await expect(
@@ -331,7 +320,7 @@ test("signup gift, buy and apply a costume, the home shows it; a referral pays b
   await expect(
     page.getByText("코인 100개를 받았어요", { exact: true }),
   ).toBeVisible();
-  expect((await api(page, "GET", "/coins")).balance).toBe(605);
+  expect((await api(page, "GET", "/coins")).balance).toBe(600);
   await expect(
     page.getByLabel("친구에게 받은 추천 코드", { exact: true }),
   ).toHaveCount(0);
@@ -342,7 +331,7 @@ test("signup gift, buy and apply a costume, the home shows it; a referral pays b
   await expect(page).toHaveURL(/\/home$/);
   await closeReward(page, "추천 코드가 사용됐어요", 100, false);
   await openShop(page);
-  await balance(page, 405);
+  await balance(page, 400);
   await page.goto("/my");
   await page.getByRole("button", { name: "추천 코드", exact: true }).click();
   await expect(page.getByText(/\(지금까지 1명\)/)).toBeVisible();
@@ -501,49 +490,15 @@ test("collect takes the coins that accrued since the first check-in (accrual moc
   expect(collects).toBe(1);
 });
 
-test("attendance: the first visit of the day opens the modal and pays by itself, counts cumulative days and pays once a day", async ({
-  page,
-}) => {
+test("home does not request or award attendance while the feature is paused", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/coins/attendance")) calls.push(request.method());
+  });
   await signup(page, email("attendance"));
   await onboard(page);
-  await closeReward(page, "신규가입 500코인 선물", 500, false);
-
-  // No button press: after midnight the first visit opens the modal and attends. Day 3 shows the +20 bonus, day 7 the costume.
-  await expect(
-    page.getByLabel("3일차, 10코인 보상", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByLabel("7일차, 코스튬 보상", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "1번째 출석 시작", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByLabel("1일차, 출석, 5코인 보상", { exact: true }),
-  ).toBeVisible();
-  // The coin chip, now on the character's left, follows the new balance without a reward modal.
-  await page.getByRole("button", { name: "확인", exact: true }).last().click();
-  await skipGuide(page);
-  await expect(
-    page.getByRole("button", {
-      name: "보유 코인 505개, 코인 내역 보기",
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "코인을 받았어요" }),
-  ).toHaveCount(0);
-
-  // Reopening reads the server again; a second attendance the same day pays nothing.
-  await page
-    .getByRole("button", { name: "출석체크 열기", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "1번째 출석 시작", exact: true }),
-  ).toBeVisible();
-  expect((await api(page, "POST", "/coins/attendance")).rewarded).toBe(0);
-  await page.getByRole("button", { name: "확인", exact: true }).last().click();
-
-  await page.getByRole("button", { name: /코인 내역 보기$/ }).click();
-  await expect(page.getByText("+5 출석체크", { exact: true })).toBeVisible();
+  await closeReward(page, "신규가입 500코인 선물", 500);
+  await expect(page.getByRole("button", { name: "출석체크 열기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "보유 코인 500개, 코인 내역 보기" })).toBeVisible();
+  expect(calls).toEqual([]);
 });

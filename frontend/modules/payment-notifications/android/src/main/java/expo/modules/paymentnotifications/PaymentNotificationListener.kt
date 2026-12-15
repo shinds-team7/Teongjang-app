@@ -3,6 +3,7 @@ package expo.modules.paymentnotifications
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import java.security.MessageDigest
@@ -17,6 +18,15 @@ internal object PaymentEvents {
 
 /** 개발자용 원문 확인에서 결제처럼 보이는 알림만 남기는 기준(메신저·광고 알림까지 쌓이지 않게) */
 private val DEV_KEYWORDS = Regex("승인|결제|취소|이용|\\d\\s*원")
+
+internal fun paymentBody(extras: Bundle): String {
+  val expanded = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+  if (!expanded.isNullOrBlank()) return expanded.toString().take(2000)
+  val text = extras.getCharSequence(Notification.EXTRA_TEXT)
+  if (!text.isNullOrBlank()) return text.toString().take(2000)
+  val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.filter { it.isNotBlank() }
+  return lines.orEmpty().joinToString("\n").take(2000)
+}
 
 class PaymentNotificationListener : NotificationListenerService() {
   override fun onListenerConnected() { PaymentEvents.connected = true; PaymentEvents.changed() }

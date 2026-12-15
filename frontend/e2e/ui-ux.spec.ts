@@ -15,7 +15,7 @@ test("home help, weekly expenses and seed history use recorded data", async ({
     page.getByText("하루 예산을 지키면", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("+20점", { exact: true })).toBeVisible();
-  await expect(page.getByText("출석만 해도", { exact: true })).toBeVisible();
+  await expect(page.getByText("출석만 해도", { exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "레벨업 마일스톤", exact: true }),
   ).toBeVisible();

@@ -99,6 +99,11 @@ export async function importPaymentNotices(
   let saved = 0;
   for (const notice of notices) {
     if (!deps.current()) break;
+    // Clear explicitly labelled ads left in the queue by older native builds.
+    if (!notice.prepared && /[(（]\s*광고\s*[)）]/.test(notice.title + "\n" + notice.body)) {
+      await deps.acknowledge(notice.id);
+      continue;
+    }
     const rejected = deps.rejected.get(notice.id);
     if (rejected) {
       problems.push({

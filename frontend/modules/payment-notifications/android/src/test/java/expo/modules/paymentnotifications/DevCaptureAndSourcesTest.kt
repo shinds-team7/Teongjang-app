@@ -1,5 +1,7 @@
 package expo.modules.paymentnotifications
 
+import android.app.Notification
+import android.os.Bundle
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,6 +35,18 @@ class DevCaptureAndSourcesTest {
     assertFalse(extracted)
     assertEquals(mapOf("enabled" to false, "count" to 0), DevCaptureStore.status(context))
     assertTrue(DevCaptureStore.list(context).isEmpty())
+  }
+
+  @Test fun `blank expanded text falls back to content text or inbox lines`() {
+    val extras = Bundle().apply {
+      putCharSequence(Notification.EXTRA_BIG_TEXT, " ")
+      putCharSequenceArray(Notification.EXTRA_TEXT_LINES, arrayOf<CharSequence>("신한카드 승인", "1,200원"))
+    }
+    assertEquals("신한카드 승인\n1,200원", paymentBody(extras))
+    extras.putCharSequence(Notification.EXTRA_TEXT, "결제 승인")
+    assertEquals("결제 승인", paymentBody(extras))
+    extras.putCharSequence(Notification.EXTRA_BIG_TEXT, "펼친 결제 승인")
+    assertEquals("펼친 결제 승인", paymentBody(extras))
   }
 
   @Test fun `only Shinhan SOL Pay is accepted until the app adds a verified card source`() {
