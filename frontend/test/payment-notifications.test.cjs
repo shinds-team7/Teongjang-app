@@ -648,3 +648,19 @@ test("report comparison uses equal days over leap years and year boundaries", ()
   assert.equal(reportRange("2027-01-01","2027-01-01").previousStart, "2026-12-31");
   assert.equal(reportRange("2027-01-02","2027-01-01"), undefined);
 });
+
+test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows", () => {
+  const { importLedger, exportLedger } = load("ledgerCsv.ts");
+  const tx = { title: '=SUM(1,2)"한글"', category: {name: "기타"}, type: "EXPENSE",
+    occurredAt: "2026-12-14T16:00:00Z", amount: 9800 };
+  const csv = exportLedger([tx,tx]);
+  assert.ok(csv.includes("\u0027=SUM"));
+  const rows = importLedger(csv, "2026-12-15");
+  assert.equal(rows[0].date, "2026-12-15");
+  assert.equal(rows[0].title, tx.title);
+  assert.equal(rows[0].categoryName, "기타");
+  assert.equal(rows[1].review.length, 1);
+  assert.throws(() => importLedger(csv, "2026-12-14"));
+  assert.throws(() => importLedger(csv.replace("9800","-5"), "2026-12-15"));
+  assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
+});

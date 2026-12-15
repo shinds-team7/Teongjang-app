@@ -4,6 +4,7 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { Card, Screen, Segment, Sheet, T } from "@/components/ui";
 import { MonthCalendar } from "@/components/MonthCalendar";
+import { CsvActions } from "./CsvActions";
 import {
   CategoryIcon,
   ErrorNotice,
@@ -262,6 +263,7 @@ export function TransactionsScreen() {
               ))}
             </ScrollView>
           )}
+          {!loading && <CsvActions items={items} month={from.slice(0, 7)} />}
         </View>
       )}
     </Screen>

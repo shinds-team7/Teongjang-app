@@ -15,6 +15,7 @@ import type { AuthResponse, User } from "./types";
 import { useToast } from "@/components/Toast";
 import { clearBudgetNotification } from "./budgetNotification";
 import { hideWidget } from "./widgetNative";
+import { clearPending } from "./receiptImport/store";
 import { cancelEntryReminder } from "./entryReminder";
 import { clearInbox } from "./inboxStore";
 import { cancelSeedReminder } from "./seedReminder";
@@ -60,6 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     bump((x) => x + 1);
     const id = userId.current;
     userId.current = null;
+    clearPending();
     await clearPaymentNotifications();
     await writeStorage(KEY, null);
     if (id !== null) await writeStorage(`flexable.service.draft.${id}`, null);
