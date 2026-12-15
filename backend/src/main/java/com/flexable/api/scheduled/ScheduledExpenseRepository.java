@@ -6,6 +6,8 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.*;
 
 public interface ScheduledExpenseRepository extends JpaRepository<ScheduledExpense,Long> {
+	java.util.List<ScheduledExpense> findByUserIdOrderByIdAsc(Long userId);
+
     Optional<ScheduledExpense> findByIdAndUserId(Long id, Long userId);
     List<ScheduledExpense> findByUserIdAndDateBetweenOrderByDateAscIdAsc(Long userId, LocalDate from, LocalDate to);
     boolean existsByUserIdAndCategoryId(Long userId, Long categoryId);

@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface DailyBudgetRepository extends JpaRepository<DailyBudget, Long> {
+	java.util.List<DailyBudget> findByUserIdOrderByIdAsc(Long userId);
+
 
 	/** 같은 날짜는 덮어쓴다. 동시에 처음 요청이 와도 고유 키 충돌 없이 한 행만 남는다(H2도 MySQL 모드). */
 	@Modifying

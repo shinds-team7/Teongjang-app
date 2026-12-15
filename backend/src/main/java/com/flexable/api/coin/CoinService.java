@@ -296,7 +296,7 @@ public class CoinService {
 		return new Reward(l.getId(), l.getReason(), l.getAmount(), refDate, Times.at(l.getCreatedAt(), zone));
 	}
 
-	private LedgerEntry toEntry(CoinLedger l) {
+	public LedgerEntry toEntry(CoinLedger l) {
 		LocalDate refDate = l.getReason() == CoinReason.BUDGET_BONUS ? LocalDate.parse(l.getRefKey()) : null;
 		String outfitId = l.getReason() == CoinReason.PURCHASE ? l.getRefKey() : null;
 		return new LedgerEntry(l.getId(), l.getReason(), l.getAmount(), refDate, outfitId,

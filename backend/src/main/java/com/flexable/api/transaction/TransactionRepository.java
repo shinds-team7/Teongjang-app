@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Long> {
+	java.util.List<Transaction> findByUserIdOrderByIdAsc(Long userId);
+
 
 	Optional<Transaction> findByIdAndUserId(Long id, Long userId);
 

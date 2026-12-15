@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface CoinLedgerRepository extends JpaRepository<CoinLedger, Long> {
+	java.util.List<CoinLedger> findByUserIdOrderByIdAsc(Long userId);
+
 
 	boolean existsByUserIdAndReasonAndRefKey(Long userId, CoinReason reason, String refKey);
 
