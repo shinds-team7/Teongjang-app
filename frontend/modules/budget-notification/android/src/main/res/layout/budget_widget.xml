@@ -1,0 +1,16 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#143A82" android:gravity="center_vertical" android:padding="12dp">
+  <LinearLayout android:id="@+id/widget_home" android:layout_width="0dp"
+      android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:id="@+id/widget_date" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:textColor="#D9E8FF"
+        android:text="텅장관리" android:textSize="12sp" />
+    <TextView android:id="@+id/widget_amount" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:textColor="#FFFFFF"
+        android:text="남은 예산 보기" android:textSize="18sp" android:textStyle="bold" />
+  </LinearLayout>
+  <TextView android:id="@+id/widget_record" android:layout_width="48dp"
+      android:layout_height="48dp" android:gravity="center" android:textColor="#FFFFFF"
+      android:contentDescription="거래 추가" android:text="＋" android:textSize="26sp" />
+</LinearLayout>

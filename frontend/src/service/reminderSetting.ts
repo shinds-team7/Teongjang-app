@@ -42,6 +42,7 @@ export const useBudgetNotificationSetting = deviceSetting(
   "flexable.service.budgetNotification",
   false,
 );
+export const useWidgetSetting = deviceSetting("flexable.service.widget", false);
 
 // Time of day for the record reminder, "HH:MM". Null means automatic: 24 hours after the last record.
 let entryTime: string | null | undefined;

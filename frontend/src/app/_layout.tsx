@@ -6,6 +6,7 @@ import { AppState, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { ToastProvider } from "@/components/Toast";
+import { DeviceLock } from "@/service/DeviceLock";
 import { BudgetDraftProvider } from "@/service/BudgetDraft";
 import { ForceUpdate } from "@/service/ForceUpdate";
 import { useFetchUpdateOnResume } from "@/service/LaunchUpdate";
@@ -64,6 +65,7 @@ export default function RootLayout() {
           <StatusBar style="dark" />
           {Platform.OS === "android" && <NavigationBar hidden />}
           {fontsReady && (
+            <DeviceLock>
             <ToastProvider>
               <SessionProvider>
                 <SessionReady onReady={setSessionReady} />
@@ -83,6 +85,7 @@ export default function RootLayout() {
                 </BudgetDraftProvider>
               </SessionProvider>
             </ToastProvider>
+            </DeviceLock>
           )}
         </SafeAreaView>
         {Platform.OS !== "web" && (

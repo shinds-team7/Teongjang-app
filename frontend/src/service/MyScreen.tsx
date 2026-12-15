@@ -1,3 +1,4 @@
+import { useDeviceLock } from "./DeviceLock";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
@@ -19,6 +20,7 @@ import { requestBudgetNotificationPermission, useBudgetNotificationStatus } from
 import { APP_VERSION, SUPPORT_EMAIL } from "./config";
 import {
   useBudgetNotificationSetting,
+  useWidgetSetting,
   useEntryReminderSetting,
   useEntryReminderTime,
   useSeedReminderSetting,
@@ -195,6 +197,7 @@ function ReferralCard() {
   );
 }
 export function MyScreen() {
+  const deviceLock = useDeviceLock();
   const session = useSession();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
@@ -207,6 +210,7 @@ export function MyScreen() {
   const [remindEntry, setRemindEntry] = useEntryReminderSetting();
   // 알림창 상시 알림. 끄면 지우고, 켜면 서비스 레이아웃이 다시 띄운다.
   const [showBudget, setShowBudget] = useBudgetNotificationSetting();
+  const [showWidget, setShowWidget] = useWidgetSetting();
   const budgetStatus = useBudgetNotificationStatus();
   const [entryTime, setEntryTime] = useEntryReminderTime();
   const [timeSheet, setTimeSheet] = useState(false);
@@ -246,6 +250,27 @@ export function MyScreen() {
         </View>
       </Card>
       <ReferralCard />
+      {Platform.OS === "android" && (
+        <Card style={styles.group}>
+          <Row first label="앱 잠금"
+            caption="기기를 인증해 앱을 열어요. 다른 앱으로 이동하면 잠기고 화면 캡처와 예산 상시 알림은 꺼져요."
+            accessibilityRole="switch" accessibilityState={{ checked: deviceLock.enabled }}
+            right={<SwitchMark on={deviceLock.enabled} />}
+            onPress={() => {
+              if (!deviceLock.busy) void deviceLock.toggle().then(ok => {
+                if (!ok) toast("기기 인증을 완료해야 잠금 설정을 바꿀 수 있어요");
+              });
+            }} />
+          <Row label="위젯에 남은 예산 표시"
+            caption="홈 화면에 텅장관리 위젯을 추가하면 마지막 확인 금액을 볼 수 있어요."
+            accessibilityRole="switch" accessibilityState={{ checked: showWidget }}
+            right={<SwitchMark on={showWidget} />}
+            onPress={() => {
+              if (deviceLock.enabled) toast("앱 잠금 중에는 위젯에 금액을 표시하지 않아요");
+              else setShowWidget(!showWidget);
+            }} />
+        </Card>
+      )}
       {Platform.OS !== "web" && (
         <Card style={styles.group}>
           <Row
@@ -325,7 +350,8 @@ export function MyScreen() {
                 aria-checked={showBudget}
                 right={<SwitchMark on={showBudget} />}
                 onPress={() => {
-                  if (showBudget) setShowBudget(false);
+                  if (deviceLock.enabled) toast("앱 잠금 중에는 예산 알림을 표시하지 않아요");
+                  else if (showBudget) setShowBudget(false);
                   else void requestBudgetNotificationPermission()
                     .catch(() => false)
                     .then(() => setShowBudget(true));

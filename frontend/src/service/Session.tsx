@@ -14,6 +14,7 @@ import { readStorage, writeStorage } from "./storage";
 import type { AuthResponse, User } from "./types";
 import { useToast } from "@/components/Toast";
 import { clearBudgetNotification } from "./budgetNotification";
+import { hideWidget } from "./widgetNative";
 import { cancelEntryReminder } from "./entryReminder";
 import { clearInbox } from "./inboxStore";
 import { cancelSeedReminder } from "./seedReminder";
@@ -66,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await cancelSeedReminder().catch(() => {});
     await cancelEntryReminder();
     await clearBudgetNotification();
+    await hideWidget();
     if (id !== null) await clearInbox(id).catch(() => {});
   }, []);
   const expired = useCallback(async () => {
