@@ -9,7 +9,7 @@ import BackupPanel from "./BackupPanel.android";
 import { Field } from "./ui";
 import { useDeviceLock } from "./DeviceLock";
 import { quickEntry } from "./quickEntry";
-import { readMonth, removeRecord, saveRecord, type RecordRow } from "./deviceRecords.android";
+import { methods, readMonth, removeRecord, saveRecord, type RecordRow } from "./deviceRecords.android";
 
 const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const money = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -19,6 +19,9 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   const [rows, setRows] = useState<RecordRow[]>();
   const [line, setLine] = useState("");
   const [kind, setKind] = useState<RecordRow["kind"]>("EXPENSE");
+  const [method, setMethod] = useState("");
+  const [category, setCategory] = useState<string>();
+  const [details, setDetails] = useState(false);
   const [editing, setEditing] = useState<RecordRow>();
   const [error, setError] = useState("");
   const [revision, reload] = useState(0);
@@ -42,6 +45,9 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   function reset() {
     setEditing(undefined);
     setLine("");
+    setMethod("");
+    setCategory(undefined);
+    setDetails(false);
     setKind("EXPENSE");
   }
   async function write(action: () => Promise<void>, target = month) {
@@ -85,12 +91,21 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
             value={line} onChangeText={setLine} editable={!busy} maxLength={64} />
           <T>{entry && !entry.planned ? [entry.date, entry.title, money(entry.amount)].join(" · ")
             : entry?.planned ? "오늘까지의 거래를 적어 주세요." : "항목과 금액 사이에 한 칸을 띄워 주세요."}</T>
+          <Button label={(category ?? (kind === "EXPENSE" ? entry?.category : "")) || "분류 선택"}
+            variant="neutral" onPress={() => setDetails(!details)} disabled={busy} />
+          {details && <Field label="분류" maxLength={40} value={category ?? (kind === "EXPENSE" ? entry?.category : "") ?? ""}
+            onChangeText={setCategory} editable={!busy} />}
+          {kind === "EXPENSE" && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+            {methods.map(m => <Button key={m} label={m || "미지정"} variant={m === method ? "primary" : "neutral"}
+              disabled={busy} onPress={() => setMethod(m)} />)}
+          </View>}
           <Button label={editing ? "수정 완료" : "기기에 저장"} disabled={busy || !rows || !entry || entry.planned}
             onPress={() => {
               const parsed = quickEntry(line, today(), editing?.date);
               if (!parsed || parsed.planned) return;
               const { date, title, amount } = parsed;
-              void write(() => saveRecord({ date, title, amount, kind }, editing?.id), date.slice(0, 7));
+              void write(() => saveRecord({ date, title, amount, kind, method: kind === "EXPENSE" ? method : "",
+                category: (category ?? (kind === "EXPENSE" ? parsed.category : "") ?? "").trim() }, editing?.id), date.slice(0, 7));
             }} />
           {editing && <Button label="수정 취소" variant="ghost" onPress={reset} disabled={busy} />}
         </View>
@@ -103,13 +118,17 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
         <Button label="다음 달" variant="ghost" disabled={busy || !!editing || month >= today().slice(0, 7)} onPress={() => move(1)} />
       </View>
       {rows && <T weight="700">수입 {money(total("INCOME"))} · 지출 {money(total("EXPENSE"))}</T>}
+      {rows && methods.map(m => {
+        const sum = rows.reduce((n,r) => n + (r.kind === "EXPENSE" && (r.method ?? "") === m ? r.amount : 0), 0);
+        return sum ? <T key={m}>{m || "미지정"} · {money(sum)}</T> : null;
+      })}
       {rows?.length === 0 && <T>이 달에는 기록이 없어요.</T>}
       {rows?.map(row => <Card key={row.id}>
-        <T color={colors.textMuted}>{row.date} · {row.kind === "INCOME" ? "수입" : "지출"}</T>
+        <T color={colors.textMuted}>{row.date} · {row.kind === "INCOME" ? "수입" : "지출"}{row.category ? " · " + row.category : ""}{row.method ? " · " + row.method : ""}</T>
         <T weight="700" size={18}>{row.title}  {money(row.amount)}</T>
         <View style={{ flexDirection: "row" }}>
           <Button label="수정" variant="ghost" disabled={busy || !!line} onPress={() => {
-            setEditing(row); setKind(row.kind); setLine(row.title + " " + row.amount);
+            setEditing(row); setMethod(row.method ?? ""); setCategory(row.category ?? ""); setKind(row.kind); setLine(row.title + " " + row.amount);
           }} />
           <Button label="삭제" variant="ghost" disabled={busy || !!line} onPress={() =>
             Alert.alert("기록을 삭제할까요?", row.title + " " + money(row.amount), [

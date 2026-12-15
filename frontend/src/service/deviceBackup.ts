@@ -10,15 +10,17 @@ export const backupLimit = 16 * 1024 * 1024;
 function validate(rows: RecordRow[]) {
   if (!Array.isArray(rows)) throw Error("Invalid file");
   const ids = new Set<number>();
-  return rows.map(({ id, date, title, amount, kind }) => {
+  return rows.map(({ id, date, title, amount, kind, method, category }) => {
     if (!Number.isSafeInteger(id) || id <= 0 || ids.has(id) ||
         !Number.isSafeInteger(amount) || amount < 1 || amount >= 1e12 ||
         typeof title !== "string" || !title.trim() || title.length > 40 ||
         typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
         new Date(date).toISOString().slice(0, 10) !== date ||
         (kind !== "INCOME" && kind !== "EXPENSE")) throw Error("Invalid record");
+    if ((method !== undefined && !["", "현금", "체크카드", "신용카드", "간편결제"].includes(method)) ||
+        (category !== undefined && (typeof category !== "string" || category.length > 40))) throw Error("Invalid fields");
     ids.add(id);
-    return { id, date, title, amount, kind };
+    return { id, date, title, amount, kind, ...(method ? { method } : {}), ...(category ? { category } : {}) };
   });
 }
 

@@ -89,3 +89,21 @@ test("replayed payment IDs are idempotent and equal daily amounts require review
   assert.equal(await api.recordPayment("sms", row, true), "saved");
   assert.equal((await api.allRecords()).length, 2);
 });
+
+test("source preferences apply separately and edited methods survive restore", async () => {
+  const { api } = setup();
+  await api.setSourceMethod("문자", "체크카드");
+  await assert.rejects(api.setSourceMethod("문자", "unknown"));
+  const prefs = await api.sourceMethods();
+  assert.equal(prefs["문자"], "체크카드");
+  assert.equal(prefs["토스"], undefined);
+  const row = { title: "버스", date: "2026-12-16", amount: 1500, kind: "EXPENSE", method: prefs["문자"], category: "교통" };
+  await api.recordPayment("a", row);
+  const [before] = await api.allRecords();
+  assert.equal(before.method, "체크카드");
+  await api.saveRecord({ ...row, method: "현금" }, before.id);
+  await api.restoreRecords(await api.allRecords());
+  const [after] = await api.allRecords();
+  assert.equal(after.category, "교통");
+  assert.equal(after.method, "현금");
+});

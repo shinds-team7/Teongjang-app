@@ -27,8 +27,14 @@ async function open() {
       amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 999999999999),
       kind TEXT NOT NULL CHECK(kind IN ('EXPENSE','INCOME'))
     );
+    CREATE TABLE IF NOT EXISTS methods (source TEXT PRIMARY KEY, method TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS received (notice TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS records_by_day ON records(date,id);`);
+    const fields = await db.getAllAsync<{name: string}>("PRAGMA table_info(records)");
+    for (const column of ["method", "category"]) {
+      if (!fields.some(field => field.name === column))
+        await db.runAsync("ALTER TABLE records ADD COLUMN " + column + " TEXT NOT NULL DEFAULT ''");
+    }
     return db;
   } catch (error) {
     await db.closeAsync();
@@ -40,7 +46,8 @@ function database() {
   return opening ??= open().catch(error => { opening = undefined; throw error; });
 }
 
-export type RecordRow = { id: number; date: string; title: string; amount: number; kind: "EXPENSE" | "INCOME" };
+export const methods = ["", "현금", "체크카드", "신용카드", "간편결제"] as const;
+export type RecordRow = { method?: string; category?: string; id: number; date: string; title: string; amount: number; kind: "EXPENSE" | "INCOME" };
 
 export async function readMonth(month: string) {
   return (await database()).getAllAsync<RecordRow>(
@@ -49,9 +56,9 @@ export async function readMonth(month: string) {
 
 export async function saveRecord(row: Omit<RecordRow, "id">, id?: number) {
   const db = await database();
-  const args = [row.date, row.title, row.amount, row.kind];
-  if (id == null) await db.runAsync("INSERT INTO records(date,title,amount,kind) VALUES (?,?,?,?)", ...args);
-  else if (!(await db.runAsync("UPDATE records SET date=?,title=?,amount=?,kind=? WHERE id=?", ...args, id)).changes)
+  const args = [row.date, row.title, row.amount, row.kind, row.method ?? "", row.category ?? ""];
+  if (id == null) await db.runAsync("INSERT INTO records(date,title,amount,kind,method,category) VALUES (?,?,?,?,?,?)", ...args);
+  else if (!(await db.runAsync("UPDATE records SET date=?,title=?,amount=?,kind=?,method=?,category=? WHERE id=?", ...args, id)).changes)
     throw new Error("Missing record");
 }
 
@@ -69,14 +76,15 @@ export async function restoreRecords(rows: RecordRow[]) {
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM records");
     for (const row of rows) {
-      await db.runAsync("INSERT INTO records(id,date,title,amount,kind) VALUES (?,?,?,?,?)",
-        row.id, row.date, row.title, row.amount, row.kind);
+      await db.runAsync("INSERT INTO records(id,date,title,amount,kind,method,category) VALUES (?,?,?,?,?,?,?)",
+        row.id, row.date, row.title, row.amount, row.kind, row.method ?? "", row.category ?? "");
     }
     const check = await db.getAllAsync<RecordRow>("SELECT * FROM records ORDER BY id");
     const sorted = [...rows].sort((a, b) => a.id - b.id);
     if (check.length !== sorted.length || check.some((r, i) => {
       const e = sorted[i];
-      return r.id !== e.id || r.date !== e.date || r.title !== e.title || r.amount !== e.amount || r.kind !== e.kind;
+      return r.id !== e.id || r.date !== e.date || r.title !== e.title || r.amount !== e.amount || r.kind !== e.kind ||
+        r.method !== (e.method ?? "") || r.category !== (e.category ?? "");
     })) throw new Error("Restore mismatch");
   });
 }
@@ -92,9 +100,19 @@ export async function recordPayment(notice: string, row: Omit<RecordRow, "id">, 
       return;
     }
     await db.runAsync("INSERT INTO received(notice) VALUES (?)", notice);
-    await db.runAsync("INSERT INTO records(date,title,amount,kind) VALUES (?,?,?,'EXPENSE')",
-      row.date, row.title, row.amount);
+    await db.runAsync("INSERT INTO records(date,title,amount,kind,method,category) VALUES (?,?,?,'EXPENSE',?,?)",
+      row.date, row.title, row.amount, row.method ?? "", row.category ?? "");
     result = "saved";
   });
   return result as "saved" | "duplicate" | "processed";
+}
+
+export async function sourceMethods() {
+  const rows = await (await database()).getAllAsync<{source: string; method: string}>("SELECT * FROM methods");
+  return Object.fromEntries(rows.map(row => [row.source, row.method]));
+}
+
+export async function setSourceMethod(source: string, method: string) {
+  if (!methods.some(m => m === method)) throw Error("Unknown payment method");
+  await (await database()).runAsync("INSERT OR REPLACE INTO methods VALUES (?,?)", source, method);
 }

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, AppState, View } from "react-native";
 import { Button, Card, T } from "@/components/ui";
-import { recordPayment, type RecordRow } from "./deviceRecords.android";
+import { CARD_BRAND_NAMES } from "./paymentNotifications/cards";
+import { guessCategoryName } from "./receiptImport/guessCategory";
+import { methods, sourceMethods, setSourceMethod, recordPayment, type RecordRow } from "./deviceRecords.android";
 import { paymentNative as native, mutatePaymentCollection, type CollectionStatus } from "./paymentNotifications/native";
 import { extraPaymentSources, parsePaymentNotice, paymentSourceName, isWallet, WALLETS } from "./paymentNotifications/sources";
 
@@ -9,6 +11,8 @@ const owner = "device-v1";
 type Candidate = { id: string; source: string; reason: string; row?: Omit<RecordRow, "id"> };
 
 export default function DevicePayments({ refresh, paused }: { refresh: () => void; paused: boolean }) {
+  const [defaults, setDefaults] = useState<Record<string, string>>({});
+  const [showDefaults, setShowDefaults] = useState(false);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<CollectionStatus>();
   const [pending, setPending] = useState<Candidate[]>([]);
@@ -28,6 +32,9 @@ export default function DevicePayments({ refresh, paused }: { refresh: () => voi
       setStatus(state);
       if (!state.enabled) { setPending([]); return; }
       await module.setSources?.(extraPaymentSources());
+      const savedMethods = await sourceMethods();
+      if (!live) return;
+      setDefaults(savedMethods);
       const candidates: Candidate[] = [];
       let saved = 0;
       for (const notice of await module.pending(owner)) {
@@ -40,7 +47,7 @@ export default function DevicePayments({ refresh, paused }: { refresh: () => voi
           continue;
         }
         const date = new Date(Date.parse(approval.occurredAt) + 32400000).toISOString().slice(0, 10);
-        const row = { date, title: approval.title, amount: approval.amount, kind: "EXPENSE" as const };
+        const row = { date, method: savedMethods[base.source] ?? "", category: guessCategoryName(approval.title, "EXPENSE") ?? "", title: approval.title, amount: approval.amount, kind: "EXPENSE" as const };
         if (state.review || isWallet(notice)) {
           candidates.push({ ...base, row, reason: "확인 후 저장" });
           continue;
@@ -104,6 +111,13 @@ export default function DevicePayments({ refresh, paused }: { refresh: () => voi
             return <Button key={pkg} label={name + (on ? " 끄기" : " 알림 수집 동의하고 켜기")} variant="neutral"
               disabled={blocked} onPress={() => void act(() => mod.setWallet!(owner, pkg, !on))} />;
           })}
+          <Button label="알림 출처별 결제 수단" variant="neutral" onPress={() => setShowDefaults(!showDefaults)} />
+          {showDefaults && <>
+            <T>누르면 다음 수단으로 바뀌어요. 이미 저장된 거래는 바뀌지 않아요.</T>
+            {[...new Set(["신한카드", ...Object.values(CARD_BRAND_NAMES), "문자", ...Object.values(WALLETS)])].map(name =>
+              <Button key={name} label={name + " · " + (defaults[name] || "미지정")} variant="ghost" disabled={blocked}
+                onPress={() => void act(() => setSourceMethod(name, methods[(methods.findIndex(m => m === (defaults[name] ?? "")) + 1) % methods.length]))} />)}
+          </>}
           {pending.map(({ id, source, reason, row }) => <View key={id}>
             <T weight="700">{source} · {reason}</T>
             {row && <Button label={row.date + " " + row.title + " " + row.amount.toLocaleString("ko-KR") + "원 저장"}
