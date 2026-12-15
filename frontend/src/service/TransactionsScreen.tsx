@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { Card, Screen, Segment, Sheet, T } from "@/components/ui";
@@ -39,12 +39,7 @@ export function TransactionsScreen() {
     ? payments.problems.length : 0;
   const extensions = useServerExtensions();
   const [offset, setOffset] = useState(0);
-  // 다른 달을 보다가 다른 화면에 다녀오면 다시 이번 달 달력을 보여 준다
-  useFocusEffect(
-    useCallback(() => {
-      setOffset(0);
-    }, []),
-  );
+  const [selected, setSelected] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [filter, setFilter] = useState<Filter>("ALL");
   const [pagerWidth, setPagerWidth] = useState(0);
@@ -88,16 +83,14 @@ export function TransactionsScreen() {
   // 달력은 아래 목록 필터와 상관없이 그달의 지출·수입·예정을 모두 날짜별로 보여준다. 위 지출 합계에는 예정을 넣지 않는다.
   // 필터를 넘길 때마다 달력·세 목록을 다시 그리지 않게 같은 값이면 그대로 둔다
   const daily = useMemo(() => dayAmounts(items, plans, txDate), [items, plans]);
-  const openDay = useCallback(
-    (date: string) =>
-      router.push({
-        pathname:
-          // 오늘·지난 날짜는 그 날짜가 채워진 거래 직접 기록으로 바로 간다
-          date > seoulDate() ? "/scheduled-expenses" : "/transactions/new",
-        params: { date },
-      }),
-    [],
-  );
+  const openDay = useCallback((date: string) => {
+    if (date > seoulDate()) {
+      router.push({ pathname: "/scheduled-expenses", params: { date } });
+    } else setSelected(current => current === date ? undefined : date);
+  }, []);
+  const day = selected?.startsWith(from.slice(0, 7)) ? selected : undefined;
+  const visibleItems = useMemo(() => day ? items.filter(tx => txDate(tx) === day) : items, [day, items]);
+  const visiblePlans = useMemo(() => day ? plans.filter(p => p.date === day) : plans, [day, plans]);
   return (
     <Screen>
       {reviewCount > 0 && (
@@ -153,10 +146,27 @@ export function TransactionsScreen() {
           month={month.getUTCMonth() + 1}
           today={seoulDate()}
           totals={daily}
+          selected={day}
           allowFuture={extensions.available}
           onSelect={openDay}
         />
       </Card>
+      {day && (
+        <Card style={{ gap: 8 }}>
+          <T weight="800">{day} 내역</T>
+          <T>수입 {money(daily.get(day)?.income ?? 0)}원 · 지출 {money(daily.get(day)?.expense ?? 0)}원</T>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 }}>
+            <Pressable accessibilityRole="button" onPress={() => setSelected(undefined)}>
+              <T>월 전체 보기</T>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push({
+              pathname: "/transactions/new", params: { date: day },
+            })}>
+              <T weight="800" color={colors.brand}>+ 이 날짜에 기록</T>
+            </Pressable>
+          </View>
+        </Card>
+      )}
       <MonthPickerSheet
         visible={picking}
         offset={offset}
@@ -247,7 +257,7 @@ export function TransactionsScreen() {
                       : {}),
                   }}
                 >
-                  <TransactionList items={items} plans={plans} filter={type} />
+                  <TransactionList items={visibleItems} plans={visiblePlans} filter={type} />
                 </View>
               ))}
             </ScrollView>

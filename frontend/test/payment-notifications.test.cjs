@@ -624,3 +624,18 @@ test("optional wallet sources always require review, never import transfers or s
     assert.deepEqual(e.calls, []);
   }
 });
+
+test("one-line entry separates expenses and plans, including month boundaries", () => {
+  const { quickEntry } = load("quickEntry.ts");
+  const parse = text => plain(quickEntry(text, "2027-01-01"));
+  assert.deepEqual(parse("어제 택시 8500"), {
+    date: "2026-12-31", title: "택시", amount: 8500, category: "교통", planned: false,
+  });
+  assert.equal(parse("점심 12,000원").category, "식비");
+  assert.equal(parse("편의점 1.2만").amount, 12000);
+  assert.equal(parse("토요일 약속 3만원").date, "2027-01-02");
+  assert.equal(parse("내일 점심 15000").planned, true);
+  for (const bad of ["점심 0","택시 1,00","카페 2.3원","커피 5000 3000","점심 1000000000000"]) {
+    assert.equal(quickEntry(bad, "2027-01-01"), undefined);
+  }
+});

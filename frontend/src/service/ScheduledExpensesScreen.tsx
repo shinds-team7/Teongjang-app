@@ -42,11 +42,23 @@ export function ScheduledExpensesScreen() {
     );
   return <ScheduledForm key={initial} initial={initial} />;
 }
-function ScheduledForm({ initial }: { initial: string }) {
+type Draft = { date: string; amount: number; title: string; category: string };
+export function ScheduledDraft({ draft, cancel }: { draft: Draft; cancel: () => void }) {
+  const extensions = useServerExtensions();
+  if (!extensions.available) return (
+    <Page title="지출 예정 등록">
+      <T>예정 지출 등록을 사용할 수 없어요.</T>
+      <Button label="한 줄 입력으로 돌아가기" onPress={cancel} />
+    </Page>
+  );
+  return <ScheduledForm initial={draft.date} draft={draft} cancel={cancel} />;
+}
+function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Draft; cancel?: () => void }) {
   const [activeDate, setActiveDate] = useState(initial);
   const [date, setDate] = useState(initial);
-  const [amount, setAmount] = useState(0);
-  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState(draft?.amount ?? 0);
+  const [title, setTitle] = useState(draft?.title ?? "");
+  const [submitted, setSubmitted] = useState(false);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [remove, setRemove] = useState<ScheduledExpense | null>(null);
   const [error, setError] = useState<unknown>();
@@ -60,7 +72,7 @@ function ScheduledForm({ initial }: { initial: string }) {
   );
   const selectedCategory = categories.data?.some((c) => c.id === categoryId)
     ? categoryId
-    : (categories.data?.[0]?.id ?? null);
+    : (categories.data?.find(c => c.name === draft?.category)?.id ?? categories.data?.[0]?.id ?? null);
   const run = async (action: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;
@@ -98,6 +110,7 @@ function ScheduledForm({ initial }: { initial: string }) {
         },
       });
       setActiveDate(date);
+      setSubmitted(true);
       setAmount(0);
       setTitle("");
       toast("지출 예정을 저장했어요");
@@ -105,6 +118,7 @@ function ScheduledForm({ initial }: { initial: string }) {
   };
   return (
     <Page title="지출 예정 등록">
+      {cancel && !submitted && <Button label="한 줄 입력으로 돌아가기" variant="soft" disabled={busy} onPress={cancel} />}
       <Card style={{ gap: 12 }}>
         <T weight="700">미리 기록해 둘 지출</T>
         <T size={13}>

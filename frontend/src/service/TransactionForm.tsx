@@ -1,13 +1,16 @@
 import { randomUUID } from "expo-crypto";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { View, Pressable, TextInput } from "react-native";
 import { parsePaymentMessage } from "./paymentNotifications/cards";
+import { quickEntry } from "./quickEntry";
+import { guessCategoryName } from "./receiptImport/guessCategory";
+import { ScheduledDraft } from "./ScheduledExpensesScreen";
 import { Button, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
 import { colors } from "@/theme";
-import { api } from "./api/client";
+import { api, sessionGeneration } from "./api/client";
 import { CategoryPicker } from "./CategoryPicker";
 import { CategorySheet } from "./CategorySheet";
 import { DateField } from "./DateField";
@@ -26,41 +29,48 @@ import {
 } from "./ui";
 import type { Category, Kind, Transaction } from "./types";
 export function TransactionForm({ id }: { id?: string }) {
-  const { date } = useLocalSearchParams<{ date?: string }>();
+  const { date, copy } = useLocalSearchParams<{ date?: string; copy?: string }>();
+  const source = id ?? (copy && /^[1-9]\d*$/.test(copy) ? copy : undefined);
   const initialDate =
     date && validDate(date) && date <= seoulDate() ? date : undefined;
-  const loaded = useResource<Transaction>(id ? `/transactions/${id}` : null);
-  if (id && loaded.loading && !loaded.data) return <Loading />;
-  if (id && loaded.error)
+  const loaded = useResource<Transaction>(source ? `/transactions/${source}` : null);
+  if (source && loaded.error)
     return (
       <Page title="거래 상세">
         <ErrorNotice error={loaded.error} retry={loaded.retry} />
       </Page>
     );
+  if (source && !loaded.data) return <Loading />;
   return (
     <Form
-      key={id ?? `new:${initialDate ?? "today"}`}
-      existing={loaded.data}
+      key={id ?? `new:${source ?? ""}:${initialDate ?? "today"}`}
+      existing={id ? loaded.data : undefined}
+      copied={!id && source ? loaded.data : undefined}
       initialDate={initialDate}
     />
   );
 }
 function Form({
   existing,
+  copied,
   initialDate,
 }: {
   existing?: Transaction;
+  copied?: Transaction;
   initialDate?: string;
 }) {
   const session = useSession();
   const toast = useToast();
-  const [type, setType] = useState<Kind>(existing?.type ?? "EXPENSE");
-  const [amount, setAmount] = useState(existing ? String(existing.amount) : "");
+  const initial = existing ?? copied;
+  const [type, setType] = useState<Kind>(initial?.type ?? "EXPENSE");
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
   const [categoryId, setCategoryId] = useState<number | null>(
-    existing?.categoryId ?? null,
+    initial?.categoryId ?? null,
   );
-  const [title, setTitle] = useState(existing?.title ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [paste, setPaste] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const [plan, setPlan] = useState<ReturnType<typeof quickEntry>>();
   const [message, setMessage] = useState("");
   const [approvalTime, setApprovalTime] = useState<string>();
   // The form no longer edits memos; an existing one is sent back unchanged.
@@ -94,9 +104,9 @@ function Form({
     lock.current = false;
     setBusy(false);
   };
-  const done = (message: string) => {
+  const done = (message: string, undo?: () => void) => {
     session.invalidate();
-    toast(message, undefined, "top");
+    toast(message, undo, "top");
     goBack("/transactions");
   };
   const save = async () => {
@@ -144,12 +154,22 @@ function Form({
     };
     pending.current = body;
     try {
-      await api(existing ? `/transactions/${existing.id}` : "/transactions", {
+      const generation = sessionGeneration();
+      const saved = await api<Transaction>(existing ? `/transactions/${existing.id}` : "/transactions", {
         method: existing ? "PATCH" : "POST",
         body,
         key: existing ? undefined : key.current,
       });
-      done(existing ? "거래를 수정했어요" : "거래를 기록했어요");
+      if (generation !== sessionGeneration()) return;
+      done(existing ? "거래를 수정했어요" : "거래를 기록했어요", existing || !saved?.id ? undefined : async () => {
+        if (generation !== sessionGeneration()) return;
+        try {
+          await api(`/transactions/${saved.id}`, { method: "DELETE" });
+          if (generation === sessionGeneration()) session.invalidate();
+        } catch {
+          if (generation === sessionGeneration()) toast("취소 여부를 거래내역에서 확인해 주세요");
+        }
+      });
     } catch (e) {
       setError(e);
       if (
@@ -182,6 +202,7 @@ function Form({
     }
   };
   const expense = type === "EXPENSE";
+  if (plan) return <ScheduledDraft draft={plan} cancel={() => setPlan(undefined)} />;
   return (
     <Page
       title={existing ? "거래 상세" : "거래 직접 기록"}
@@ -219,6 +240,7 @@ function Form({
           onChange={(next) => {
             setType(next);
             setPaste(false);
+            setQuick(false);
             setMessage("");
             setApprovalTime(undefined);
             setCategoryId(null);
@@ -228,6 +250,31 @@ function Form({
           <View style={{ gap: 8 }}>
             <Pressable accessibilityRole="button" onPress={() => {
               setMessage("");
+              setPaste(false);
+              setQuick(!quick);
+            }}>
+              <T>{quick ? "한 줄 입력 닫기" : "한 줄 입력"}</T>
+            </Pressable>
+            {quick && <>
+              <Field label="한 줄 지출" placeholder="어제 택시 8500" value={message}
+                onChangeText={setMessage} maxLength={80} />
+              <Button variant="soft" label="입력 내용 확인" disabled={!message.trim() || categories.loading}
+                onPress={() => {
+                  const draft = quickEntry(message, seoulDate(), date);
+                  if (!draft) return toast("내용과 금액을 띄어 써 주세요. 예) 점심 12000", undefined, "top");
+                  if (draft.planned) return setPlan(draft);
+                  setCategoryId(list.find(c => c.name === draft.category)?.id ?? null);
+                  setDate(draft.date);
+                  setTitle(draft.title);
+                  setAmount(String(draft.amount));
+                  setApprovalTime(undefined);
+                  setMessage("");
+                  setQuick(false);
+                }} />
+            </>}
+            <Pressable accessibilityRole="button" onPress={() => {
+              setMessage("");
+              setQuick(false);
               setPaste(!paste);
             }}>
               <T>{paste ? "닫기" : "결제 문자 붙여넣기"}</T>
@@ -241,6 +288,7 @@ function Form({
                 const result = parsePaymentMessage(message, Date.now());
                 if (!result.approval) return toast(result.reason, undefined, "top");
                 const { amount, title, occurredAt } = result.approval;
+                setCategoryId(list.find(c => c.name === guessCategoryName(title, "EXPENSE"))?.id ?? null);
                 setAmount(String(amount));
                 setTitle(title);
                 setApprovalTime(occurredAt);
@@ -315,6 +363,10 @@ function Form({
         <T>저장 여부를 확인하지 못했어요. 같은 내용으로 다시 확인할게요</T>
       )}
       <ErrorNotice error={error} />
+      {existing && (
+        <Button label="오늘 날짜로 복사" variant="soft" disabled={busy}
+          onPress={() => router.push({ pathname: "/transactions/new", params: { copy: String(existing.id) } })} />
+      )}
       {existing && (
         <Button
           label={

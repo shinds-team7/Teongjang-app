@@ -130,6 +130,7 @@ export function HomeScreen() {
   const s = result.data;
   const status = s && statusOf(s);
   const nextPayday = s?.nextPayday;
+  const upcoming = s?.dayPlans?.find(p => p.date > s.date && p.planned > 0);
   useEffect(() => {
     // 알림 예약이 실패해도 반영 창은 홈에서 뜨므로 조용히 넘긴다.
     if (!remind) cancelSeedReminder().catch(() => {});
@@ -236,6 +237,14 @@ export function HomeScreen() {
             >
               {hero}
             </CharacterStage>
+            <Card style={{ gap: 6 }} onPress={() => router.push("/transactions")}
+              accessibilityLabel="오늘 지출과 거래내역 보기">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
+                <T weight="700">오늘 지출</T>
+                <T weight="800" num>{money(s.todaySpent)}원</T>
+              </View>
+              <T size={12} color={colors.textMuted}>입력한 잔액과 기록 기준 추정 · 내역 보기 ›</T>
+            </Card>
             <View style={styles.pair}>
               <Card
                 style={[styles.half, s.weekAvailable < 0 && styles.navy]}
@@ -279,16 +288,22 @@ export function HomeScreen() {
                   num
                   color={s.remaining < 0 ? colors.onBrand : colors.text}
                 >
-                  {money(Math.max(0, s.remaining))}원
+                  {money(s.remaining)}원
                 </T>
                 <T
                   size={12}
                   color={s.remaining < 0 ? colors.onBrandSub : colors.textMuted}
                 >
-                  남은 생활비
+                  {s.remaining < 0 ? "생활비 부족" : "남은 생활비"}
                 </T>
               </Card>
             </View>
+            {upcoming && (
+              <Card onPress={() => router.push({ pathname: "/scheduled-expenses", params: { date: upcoming.date } })}
+                accessibilityLabel="다가오는 예정 지출 보기">
+                <T weight="700">{upcoming.date.slice(5).replace("-", "/")} 예정 지출 · {money(upcoming.planned)}원</T>
+              </Card>
+            )}
             <DayBudgets
               date={s.date}
               dayBudgets={s.dayBudgets}

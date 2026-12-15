@@ -184,7 +184,8 @@ test("calendar branches into future planning and past records with the selected 
   );
   await page.goBack();
   await page.getByRole("button", { name: /^10월 28일,/ }).click();
-  // 지난 날짜는 날짜별 목록을 거치지 않고 바로 거래 직접 기록으로 간다
+  await expect(page.getByText("2026-10-28 내역", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "+ 이 날짜에 기록", exact: true }).click();
   await expect(page).toHaveURL(/\/transactions\/new\?date=2026-10-28$/);
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(
     "2026-10-28",
