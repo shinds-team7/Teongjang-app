@@ -1,3 +1,4 @@
+import DeviceCsv from "./DeviceCsv.android";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { router } from "expo-router";
@@ -27,6 +28,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   const [revision, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
+  const [csv, setCsv] = useState(false);
   const [backup, setBackup] = useState(false);
   const lock = useDeviceLock();
   const entry = quickEntry(line, today(), editing?.date);
@@ -74,6 +76,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   }
   const total = (type: RecordRow["kind"]) =>
     (rows ?? []).reduce((n, r) => n + (r.kind === type ? r.amount : 0), 0);
+  if (csv) return <DeviceCsv rows={rows ?? []} month={month} close={() => { refresh(); setCsv(false); }} />;
   if (backup) return <BackupPanel close={() => { refresh(); setBackup(false); }} />;
   return (
     <Screen>
@@ -139,6 +142,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
             ])} />
         </View>
       </Card>)}
+      <Button label="CSV 가져오기와 내보내기" variant="neutral" disabled={busy || !!line || !rows} onPress={() => setCsv(true)} />
       <Button label="암호화 백업과 복원" variant="neutral" disabled={busy || !!line || !rows} onPress={() => setBackup(true)} />
       <Button label={lock.enabled ? "앱 잠금 해제" : "앱 잠금 설정"} variant="neutral" disabled={lock.busy} onPress={() => void lock.toggle()} />
       <Button label="기존 회원 기록 열기" variant="neutral" onPress={() => {

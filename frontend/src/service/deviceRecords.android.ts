@@ -117,3 +117,17 @@ export async function setSourceMethod(source: string, method: string) {
   if (!methods.some(m => m === method)) throw Error("Unknown payment method");
   await (await database()).runAsync("INSERT OR REPLACE INTO methods VALUES (?,?)", source, method);
 }
+
+export async function importCsvRows(rows: Omit<RecordRow, "id">[]) {
+  const db = await database();
+  await db.withTransactionAsync(async () => {
+    for (const row of rows) {
+      const result = await db.runAsync(
+        "INSERT INTO records(date,title,amount,kind,method,category,memo) SELECT ?,?,?,?,?,?,? " +
+        "WHERE NOT EXISTS (SELECT 1 FROM records WHERE date=? AND title=? AND amount=? AND kind=?)",
+        row.date, row.title, row.amount, row.kind, row.method ?? "", row.category ?? "", row.memo ?? "",
+        row.date, row.title, row.amount, row.kind);
+      if (result.changes !== 1) throw Error("Duplicate during import");
+    }
+  });
+}

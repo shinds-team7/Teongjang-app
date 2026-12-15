@@ -109,3 +109,11 @@ test("source preferences apply separately and edited methods survive restore", a
   assert.equal(after.category, "교통");
   assert.equal(after.method, "현금");
 });
+
+test("device CSV rolls back a duplicate encountered after preview", async () => {
+  const {api} = setup();
+  const item = { title: "책", date: "2026-12-15", amount: 100, kind: "EXPENSE", method: "현금" };
+  await api.importCsvRows([item]);
+  await assert.rejects(api.importCsvRows([{...item,title:"버스"},item]));
+  assert.equal((await api.allRecords()).length, 1);
+});
