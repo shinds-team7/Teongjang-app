@@ -105,14 +105,14 @@ export type RecordWeights = { from: LocalDate | null; to: LocalDate; days: numbe
 export function weightsFromRecords(spent: Map<LocalDate, number>, today: LocalDate): RecordWeights {
   const to = addDays(today, -1);
   const limit = addMonths(today, -RECORD_MONTHS);
-  let from: LocalDate | null = null;
+  let from = null as LocalDate | null;
   const sums = [0, 0, 0, 0, 0, 0, 0];
   let days = 0;
   for (const [d, v] of spent) {
     if (d < limit || d > to || v <= 0) continue;
     days++;
     sums[dayIndex(d)] += v;
-    from = from === null || d < from ? d : from;
+    if (from === null || d < from) from = d;
   }
   const weekdays = sums.filter((s) => s > 0).length;
   if (days < MIN_DAYS || weekdays < MIN_WEEKDAYS) return { from, to, days, weekdays, weights: null };
