@@ -255,47 +255,6 @@ test("changing months keeps the transaction card visible and filters swipe", asy
   await expect(page.getByRole("tab", { name: "지출", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
-test("issued web code offers a clickable website card without putting the code in the URL", async ({
-  page,
-  context,
-}) => {
-  await session(page);
-  await page.route("**/api/v1/me/web-links", (route) =>
-    route.fulfill({ json: [] }),
-  );
-  await page.route("**/api/v1/me/web-link-codes", (route) =>
-    route.fulfill({
-      status: 201,
-      json: { code: "A2B3C4", expiresAt: "2026-10-29T12:10:00+09:00" },
-    }),
-  );
-  await context.route("https://solpa.shinhanacademy.co.kr/**", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: "<html><body>Website</body></html>",
-    }),
-  );
-  await page.goto("/web-links");
-  await expect(
-    page.getByRole("button", { name: "웹사이트에서 연동하기", exact: true }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("checkbox", {
-      name: "선택 웹사이트 연동 개인정보 수집·이용 동의",
-    })
-    .click();
-  await page
-    .getByRole("button", { name: "웹 연동 코드 받기", exact: true })
-    .click();
-  await expect(page.getByText("A2B3C4", { exact: true })).toBeVisible();
-  const popupPromise = page.waitForEvent("popup");
-  await page
-    .getByRole("button", { name: "웹사이트에서 연동하기", exact: true })
-    .click();
-  const popup = await popupPromise;
-  await expect(popup).toHaveURL("https://solpa.shinhanacademy.co.kr/");
-});
-
 test("FAQ toggles and collect dot clears after collection", async ({
   page,
 }) => {

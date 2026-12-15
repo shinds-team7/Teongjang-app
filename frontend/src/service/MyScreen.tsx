@@ -322,7 +322,6 @@ export function MyScreen() {
             ["예산 설정 바꾸기", "/budget/settings"],
             ["카테고리 관리", "/categories"],
             ["상시 알림", null],
-            ["웹사이트 연동", "/web-links"],
           ] as const
         ).map(([label, href], i) =>
           href ? (
