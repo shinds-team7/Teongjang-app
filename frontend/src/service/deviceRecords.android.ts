@@ -27,6 +27,7 @@ async function open() {
       amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 999999999999),
       kind TEXT NOT NULL CHECK(kind IN ('EXPENSE','INCOME'))
     );
+    CREATE TABLE IF NOT EXISTS received (notice TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS records_by_day ON records(date,id);`);
     return db;
   } catch (error) {
@@ -78,4 +79,22 @@ export async function restoreRecords(rows: RecordRow[]) {
       return r.id !== e.id || r.date !== e.date || r.title !== e.title || r.amount !== e.amount || r.kind !== e.kind;
     })) throw new Error("Restore mismatch");
   });
+}
+
+export async function recordPayment(notice: string, row: Omit<RecordRow, "id">, confirmed = false) {
+  const db = await database();
+  let result: "saved" | "duplicate" | "processed" = "processed";
+  await db.withTransactionAsync(async () => {
+    if (await db.getFirstAsync("SELECT 1 FROM received WHERE notice=?", notice)) return;
+    if (!confirmed && await db.getFirstAsync(
+      "SELECT 1 FROM records WHERE date=? AND amount=? AND kind='EXPENSE' LIMIT 1", row.date, row.amount)) {
+      result = "duplicate";
+      return;
+    }
+    await db.runAsync("INSERT INTO received(notice) VALUES (?)", notice);
+    await db.runAsync("INSERT INTO records(date,title,amount,kind) VALUES (?,?,?,'EXPENSE')",
+      row.date, row.title, row.amount);
+    result = "saved";
+  });
+  return result as "saved" | "duplicate" | "processed";
 }

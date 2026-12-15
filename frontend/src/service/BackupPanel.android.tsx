@@ -3,6 +3,7 @@ import { getRandomBytesAsync } from "expo-crypto";
 import * as Picker from "expo-document-picker";
 import { Directory, File } from "expo-file-system";
 import { Button, Screen, T } from "@/components/ui";
+import { mutatePaymentCollection } from "./paymentNotifications/native";
 import { Field } from "./ui";
 import { backupLimit, seal, unseal } from "./deviceBackup";
 import { allRecords, restoreRecords, type RecordRow } from "./deviceRecords.android";
@@ -29,7 +30,7 @@ export default function BackupPanel({ close }: { close: () => void }) {
     }
   }
   async function save() {
-    const rows = await allRecords();
+    const rows = await mutatePaymentCollection(allRecords);
     if (!rows.length) { setMessage("백업할 기기 기록이 없어요."); return; }
     const bytes = await seal(rows, password, getRandomBytesAsync);
     const dir = await Directory.pickDirectoryAsync();
@@ -60,7 +61,7 @@ export default function BackupPanel({ close }: { close: () => void }) {
       <T weight="700">파일의 {pending.length}건으로 현재 기기 기록 전체를 교체할까요?</T>
       <T>기존 기록은 사라져요. 보관하려면 취소하고 먼저 백업해 주세요.</T>
       <Button label="전체 교체하고 복원" disabled={busy} onPress={() => void run(async () => {
-        await restoreRecords(pending);
+        await mutatePaymentCollection(() => restoreRecords(pending));
         setPending(undefined);
         setMessage(pending.length + "건을 복원했어요.");
       }, "복원하지 못했어요. 저장 공간을 확인해 주세요.")} />

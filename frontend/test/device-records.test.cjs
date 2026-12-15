@@ -9,10 +9,10 @@ function setup(cipher = true, pages = 0) {
   const db = new DatabaseSync(":memory:");
   const calls = [];
   const native = {
-    async getFirstAsync(sql) {
+    async getFirstAsync(sql, ...args) {
       if (sql === "PRAGMA cipher_version") return cipher ? { cipher_version: "4" } : null;
       if (sql === "PRAGMA page_count") return { page_count: pages };
-      throw Error("unexpected query");
+      return db.prepare(sql).get(...args);
     },
     async execAsync(sql) {
       if (sql.startsWith("PRAGMA key")) { calls.push("key"); return; }
@@ -77,4 +77,15 @@ test("restore replaces once and rolls back on partial insert failure", async () 
   await api.restoreRecords([two]);
   await api.restoreRecords([two]);
   assert.deepEqual((await api.allRecords()).map(r => r.id), [2]);
+});
+
+test("replayed payment IDs are idempotent and equal daily amounts require review", async () => {
+  const { api } = setup();
+  const row = { date: "2026-12-01", title: "식사", amount: 100, kind: "EXPENSE" };
+  assert.equal(await api.recordPayment("card", row), "saved");
+  assert.equal(await api.recordPayment("card", row), "processed");
+  assert.equal(await api.recordPayment("sms", row), "duplicate");
+  assert.equal((await api.allRecords()).length, 1);
+  assert.equal(await api.recordPayment("sms", row, true), "saved");
+  assert.equal((await api.allRecords()).length, 2);
 });

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import { router } from "expo-router";
 import { Button, Card, Screen, T } from "@/components/ui";
 import { colors } from "@/theme";
+import DevicePayments from "./DevicePayments.android";
+import { mutatePaymentCollection, paymentNative } from "./paymentNotifications/native";
 import BackupPanel from "./BackupPanel.android";
 import { Field } from "./ui";
 import { useDeviceLock } from "./DeviceLock";
@@ -32,11 +34,11 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
     return () => { live = false; };
   }, [month, revision]);
 
-  function refresh() {
+  const refresh = useCallback(() => {
     setRows(undefined);
     setError("");
     reload(n => n + 1);
-  }
+  }, []);
   function reset() {
     setEditing(undefined);
     setLine("");
@@ -47,7 +49,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
     writing.current = true;
     setBusy(true);
     try {
-      await action();
+      await mutatePaymentCollection(action);
       reset();
       setMonth(target);
       refresh();
@@ -94,6 +96,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
         </View>
       </Card>
       {!!error && <><T accessibilityRole="alert">{error}</T><Button label="다시 읽기" onPress={refresh} /></>}
+      <DevicePayments refresh={refresh} paused={busy || !rows} />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Button label="이전 달" variant="ghost" disabled={busy || !!editing} onPress={() => move(-1)} />
         <T weight="800">{month}</T>
@@ -117,7 +120,14 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
       </Card>)}
       <Button label="암호화 백업과 복원" variant="neutral" disabled={busy || !!line || !rows} onPress={() => setBackup(true)} />
       <Button label={lock.enabled ? "앱 잠금 해제" : "앱 잠금 설정"} variant="neutral" disabled={lock.busy} onPress={() => void lock.toggle()} />
-      <Button label="기존 회원 기록 열기" variant="neutral" onPress={onMember} disabled={busy} />
+      <Button label="기존 회원 기록 열기" variant="neutral" onPress={() => {
+        void mutatePaymentCollection(async () => {
+          const status = await paymentNative?.status("device-v1");
+          if (status?.enabled) {
+            Alert.alert("기기 알림 수집이 켜져 있어요", "대기 중인 결제를 확인하고 수집을 중지한 다음 회원 기록을 열어 주세요.");
+          } else onMember();
+        }).catch(() => setError("알림 설정을 확인할 수 없어요. 다시 시도해 주세요."));
+      }} disabled={busy} />
       <Button label="개인정보처리방침" variant="ghost" onPress={() => router.push("/privacy")} />
       <Button label="이용약관" variant="ghost" onPress={() => router.push("/terms")} />
     </Screen>
