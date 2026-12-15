@@ -57,12 +57,9 @@ test("home help, weekly expenses and seed history use recorded data", async ({
     .getByRole("button", { name: "계산 근거 보기" })
     .scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "오늘 예산 초과 도움말" }).click();
-  await expect(page).toHaveURL(/\/chatbot\?/);
-  await page.getByRole("radio", { name: "똑똑한 분석가", exact: true }).click();
-  await page.getByRole("button", { name: "선택하고 시작하기" }).click();
-  await expect(
-    page.getByLabel("AI 메이트에게 질문", { exact: true }),
-  ).toHaveValue("오늘 예산을 넘겼어요. 기록을 바탕으로 도움을 주세요");
+  // AI 메이트가 쉬는 3.0에서는 초과 도움말이 계산 근거를 연다
+  await expect(page.getByText("오늘 예산의 계산 근거", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
 });
 
 test("analysis resets to current month after navigating away and chart selects each category", async ({

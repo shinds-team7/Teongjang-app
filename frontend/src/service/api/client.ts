@@ -1,6 +1,27 @@
 // The app's data API. Since 3.0 there is no server: the same paths are answered by the encrypted ledger on the
 // device (src/local). Screens keep calling api("/budget/today") etc. and get the same shapes as before.
+import { Platform } from "react-native";
 import { localApi, LocalError } from "@/local";
+
+type Answer = { status: number; body?: unknown };
+type E2EApi = (path: string, req: { method: string; body?: unknown; key?: string }) => Promise<Answer>;
+/**
+ * Web only, for browser tests: a test page may set globalThis.__flexableE2EApi before the app loads to answer
+ * requests with fixed data (e2e/ui-ux-fixtures.ts). Native apps never look at it. In normal use it is unset.
+ */
+function e2eApi(): E2EApi | undefined {
+  if (Platform.OS !== "web") return undefined;
+  const fn = (globalThis as { __flexableE2EApi?: unknown }).__flexableE2EApi;
+  return typeof fn === "function" ? (fn as E2EApi) : undefined;
+}
+async function viaE2E<T>(fn: E2EApi, path: string, method: string, body: unknown, key?: string): Promise<T> {
+  const answer = await fn(path, { method, body, key });
+  if (answer.status >= 400) {
+    const b = (answer.body ?? {}) as { code?: string; message?: string; fields?: Record<string, string> };
+    throw new ApiError(b.code ?? "INTERNAL_ERROR", b.message ?? "문제가 생겼어요", b.fields ?? {});
+  }
+  return (answer.status === 204 ? undefined : answer.body) as T;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -42,10 +63,14 @@ export async function api<T>(
   } = {},
 ): Promise<T> {
   try {
+    const e2e = e2eApi();
+    if (e2e) return await viaE2E<T>(e2e, path, options.method ?? "GET", options.body, options.key);
     return await localApi<T>(path, { method: options.method, body: options.body, key: options.key });
   } catch (e) {
     const error =
-      e instanceof LocalError
+      e instanceof ApiError
+        ? e
+        : e instanceof LocalError
         ? new ApiError(e.code, e.message, { ...e.fields })
         : new ApiError("STORAGE", "기기에 저장된 기록을 읽거나 쓰지 못했어요. 앱을 다시 열어 주세요");
     try {

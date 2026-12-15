@@ -10,7 +10,7 @@ function loadClient({ failSave = false } = {}) {
     async save(changes) { if (failSave) throw new Error("disk full"); rows.push(...changes); },
     async clear() { rows.length = 0; },
   };
-  return loadTs("service/api/client.ts", { "./persist": { persistence } });
+  return loadTs("service/api/client.ts", { "./persist": { persistence }, "react-native": { Platform: { OS: "android" } } });
 }
 
 test("api() answers from the device ledger with the server's shapes", async () => {

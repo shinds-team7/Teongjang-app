@@ -98,24 +98,14 @@ jobs:
     name: 웹 빌드·E2E
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      # 프로세스 환경변수가 .env.production(운영 API)보다 우선한다. E2E는 이 job 안의 로컬 백엔드만 쓴다.
-      EXPO_PUBLIC_API_URL: http://localhost:8080
+    # 3.0부터 앱은 서버 없이 기기 원장(src/local)만 쓴다. E2E도 백엔드 없이 정적 웹 빌드만 띄운다.
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: 백엔드 실행(H2, local 프로필)
-        working-directory: backend
-        run: nohup ./gradlew bootRun --args='--spring.profiles.active=local' > "$RUNNER_TEMP/backend.log" 2>&1 &
       - name: 웹 빌드
         working-directory: frontend
         run: |
@@ -128,22 +118,19 @@ jobs:
       - name: 웹 서버 실행
         working-directory: frontend
         run: nohup npx -y serve@14.2.6 -s dist -l 8081 > "$RUNNER_TEMP/web.log" 2>&1 &
-      - name: 백엔드·웹 준비 대기
+      - name: 웹 준비 대기
         run: |
-          for url in http://localhost:8080/api/v1/health http://localhost:8081/; do
-            timeout 240 bash -c "until curl -fs -o /dev/null $url; do sleep 3; done" \
-              || { echo "::error::$url 이 4분 안에 뜨지 않음"; exit 1; }
-          done
+          timeout 240 bash -c "until curl -fs -o /dev/null http://localhost:8081/; do sleep 3; done" \
+            || { echo "::error::웹이 4분 안에 뜨지 않음"; exit 1; }
       - name: E2E
         working-directory: frontend
         run: npx playwright test
-      - name: 실패 기록(스크린샷·trace·서버 로그)
+      - name: 실패 기록(스크린샷·trace·웹 서버 로그)
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-results
           path: |
             frontend/test-results
-            ${{ runner.temp }}/backend.log
             ${{ runner.temp }}/web.log
           retention-days: 7

@@ -104,61 +104,6 @@ test("출석 보상 잠금·해금과 도전과제·예정 칸에 고양이·짙
   ).toBeEnabled();
 });
 
-test("AI가 도구 없이 배분 변경 버튼을 안내해도 실제 배분 화면을 연다", async ({
-  page,
-}) => {
-  await session(page);
-  await page.addInitScript(() =>
-    localStorage.setItem("chatbot.mate", "FRIEND"),
-  );
-  let writes = 0;
-  await page.route("**/api/v1/chat/messages", (route) =>
-    route.fulfill({
-      json: {
-        reply: "하루 예산 배분을 바꾸고 싶다면 아래 버튼을 눌러보세요",
-        action: null,
-      },
-    }),
-  );
-  await page.route("**/api/v1/budget/day-weights", (route) => {
-    if (route.request().method() === "PUT") writes++;
-    return route.fulfill({
-      json: {
-        preset: "EVEN",
-        weights: [14, 14, 14, 14, 14, 14, 14],
-        min: 5,
-        max: 30,
-        presets: [],
-        record: {
-          from: null,
-          to: "2026-10-28",
-          days: 0,
-          weekdays: 0,
-          minDays: 7,
-          minWeekdays: 3,
-        },
-      },
-    });
-  });
-  await page.goto("/chatbot");
-  await page.getByRole("radio", { name: "다정한 친구", exact: true }).click();
-  await page.getByRole("button", { name: "선택하고 시작하기" }).click();
-  await page.getByRole("button", { name: "기타", exact: true }).click();
-  await page
-    .getByLabel("AI 메이트에게 질문", { exact: true })
-    .fill("배분을 바꾸려면?");
-  await page.getByRole("button", { name: "보내기", exact: true }).click();
-  const button = page.getByRole("button", {
-    name: "하루 예산 배분 바꾸기",
-    exact: true,
-  });
-  await expect(button).toBeVisible();
-  expect(writes).toBe(0);
-  await button.click();
-  await expect(page).toHaveURL(/\/budget\/day-weights$/);
-  expect(writes).toBe(0);
-});
-
 test("예산 설정의 모아둔 돈 옆 도움말은 모은 돈 카드와 같은 설명을 연다", async ({
   page,
 }) => {
