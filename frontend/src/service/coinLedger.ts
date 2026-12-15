@@ -7,7 +7,7 @@ type Entry = {
 };
 
 const LABELS: Record<string, string> = {
-  SIGNUP_GIFT: "가입 선물",
+  SIGNUP_GIFT: "시작 선물",
   BUDGET_BONUS: "예산 지킴 보너스",
   PASSIVE: "코인 모으기",
   REFERRAL_INVITEE: "추천 코드 등록",

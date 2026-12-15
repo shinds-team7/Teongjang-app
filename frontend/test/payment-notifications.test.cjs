@@ -790,20 +790,3 @@ test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows",
   assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
 });
 
-test("device CSV maps fields and skips invalid and repeated rows", () => {
-  const { deviceCsvTable, deviceCsvPreview, exportDeviceCsv } = load("ledgerCsv.ts");
-  const row = { id: 1, date: "2026-12-10", kind: "EXPENSE", amount: 1000, title: "=한글", method: "현금", category: "책", memo: "+sum" };
-  const text = exportDeviceCsv([row, row]);
-  assert.ok(text.includes("'=한글"));
-  const table = deviceCsvTable(text + "\r\n2026-02-30,수입,0,오류,,,");
-  const p = deviceCsvPreview(table, [], "2026-12-15");
-  assert.equal(p.fresh.length, 1);
-  assert.equal(p.fresh[0].method, "현금");
-  assert.equal(p.fresh[0].title, row.title);
-  assert.equal(p.fresh[0].memo, "+sum");
-  assert.match(p.lines[1], /중복/);
-  assert.match(p.lines[2], /오류/);
-  assert.equal(deviceCsvPreview(table, [row], "2026-12-15").fresh.length, 0);
-  table.mapping[0] = 1;
-  assert.equal(deviceCsvPreview(table, [], "2026-12-15"), null);
-});

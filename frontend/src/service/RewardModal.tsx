@@ -58,7 +58,7 @@ export function RewardModal({
             >
               {title ??
                 (reward.reason === "SIGNUP_GIFT"
-                  ? `신규가입 ${reward.amount}코인 선물`
+                  ? `시작 선물 ${reward.amount}코인`
                   : TITLES[reward.reason]) ??
                 "코인을 받았어요"}
             </T>
