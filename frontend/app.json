@@ -52,7 +52,7 @@
     },
     "scheme": "flexable",
     "plugins": [
-      ["expo-sqlite", { "android": { "useSQLCipher": true } }],
+      ["expo-sqlite", { "useSQLCipher": true }],
       "./plugins/withIosLocalFeatures",
       "expo-router",
       "expo-font",
