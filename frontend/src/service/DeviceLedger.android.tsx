@@ -1,3 +1,4 @@
+import { Routines } from "./Routines.android";
 import DeviceCsv from "./DeviceCsv.android";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, View } from "react-native";
@@ -10,7 +11,7 @@ import BackupPanel from "./BackupPanel.android";
 import { Field } from "./ui";
 import { useDeviceLock } from "./DeviceLock";
 import { quickEntry } from "./quickEntry";
-import { methods, readMonth, removeRecord, saveRecord, type RecordRow } from "./deviceRecords.android";
+import { listRoutines, createTemplate, methods, readMonth, removeRecord, saveRecord, type RecordRow } from "./deviceRecords.android";
 
 const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
 const money = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -18,6 +19,7 @@ const money = (n: number) => n.toLocaleString("ko-KR") + "원";
 export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   const [month, setMonth] = useState(() => today().slice(0, 7));
   const [rows, setRows] = useState<RecordRow[]>();
+  const [routines, setRoutines] = useState<Awaited<ReturnType<typeof listRoutines>>>();
   const [line, setLine] = useState("");
   const [kind, setKind] = useState<RecordRow["kind"]>("EXPENSE");
   const [method, setMethod] = useState("");
@@ -34,7 +36,9 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   const entry = quickEntry(line, today(), editing?.date);
   useEffect(() => {
     let live = true;
-    readMonth(month).then(data => { if (live) setRows(data); })
+    Promise.all([readMonth(month), listRoutines()]).then(([data, rules]) => {
+      if (live) { setRows(data); setRoutines(rules); }
+    })
       .catch(() => { if (live) setError("기기 기록을 열 수 없어요. 앱을 삭제하지 말고 다시 시도해 주세요."); });
     return () => { live = false; };
   }, [month, revision]);
@@ -62,7 +66,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
       setMonth(target);
       refresh();
     } catch {
-      setError("저장하지 못했어요. 기기 저장 공간을 확인해 주세요.");
+      setError("저장하지 못했어요. 중복된 내역이나 저장 공간을 확인해 주세요.");
     } finally {
       writing.current = false;
       setBusy(false);
@@ -125,13 +129,20 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
         const sum = rows.reduce((n,r) => n + (r.kind === "EXPENSE" && (r.method ?? "") === m ? r.amount : 0), 0);
         return sum ? <T key={m}>{m || "미지정"} · {money(sum)}</T> : null;
       })}
+      {routines && <Routines data={routines} rows={rows ?? []} today={today()}
+        disabled={busy || !rows || !!line} run={task => void write(task)}
+        fill={t => { setLine(t.title + " " + t.amount); setMethod(t.method ?? ""); setCategory(t.category); setKind(t.kind); }} />}
       {rows?.length === 0 && <T>이 달에는 기록이 없어요.</T>}
       {rows?.map(row => <Card key={row.id}>
         <T color={colors.textMuted}>{row.date} · {row.kind === "INCOME" ? "수입" : "지출"}{row.category ? " · " + row.category : ""}{row.method ? " · " + row.method : ""}</T>
         {!!row.memo && <T>{row.memo}</T>}
         {!!row.occurredAt && <T>{new Date(Date.parse(row.occurredAt) + 32400000).toISOString().slice(11, 16)}</T>}
         <T weight="700" size={18}>{row.title}  {money(row.amount)}</T>
-        <View style={{ flexDirection: "row" }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          <Button label="즐겨찾기" variant="ghost" disabled={busy || !!line}
+            onPress={() => void write(() => createTemplate(row, false))} />
+          <Button label="매월 반복" variant="ghost" disabled={busy || !!line}
+            onPress={() => void write(() => createTemplate(row, true))} />
           <Button label="수정" variant="ghost" disabled={busy || !!line} onPress={() => {
             setEditing(row); setMethod(row.method ?? ""); setCategory(row.category ?? ""); setKind(row.kind); setLine(row.title + " " + row.amount);
           }} />

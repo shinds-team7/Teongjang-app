@@ -27,6 +27,13 @@ async function open() {
       amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 999999999999),
       kind TEXT NOT NULL CHECK(kind IN ('EXPENSE','INCOME'))
     );
+    CREATE TABLE IF NOT EXISTS templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL, amount INTEGER NOT NULL, kind TEXT NOT NULL, category TEXT NOT NULL,
+      method TEXT NOT NULL, anchor INTEGER NOT NULL, due TEXT NOT NULL,
+      UNIQUE(title,amount,kind,category,method,anchor)
+    );
+    CREATE TABLE IF NOT EXISTS category_limits (category TEXT PRIMARY KEY, amount INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS methods (source TEXT PRIMARY KEY, method TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS received (notice TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS records_by_day ON records(date,id);`);
@@ -129,5 +136,61 @@ export async function importCsvRows(rows: Omit<RecordRow, "id">[]) {
         row.date, row.title, row.amount, row.kind);
       if (result.changes !== 1) throw Error("Duplicate during import");
     }
+  });
+}
+
+export type Routine = Pick<RecordRow, "id" | "title" | "amount" | "kind" | "method" | "category"> &
+  { anchor: number; due: string; matches: number };
+
+export function nextDue(date: string, anchor: number) {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + 2, 0);
+  d.setUTCDate(Math.min(d.getUTCDate(), anchor));
+  return d.toISOString().slice(0, 10);
+}
+
+export async function createTemplate(row: RecordRow, monthly: boolean) {
+  const anchor = monthly ? Number(row.date.slice(-2)) : 0;
+  await (await database()).runAsync(
+    "INSERT OR IGNORE INTO templates(title,amount,kind,category,method,anchor,due) VALUES(?,?,?,?,?,?,?)",
+    row.title, row.amount, row.kind, row.category ?? "", row.method ?? "", anchor, monthly ? nextDue(row.date, anchor) : "");
+}
+
+export async function listRoutines() {
+  const db = await database();
+  const templates = await db.getAllAsync<Routine>(
+    "SELECT t.*, (SELECT COUNT(*) FROM records r WHERE r.date=t.due AND r.kind=t.kind AND r.amount=t.amount) AS matches " +
+    "FROM templates t ORDER BY t.due,t.id");
+  const limits = await db.getAllAsync<{ category: string; amount: number }>(
+    "SELECT * FROM category_limits ORDER BY category");
+  return { templates, limits };
+}
+
+export async function removeTemplate(id: number) {
+  await (await database()).runAsync("DELETE FROM templates WHERE id=?", id);
+}
+
+export async function changeLimit(category: string, amount: number) {
+  if (!category.trim() || category.length > 40 || !Number.isSafeInteger(amount) || amount < 0 || amount >= 1e12)
+    throw Error("Invalid category limit");
+  const db = await database();
+  if (!amount) await db.runAsync("DELETE FROM category_limits WHERE category=?", category.trim());
+  else await db.runAsync("INSERT OR REPLACE INTO category_limits VALUES(?,?)", category.trim(), amount);
+}
+
+export async function resolveDue(t: Routine, today: string, action: "skip" | "once" | "future", amount: number) {
+  if (!t.due || t.due > today || !Number.isSafeInteger(amount) || amount < 1 || amount >= 1e12)
+    throw Error("Invalid occurrence");
+  const db = await database();
+  await db.withTransactionAsync(async () => {
+    const advanced = await db.runAsync(
+      "UPDATE templates SET due=?,amount=? WHERE id=? AND due=? AND amount=?",
+      nextDue(t.due, t.anchor), action === "future" ? amount : t.amount, t.id, t.due, t.amount);
+    if (advanced.changes !== 1) throw Error("Already processed");
+    if (action === "skip") return;
+    const overlap = await db.getFirstAsync("SELECT 1 FROM records WHERE date=? AND kind=? AND amount=?", t.due, t.kind, amount);
+    if (overlap) throw Error("Possible duplicate");
+    await db.runAsync("INSERT INTO records(date,title,amount,kind,method,category) VALUES(?,?,?,?,?,?)",
+      t.due, t.title, amount, t.kind, t.method ?? "", t.category ?? "");
   });
 }

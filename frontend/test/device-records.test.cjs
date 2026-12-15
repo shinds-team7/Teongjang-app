@@ -117,3 +117,37 @@ test("device CSV rolls back a duplicate encountered after preview", async () => 
   await assert.rejects(api.importCsvRows([{...item,title:"버스"},item]));
   assert.equal((await api.allRecords()).length, 1);
 });
+
+test("monthly anchors, one-time edits, future price and skipped occurrences are independent", async () => {
+  const {api} = setup();
+  const row = { title: "월세", date: "2024-01-31", amount: 100, kind: "EXPENSE" };
+  await api.createTemplate(row, false);
+  await api.createTemplate(row, true);
+  await api.createTemplate(row, true);
+  const list = async () => (await api.listRoutines()).templates;
+  const [fav, feb] = await list();
+  assert.equal((await list()).length, 2);
+  assert.equal(fav.due, "");
+  assert.equal(feb.due, "2024-02-29");
+  await api.resolveDue(feb, "2024-02-29", "once", 50);
+  await assert.rejects(api.resolveDue(feb, "2024-02-29", "once", 50));
+  const march = (await list())[1];
+  assert.equal(march.due, "2024-03-31");
+  assert.equal(march.amount, 100);
+  await api.resolveDue(march, "2024-04-01", "skip", 100);
+  const april = (await list())[1];
+  assert.equal(april.due, "2024-04-30");
+  await api.resolveDue(april, "2024-04-30", "future", 80);
+  const may = (await list())[1];
+  assert.equal(may.amount, 80);
+  assert.equal(may.due, "2024-05-31");
+  await api.recordPayment("test", {...row, date: may.due, amount: 80});
+  await assert.rejects(api.resolveDue(may, may.due, "once", 80));
+  assert.equal((await list())[1].due, may.due);
+  assert.equal((await api.allRecords()).length, 3);
+  await api.changeLimit("식비", 10000);
+  assert.equal((await api.listRoutines()).limits[0].amount, 10000);
+  assert.equal((await api.allRecords()).length, 3);
+  await api.changeLimit("식비", 0);
+  assert.equal((await api.listRoutines()).limits.length, 0);
+});

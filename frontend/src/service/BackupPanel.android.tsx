@@ -56,7 +56,7 @@ export default function BackupPanel({ close }: { close: () => void }) {
   const valid = password.trim().length >= 10;
   return <Screen>
     <T size={24} weight="800">암호화 백업과 복원</T>
-    <T>이 기기의 수입·지출 기록만 담아요. 회원 계정과 결제 알림은 포함되지 않아요. 암호를 잊으면 복원할 수 없어요.</T>
+    <T>이 기기의 수입·지출 기록만 담아요. 회원 계정, 알림 설정, 즐겨찾기, 반복 규칙과 분류 한도는 파일에 포함되지 않아요. 암호를 잊으면 복원할 수 없어요.</T>
     {pending ? <>
       <T weight="700">파일의 {pending.length}건으로 현재 기기 기록 전체를 교체할까요?</T>
       <T>기존 기록은 사라져요. 보관하려면 취소하고 먼저 백업해 주세요.</T>
