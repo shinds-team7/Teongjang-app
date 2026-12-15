@@ -1,7 +1,8 @@
 import { randomUUID } from "expo-crypto";
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { View, Pressable, TextInput } from "react-native";
+import { parsePaymentMessage } from "./paymentNotifications/cards";
 import { Button, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
@@ -59,6 +60,9 @@ function Form({
     existing?.categoryId ?? null,
   );
   const [title, setTitle] = useState(existing?.title ?? "");
+  const [paste, setPaste] = useState(false);
+  const [message, setMessage] = useState("");
+  const [approvalTime, setApprovalTime] = useState<string>();
   // The form no longer edits memos; an existing one is sent back unchanged.
   const memo = existing?.memo ?? "";
   // Only the day is picked; occurredAtFor() decides the time sent to the server.
@@ -136,7 +140,7 @@ function Form({
         list.find((c) => c.id === categoryId)?.name ||
         (type === "INCOME" ? "수입" : "지출"),
       memo,
-      occurredAt: occurredAtFor(date, existing?.occurredAt, new Date()),
+      occurredAt: occurredAtFor(date, existing?.occurredAt ?? approvalTime, new Date()),
     };
     pending.current = body;
     try {
@@ -214,9 +218,40 @@ function Form({
           value={type}
           onChange={(next) => {
             setType(next);
+            setPaste(false);
+            setMessage("");
+            setApprovalTime(undefined);
             setCategoryId(null);
           }}
         />
+        {!existing && type === "EXPENSE" && !amount && !title && (
+          <View style={{ gap: 8 }}>
+            <Pressable accessibilityRole="button" onPress={() => {
+              setMessage("");
+              setPaste(!paste);
+            }}>
+              <T>{paste ? "닫기" : "결제 문자 붙여넣기"}</T>
+            </Pressable>
+            {paste && <>
+              <TextInput multiline autoCorrect={false} value={message}
+                onChangeText={setMessage} accessibilityLabel="결제 문자"
+                placeholder="카드 승인 문자 한 건을 붙여넣으세요"
+                style={{ padding: 12, minHeight: 90, backgroundColor: "#f4f5f7", color: "#222", borderRadius: 12 }} />
+              <Button label="금액과 가맹점 불러오기" disabled={!message.trim()} onPress={() => {
+                const result = parsePaymentMessage(message, Date.now());
+                if (!result.approval) return toast(result.reason, undefined, "top");
+                const { amount, title, occurredAt } = result.approval;
+                setAmount(String(amount));
+                setTitle(title);
+                setApprovalTime(occurredAt);
+                setDate(occurredAt.slice(0, 10));
+                setMessage("");
+                setPaste(false);
+                toast("기존 내역과 중복되지 않는지 확인해 주세요", undefined, "top");
+              }} />
+            </>}
+          </View>
+        )}
         <Field
           editable={!busy && !uncertain}
           label="금액"

@@ -36,6 +36,14 @@ class PaymentNotificationsModule : Module() {
       PaymentStore.configure(context, owner, enabled)
       PaymentEvents.changed()
     }
+    AsyncFunction("setReview") { owner: String, review: Boolean ->
+      PaymentStore.setReview(context, owner, review)
+      PaymentEvents.changed()
+    }
+    AsyncFunction("setSms") { owner: String, enabled: Boolean ->
+      PaymentStore.setSms(context, owner, enabled)
+      PaymentEvents.changed()
+    }
     AsyncFunction("openSettings") {
       context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }

@@ -555,3 +555,16 @@ test("auto-record picks the category guessed from the merchant, else the default
   assert.equal(pickExpenseCategory(categories, "처음 보는 가게"), 12);
   assert.equal(pickExpenseCategory([{ id: 1, name: "식비", isDefault: true }], "처음 보는 가게"), null);
 });
+
+test("review mode waits for confirmation and replays a confirmed draft once", async () => {
+  const e = environment();
+  e.deps.review = true;
+  const n = { ...notice(), packageName: "com.google.android.apps.messaging",
+    postedAt: Date.parse("2026-12-15T12:31:00+09:00"),
+    body: "신한카드승인\n12/15 12:30\n5,000원\n가상카페" };
+  const pending = await importPaymentNotices([n], e.deps);
+  assert.equal(pending.saved, 0);
+  assert.equal(pending.problems[0].draft.amount, 5000);
+  const prepared = JSON.stringify(pending.problems[0].draft);
+  assert.equal((await importPaymentNotices([{ ...n, prepared }], e.deps)).saved, 1);
+});

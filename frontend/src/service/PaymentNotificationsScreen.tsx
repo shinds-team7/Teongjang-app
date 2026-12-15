@@ -130,6 +130,18 @@ export function PaymentNotificationsScreen() {
                 disabled={busy || (!consent && !status?.enabled)}
                 onPress={() => act(() => paymentNative!.openSettings())}
               />
+              {status?.enabled && paymentNative?.setReview && (
+                <Button variant="soft" disabled={busy || (status.review && status.pending > 0)}
+                  label={status.review ? (status.pending ? "대기 알림 처리 후 자동 저장으로 변경" : "자동 저장으로 변경") : "확인 후 저장으로 변경"}
+                  onPress={() => act(() => paymentNative!.setReview!(owner!, !status.review))} />
+              )}
+              {status?.enabled && paymentNative?.setSms && <>
+                <T>삼성·Google 메시지의 새 알림 본문에서 카드 승인 문자를 찾아 앱을 열 때 기록해요. 본문이 숨겨져 있으면 직접 붙여넣어 주세요.</T>
+                <T>결제 문자 본문과 수신 시각을 기기에 암호화해 최대 7일간 보관해요. 원문은 서버로 보내지 않으며 끄면 대기 중인 문자가 삭제돼요.</T>
+                <Button variant="soft" disabled={busy}
+                  label={status.sms ? "문자 자동 기록 끄고 대기 문자 삭제" : "선택 동의하고 문자 자동 기록 켜기"}
+                  onPress={() => act(() => paymentNative!.setSms!(owner!, !status.sms))} />
+              </>}
               {status?.enabled ? (
                 <Button
                   variant="soft"
@@ -180,6 +192,12 @@ export function PaymentNotificationsScreen() {
         {problems.map((item) => (
           <Card key={item.id} style={{ gap: 10 }}>
             <T>{item.reason}</T>
+            {item.draft && (
+              <Button label="확인하고 기록하기" disabled={busy || data.busy}
+                onPress={() => act(async () => {
+                  await paymentNative!.prepare(owner!, item.id, JSON.stringify(item.draft));
+                })} />
+            )}
             <T>
               받은 시각:{" "}
               {new Date(item.postedAt + 9 * 3600000)

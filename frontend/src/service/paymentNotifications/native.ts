@@ -11,6 +11,8 @@ export type PaymentNotice = {
 };
 export type CollectionStatus = {
   enabled: boolean;
+  sms?: boolean;
+  review?: boolean;
   allowed: boolean;
   connected: boolean;
   pending: number;
@@ -20,6 +22,8 @@ export type PaymentNative = {
   addListener(event: "onChange", listener: () => void): { remove(): void };
   status(owner: string): Promise<CollectionStatus>;
   configure(owner: string, enabled: boolean): Promise<void>;
+  setSms?(owner: string, enabled: boolean): Promise<void>;
+  setReview?(owner: string, review: boolean): Promise<void>;
   openSettings(): Promise<void>;
   pending(owner: string): Promise<PaymentNotice[]>;
   prepare(owner: string, id: string, body: string): Promise<string>;

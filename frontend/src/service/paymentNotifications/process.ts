@@ -1,6 +1,6 @@
 import { guessCategoryName } from "../receiptImport/guessCategory";
 import { normalizeTitle } from "../receiptImport/review";
-import { paymentSourceName, parsePaymentNotice } from "./sources";
+import { isPaymentMessage, paymentSourceName, parsePaymentNotice } from "./sources";
 import type { PaymentNotice } from "./native";
 
 export type PaymentBody = {
@@ -18,6 +18,7 @@ type Existing = {
   occurredAt: string;
 };
 export type ImportDependencies = {
+  review?: boolean;
   current(): boolean;
   /** 가맹점 이름으로 고른 지출 카테고리 ID(`pickExpenseCategory`). 없으면 null */
   category(title: string): Promise<number | null>;
@@ -29,6 +30,7 @@ export type ImportDependencies = {
   rejected: Map<string, string>;
 };
 export type PaymentProblem = {
+  draft?: PaymentBody;
   id: string;
   reason: string;
   postedAt: number;
@@ -92,7 +94,7 @@ export async function importPaymentNotices(
           id: notice.id,
           reason: parsed.reason,
           postedAt: notice.postedAt,
-          notice,
+          notice: isPaymentMessage(notice) ? undefined : notice,
         });
         continue;
       }
@@ -114,26 +116,33 @@ export async function importPaymentNotices(
           (item) =>
             item.type === "EXPENSE" &&
             item.amount === approval.amount &&
-            normalizeTitle(item.title) === normalizeTitle(approval.title) &&
+            (normalizeTitle(item.title) === normalizeTitle(approval.title) ||
+              isPaymentMessage(notice) || item.title.replace(/\s/g, "") === approval.title.replace(/\s/g, "")) &&
             Math.abs(
               Date.parse(item.occurredAt) - Date.parse(approval.occurredAt),
-            ) < 60000,
+            ) < 180000,
         )
       ) {
         problems.push({
           id: notice.id,
           postedAt: notice.postedAt,
           reason:
-            "같은 시각·가맹점·금액의 거래가 있어요. 중복인지 확인해 주세요",
+            "비슷한 시각에 같은 금액의 거래가 있어요. 중복인지 확인해 주세요",
         });
         continue;
       }
-      body = await deps.prepare(notice.id, {
+      const draft: PaymentBody = {
         ...approval,
         type: "EXPENSE",
         categoryId,
         memo: `${paymentSourceName(notice)} 결제 알림에서 자동 기록`,
-      });
+      };
+      if (deps.review) {
+        problems.push({ id: notice.id, postedAt: notice.postedAt, draft,
+          reason: `${paymentSourceName(notice)} · ${approval.title} · ${approval.amount.toLocaleString("ko-KR")}원` });
+        continue;
+      }
+      body = await deps.prepare(notice.id, draft);
     }
     if (!deps.current()) break;
     try {

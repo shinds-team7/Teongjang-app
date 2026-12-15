@@ -1,6 +1,11 @@
 import type { PaymentNotice } from "./native";
 import { parseShinhanNotice, type PaymentParse } from "./parse";
-import { CARD_BRAND_NAMES, parseCardNotice, type CardBrand } from "./cards";
+import { CARD_BRAND_NAMES, parseCardNotice, parsePaymentMessage, type CardBrand } from "./cards";
+
+export function isPaymentMessage(notice: PaymentNotice) {
+  return notice.packageName === "com.google.android.apps.messaging" ||
+    notice.packageName === "com.samsung.android.messaging";
+}
 
 export const SHINHAN_PACKAGE = "com.shcard.smartpay";
 
@@ -19,6 +24,7 @@ export const CARD_PACKAGES: Record<string, CardBrand> = {
 };
 
 export function parsePaymentNotice(notice: PaymentNotice): PaymentParse {
+  if (isPaymentMessage(notice)) return parsePaymentMessage(notice.body, notice.postedAt);
   const name = notice.packageName || SHINHAN_PACKAGE;
   if (name === SHINHAN_PACKAGE) return parseShinhanNotice(notice);
   const brand = CARD_PACKAGES[name];
@@ -33,6 +39,7 @@ export function extraPaymentSources(): string[] {
 
 /** 자동 기록 메모에 적는 카드사 이름 */
 export function paymentSourceName(notice: PaymentNotice): string {
+  if (isPaymentMessage(notice)) return "문자";
   const brand = CARD_PACKAGES[notice.packageName || SHINHAN_PACKAGE];
   return brand ? CARD_BRAND_NAMES[brand] : "신한카드";
 }

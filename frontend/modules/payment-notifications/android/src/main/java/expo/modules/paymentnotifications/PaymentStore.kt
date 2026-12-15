@@ -79,22 +79,47 @@ internal object PaymentStore {
     val state = prune(read(context))
     if (state.optString("owner") != owner) return mapOf("enabled" to false, "pending" to 0, "dropped" to 0)
     write(context, state)
-    return mapOf("enabled" to state.optBoolean("enabled"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
+    return mapOf("enabled" to state.optBoolean("enabled"), "sms" to state.has("smsAt"), "review" to state.optBoolean("review"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
   }
+
+  @Synchronized fun reviewing(context: Context) = read(context).optBoolean("review")
+
+  @Synchronized fun setReview(context: Context, owner: String, review: Boolean) {
+    val state = prune(read(context))
+    check(state.optString("owner") == owner && state.optBoolean("enabled"))
+    write(context, state.put("review", review))
+  }
+
+  @Synchronized fun setSms(context: Context, owner: String, enabled: Boolean) {
+    val state = prune(read(context))
+    check(state.optString("owner") == owner && state.optBoolean("enabled"))
+    if (enabled) state.put("smsAt", System.currentTimeMillis())
+    else {
+      state.remove("smsAt")
+      val queue = state.getJSONArray("queue")
+      for (i in queue.length() - 1 downTo 0) {
+        if (isSms(queue.getJSONObject(i).optString("packageName"))) queue.remove(i)
+      }
+    }
+    write(context, state)
+  }
+
+  fun isSms(pkg: String) = pkg == "com.google.android.apps.messaging" || pkg == "com.samsung.android.messaging"
 
   @Synchronized fun configure(context: Context, owner: String, enabled: Boolean) {
     val old = read(context)
     val state = if (old.optString("owner") == owner) prune(old) else JSONObject().put("owner", owner)
     // Revoking consent removes raw pending notifications. Keep only hashes to prevent re-import on reconnect.
-    if (!enabled) state.put("queue", JSONArray())
+    if (!enabled) state.put("queue", JSONArray()).remove("smsAt")
     if (enabled && !state.optBoolean("enabled")) state.put("enabledAt", System.currentTimeMillis())
     write(context, state.put("enabled", enabled))
   }
 
   @Synchronized fun clear(context: Context) { file(context).delete() }
 
-  @Synchronized fun enqueue(context: Context, postedAt: Long, content: () -> JSONObject?): Boolean {
+  @Synchronized fun enqueue(context: Context, postedAt: Long, sms: Boolean = false, content: () -> JSONObject?): Boolean {
     val state = prune(read(context))
+    if (sms && postedAt < state.optLong("smsAt", Long.MAX_VALUE)) return false
     // Do not even extract notification text until consent and the collection start time are checked.
     if (!state.optBoolean("enabled") || postedAt < state.optLong("enabledAt")) return false
     val row = content() ?: return false

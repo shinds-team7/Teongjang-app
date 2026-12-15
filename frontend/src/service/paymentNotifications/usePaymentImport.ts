@@ -101,6 +101,7 @@ export function useAutomaticPaymentImport() {
         const notices = await native.pending(owner);
         let categories: Category[] | undefined;
         const result = await importPaymentNotices(notices, {
+          review: status.review,
           current,
           category: async (title) => {
             categories ??= await api<Category[]>("/categories?type=EXPENSE");
