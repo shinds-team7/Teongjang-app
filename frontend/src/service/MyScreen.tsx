@@ -276,7 +276,7 @@ export function MyScreen() {
           <Row
             first
             label="수입일 전날 알림"
-            caption="시드머니를 반영할 때 알려 드려요"
+            caption="모은 돈을 반영할 때 알려 드려요"
             accessibilityRole="switch"
             accessibilityState={{ checked: remind }}
             aria-checked={remind}

@@ -43,11 +43,11 @@ test("home help, weekly expenses and seed history use recorded data", async ({
   ).toBeVisible();
   await expect(page.getByText("월세", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "닫기", exact: true }).last().click();
-  const history = page.getByRole("button", { name: "시드머니 모은 기록 보기" });
+  const history = page.getByRole("button", { name: "저축 기록 보기" });
   await history.scrollIntoViewIfNeeded();
   await history.click();
   await expect(
-    page.getByRole("heading", { name: "시드머니 모은 기록" }),
+    page.getByRole("heading", { name: "저축 기록" }),
   ).toBeVisible();
   await expect(
     page.getByText("2026-09-24까지 · 매달 저축할 돈", { exact: true }),

@@ -639,3 +639,12 @@ test("one-line entry separates expenses and plans, including month boundaries", 
     assert.equal(quickEntry(bad, "2027-01-01"), undefined);
   }
 });
+
+test("report comparison uses equal days over leap years and year boundaries", () => {
+  const { reportRange } = load("periodReport.ts");
+  assert.deepEqual(plain(reportRange("2024-03-01","2024-03-03")), {
+    start:"2024-03-01", end:"2024-03-03", previousStart:"2024-02-27", previousEnd:"2024-02-29"
+  });
+  assert.equal(reportRange("2027-01-01","2027-01-01").previousStart, "2026-12-31");
+  assert.equal(reportRange("2027-01-02","2027-01-01"), undefined);
+});

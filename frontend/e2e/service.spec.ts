@@ -729,7 +729,7 @@ test("onboarding saves the money already set aside, and the payday prompt moves 
   await expect(page).toHaveURL(/\/home$/);
   await closeGift(page);
   await expect(
-    page.getByLabel("시드머니 500,000원", { exact: true }),
+    page.getByLabel("모은 돈 500,000원", { exact: true }),
   ).toBeVisible();
   // The real prompt needs a finished pay cycle, so the pending answer is mocked; the POST body is what matters.
   let posted: unknown;
@@ -758,7 +758,7 @@ test("onboarding saves the money already set aside, and the payday prompt moves 
   });
   await page.reload();
   await expect(
-    page.getByText("이번 달 모은 돈을 시드머니에 반영할까요?", { exact: true }),
+    page.getByText("이번 달 남은 생활비를 모은 돈에 반영할까요?", { exact: true }),
   ).toBeVisible();
   // The modal opens with the monthly goal picked; amounts come from the server as-is.
   await expect(
@@ -774,17 +774,17 @@ test("onboarding saves the money already set aside, and the payday prompt moves 
   // "Later" closes it for now; a reload brings it back while the cycle is still pending.
   await page.getByRole("button", { name: "나중에", exact: true }).click();
   await expect(
-    page.getByText("이번 달 모은 돈을 시드머니에 반영할까요?", { exact: true }),
+    page.getByText("이번 달 남은 생활비를 모은 돈에 반영할까요?", { exact: true }),
   ).toBeHidden();
   await page.reload();
   await page.getByRole("radio", { name: "직접 입력", exact: true }).click();
   await page.getByLabel("반영할 금액 (원)", { exact: true }).fill("120000");
   await page.getByRole("button", { name: "반영하기", exact: true }).click();
   await expect(
-    page.getByLabel("시드머니 620,000원", { exact: true }),
+    page.getByLabel("모은 돈 620,000원", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("이번 달 모은 돈을 시드머니에 반영할까요?", { exact: true }),
+    page.getByText("이번 달 남은 생활비를 모은 돈에 반영할까요?", { exact: true }),
   ).toBeHidden();
   expect(posted).toEqual({
     cycleEnd: "2026-10-25",
@@ -815,48 +815,48 @@ test("seed money card: + sends money from the current budget, the card opens the
   await expect(page).toHaveURL(/\/home$/);
   await closeGift(page);
   await expect(
-    page.getByLabel("시드머니 500,000원", { exact: true }),
+    page.getByLabel("모은 돈 500,000원", { exact: true }),
   ).toBeVisible();
 
   // [+] sends money from the current budget at any time; more than the spendable money is refused in the window.
   await page
-    .getByRole("button", { name: "시드머니로 돈 보내기", exact: true })
+    .getByRole("button", { name: "저축 기록 추가", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "시드머니로 보내기", exact: true }),
+    page.getByRole("heading", { name: "저축 기록 추가", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("보낼 금액 (원)", { exact: true }).fill("99999999");
+  await page.getByLabel("저축할 금액 (원)", { exact: true }).fill("99999999");
   await expect(
-    page.getByText(/보낼 수 있는 돈\(.*\)보다 많아요/),
+    page.getByText(/저축할 수 있는 돈\(.*\)보다 많아요/),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "보내기", exact: true }),
+    page.getByRole("button", { name: "저축 기록하기", exact: true }),
   ).toBeDisabled();
-  await page.getByLabel("보낼 금액 (원)", { exact: true }).fill("100000");
-  await page.getByRole("button", { name: "보내기", exact: true }).click();
+  await page.getByLabel("저축할 금액 (원)", { exact: true }).fill("100000");
+  await page.getByRole("button", { name: "저축 기록하기", exact: true }).click();
   await expect(
-    page.getByLabel("시드머니 600,000원", { exact: true }),
+    page.getByLabel("모은 돈 600,000원", { exact: true }),
   ).toBeVisible();
 
   // Edit the full amount, including prior transfers, without changing the living-expense balance.
   await page
-    .getByRole("button", { name: "시드머니 모은 기록 보기", exact: true })
+    .getByRole("button", { name: "저축 기록 보기", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "시드머니 모은 기록", exact: true }),
+    page.getByRole("heading", { name: "저축 기록", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/ · 바로 보냄$/)).toBeVisible();
   await page
-    .getByRole("button", { name: "시드머니 수정", exact: true })
+    .getByRole("button", { name: "모은 돈 수정", exact: true })
     .click();
-  const edit = page.getByRole("dialog").filter({ hasText: "시드머니 수정" });
+  const edit = page.getByRole("dialog").filter({ hasText: "모은 돈 수정" });
   const beforeEdit = await snapshot(page, "/budget/today");
   await edit
     .getByLabel("지금까지 모은 돈 (원)", { exact: true })
     .fill("200000");
   await edit.getByRole("button", { name: "저장", exact: true }).click();
   await expect(
-    page.getByLabel("시드머니 200,000원", { exact: true }),
+    page.getByLabel("모은 돈 200,000원", { exact: true }),
   ).toBeVisible();
   expect((await snapshot(page, "/budget/today")).estimatedBalance).toBe(
     beforeEdit.estimatedBalance,

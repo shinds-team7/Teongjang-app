@@ -15,6 +15,7 @@ import {
 } from "./ui";
 import type { Analysis, Today } from "./types";
 import { colors } from "@/theme";
+import { reportRange } from "./periodReport";
 const SPANS = [
   [3, "3개월"],
   [6, "6개월"],
@@ -22,6 +23,7 @@ const SPANS = [
 ] as const;
 export function AnalysisScreen() {
   const [period, setPeriod] = useState("month");
+  const [report, setReport] = useState<"month" | "cycle">();
   // "전체"에서 고르는 기간(개월). 서버가 한 번에 읽는 최대 366일 안이다
   const [span, setSpan] = useState(12);
   const [spanOpen, setSpanOpen] = useState(false);
@@ -47,6 +49,16 @@ export function AnalysisScreen() {
   );
   const today = useResource<Today>("/budget/today");
   const date = today.data?.date ?? seoulDate();
+  const range = report && today.data ? reportRange(
+    report === "cycle" ? today.data.cycleStart : date.slice(0, 8) + "01", date,
+  ) : undefined;
+  const current = useResource<Analysis>(range
+    ? `/analysis/summary?from=${range.start}&to=${range.end}` : null);
+  const previous = useResource<Analysis>(range
+    ? `/analysis/summary?from=${range.previousStart}&to=${range.previousEnd}` : null);
+  const summary = current.data;
+  const difference = summary && previous.data
+    ? summary.expenseTotal - previous.data.expenseTotal : undefined;
   const d = new Date(date + "T00:00:00Z");
   const day = (d.getUTCDay() + 6) % 7;
   const month = new Date(
@@ -114,6 +126,34 @@ export function AnalysisScreen() {
         }}
       />
       <ErrorNotice error={today.error} retry={today.retry} />
+      <Button label="이번 달·수입일 리포트" variant="soft" disabled={!today.data}
+        onPress={() => setReport("month")} />
+      <Sheet visible={!!report} title="생활비 리포트" onClose={() => setReport(undefined)}>
+        <Segment items={[{ key: "month", label: "이달 1일부터" }, { key: "cycle", label: "수입일부터" }]}
+          value={report ?? "month"} onChange={value => setReport(value === "cycle" ? "cycle" : "month")} />
+        <ErrorNotice error={current.error} retry={current.retry} />
+        <ErrorNotice error={previous.error} retry={previous.retry} />
+        {current.loading && <Loading />}
+        {range && !current.loading && summary && summary.from === range.start && (
+          <View style={{ gap: 12, paddingVertical: 16 }}>
+            <T weight="700">{range.start} ~ {range.end}</T>
+            <T>수입 {money(summary.incomeTotal)}원</T>
+            <T weight="800" size={20}>지출 {money(summary.expenseTotal)}원 · {summary.expenseCount}건</T>
+            {difference !== undefined && previous.data?.from === range.previousStart && (
+              <T>직전 같은 일수({range.previousStart} ~ {range.previousEnd})보다{" "}
+                {difference === 0 ? "지출이 같아요" : `${money(Math.abs(difference))}원 ${difference > 0 ? "더 썼어요" : "덜 썼어요"}`}</T>
+            )}
+            {summary.byCategory.slice(0, 3).map(c => (
+              <T key={c.categoryId}>{c.name} · {money(c.amount)}원</T>
+            ))}
+            <T size={13} color={colors.textSub}>수입·지출 기록이 없는 날 {summary.daily.filter(x => !x.income && !x.expense).length}일</T>
+            <Button label="거래내역 보기" onPress={() => {
+              setReport(undefined);
+              router.push("/transactions");
+            }} />
+          </View>
+        )}
+      </Sheet>
       <ErrorNotice error={result.error} retry={result.retry} />
       {result.loading && !s && <Loading />}
       {s && (
