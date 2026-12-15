@@ -95,3 +95,7 @@
 | 경로 | 하는 일 | 결정 | 이유 |
 |---|---|---|---|
 | `frontend/vercel.json` redirect 11개 (`/demo`, `/demo/*`, 그리고 분리 전 `/home2`, `/plan`, `/budget-detail`, `/notifications`, `/memory`, `/schedule`, `/schedule/*`, `/tx/:id`, `/settle/:id`) | 옛 시연 주소 → `https://flexable-web-delta.vercel.app/m/...` (307 임시) | 유지 | 발표 자료 등에 예전 주소가 남아 있을 수 있음. 서비스가 같은 경로를 쓰게 되면 그 줄을 지운다. 새 웹사이트 주소가 바뀌면(10/30 도메인) 목적지도 바꾼다 |
+
+### 앱 단독 EC2 배포
+
+앱 도메인 하나로 API와 MySQL, Caddy를 운영한다. 웹 도메인·웹 연동 키는 필요하지 않다. 중계 중이거나 SSH 확인 실패 시 업로드하지 않는다.
