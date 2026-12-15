@@ -16,6 +16,7 @@ import { colors } from "@/theme";
 import { useAppFonts } from "@/service/AppFonts";
 import { installErrorReporting, setErrorScreen } from "@/service/errorReport";
 import { markSplashHidden } from "@/service/splashVisibility";
+import { isWebPublicPath, WEB_APP_ENABLED, WebAppOnly } from "@/service/WebPublicOnly";
 
 export { CrashScreen as ErrorBoundary } from "@/service/CrashScreen";
 
@@ -42,6 +43,9 @@ function SessionReady({ onReady }: { onReady: (ready: boolean) => void }) {
 /** 공통 틀(안전영역·폰 프레임·토스트)과 세션을 둔다. */
 export default function RootLayout() {
   useFetchUpdateOnResume();
+  const pathname = usePathname();
+  // The public website shows only the store-linked pages; everything else points to the app.
+  const webClosed = Platform.OS === "web" && !WEB_APP_ENABLED && !isWebPublicPath(pathname);
   const [fontsReady, fontError] = useAppFonts();
   const [minimumShown, setMinimumShown] = useState(Platform.OS === "web");
   const [sessionReady, setSessionReady] = useState(false);
@@ -77,11 +81,12 @@ export default function RootLayout() {
                       headerShown: false,
                       contentStyle: { backgroundColor: colors.bg },
                     }}
-                  >
-                    <Stack.Protected guard={Platform.OS !== "ios"}>
-                      <Stack.Screen name="oauth/callback" />
-                    </Stack.Protected>
-                  </Stack>
+                  />
+                  {webClosed && (
+                    <View style={StyleSheet.absoluteFill}>
+                      <WebAppOnly />
+                    </View>
+                  )}
                 </BudgetDraftProvider>
               </SessionProvider>
             </ToastProvider>

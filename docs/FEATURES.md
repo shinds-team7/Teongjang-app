@@ -11,6 +11,8 @@
 |---|---|---|---|
 | 기기 원장(3.0) | 화면 없음. 화면은 전처럼 `api("/budget/today")` 등을 부르고 `service/api/client.ts`가 기기 원장으로 보낸다 | `local/router.ts`(app-api.yaml과 같은 모양)·`ledger.ts`·`budget.ts`(서버 계산을 옮김)·`store.ts`(요청 하나 단위 저장·실패 시 되돌림)·`persist.ts`(Android·iOS SQLCipher `ledger-v3.db`, 키는 SecureStore)·`persist.web.ts`(localStorage). 쉬는 경로(`/chat/messages`, `/transactions/statement-import`)는 `UPDATING` | 단위 `local-policy`(tests/policy 전체)·`local-ledger`·`api-session`, E2E 전부(백엔드 없이). 2026-12-16 로컬 서버와 응답 모양 대조. Android·iOS 실기기 확인 필요 |
 | 백업·복원(3.0) | 마이 → [백업·복원] 또는 시작 화면 [백업 파일로 복원하기] → `/backup` `service/BackupScreen.tsx`. 암호(10~128자) 두 번 → `teongjang-backup-YYYY-MM-DD.tjl` 저장(Android 폴더 선택, 웹 내려받기). 복원은 파일 선택 → 암호 → "이 기기의 기록을 바꿀까요?" 확인 → 전체 교체 | `local/backup.ts`: PBKDF2-SHA256 60만 회 + AES-256-GCM, 형식 `TJL3`, 최대 32MB. 틀린 암호·다른 파일·손상 파일 구분 안내 | 단위 `local-backup`, E2E `a backup file restores every record…`. Android 파일 저장·다른 기기 복원은 실기기 확인 필요 |
+| 2.x 기록 자동 이전(3.0) | 화면 없음. 2.x를 쓰던 휴대폰에서 3.0을 처음 열면 남아 있는 2.x 로그인 토큰으로 기존 서버에서 그 계정을 읽어 기기 원장에 넣고 토큰을 지운다. 기기에 이미 기록이 있으면 하지 않는다. 인터넷이 없어 실패하면 시작 화면에 "예전 기록을 아직 옮기지 못했어요"와 [다시 시도] | `service/legacyMigration.ts`(읽기: `/me`·`/budget/today`(서버가 그날까지 자동 기록하게 먼저)·`/budget/settings`·`/budget/day-weights`·`/categories`·`/transactions` 연도별·`/scheduled-expenses`·`/budget/seed-money`·`/coins`·`/coins/ledger`·`/outfits`), `local/legacy.ts`(행으로 바꿈: id 유지, 오늘 이후 고정지출·다음 수입일부터만 기기가 자동 기록, 화면에 안 보인 시드머니는 보정 1건, 코인 내역은 확인한 것으로, 열린 레벨 코스튬 유지). 기존 서버는 2026-12-30까지 | 단위 `legacy-migration`(옮김·토큰 만료·네트워크 실패·기존 기록 보호·토큰 없음). 2026-12-16 로컬 서버(H2)로 계정을 만들어 옮긴 뒤 13개 화면 응답 값 대조(시각 표기 밀리초만 다름). 실기기 2.x → 3.0 업데이트 확인 필요 |
+| 웹은 공개 페이지만(3.0) | 배포 웹(Vercel)은 `/privacy`·`/terms`·`/support`·`/delete-account`만 열고 나머지 경로는 "휴대폰 앱으로 이용해 주세요"와 Google Play 링크(`service/WebPublicOnly.tsx`). 브라우저에 기록을 만들지 않는다 | `EXPO_PUBLIC_WEB_APP=1` 빌드(E2E)만 앱 화면 전체 | E2E(앱 화면 켠 빌드), 2026-12-16 공개 빌드에서 경로별 확인 |
 | 업데이트 중 안내(3.0) | 헤더 AI 버튼, `/chatbot` 직접 진입, + 시트 음성 입력, 온보딩 [거래내역서 PDF 등록]을 누르면 "업데이트 중이에요" 모달 | `service/UpdatingNotice.tsx`. 서버 요청 없음 | E2E `AI 메이트, voice input and the statement PDF say they are being updated` |
 | iPhone 첫 버전 (#394) | 3.0: 가입 없이 시작, 직접 기록, 예산·분석·시드머니·기기 예약 알림, 코인·코스튬, 백업·복원. 카드 자동 기록, 스크린샷 OCR, 상시 알림, 음성, 광고 보상, 앱 잠금은 iOS에서 제공하지 않는다. AI 메이트·PDF는 Android와 같이 쉼 | 기기 원장(`src/local`), SQLCipher(`app.json` `useSQLCipher`, iOS 실기기 확인 전) | [빌드·심사 확인 방법](ios-release.md), [결정 기록](decisions/2026-11-27-iphone.md), [3.0 결정](decisions/2026-12-16-serverless-v3.md) |
 | 필수 앱 업데이트 | Android 배포 앱은 시작할 때와 다시 열 때(10분 간격) 최소 지원 버전을 확인하고, 설치 버전이 낮으면 Play 스토어 업데이트 창을 표시한다(`service/ForceUpdate.tsx`). 최소 지원 버전 2.0.1(11-11 사용자 출시 확인·상향 요청) | 공개 `frontend/public/app-version.json`의 `android.minVersion`. 서버 API·계산·DB 변경 없음, Vercel 자동 반영 | 공개 `/app-version.json` 값 확인, 프론트 타입·린트·단위·CI. 실기기 업데이트 창 확인은 별도 |
@@ -74,7 +76,7 @@
 - 지원 카드 앱(신한·삼성·현대·KB국민·롯데) 국내 원화 승인 이외의 결제 알림·문자 자동 기록, 서버 푸시 알림(기기 안에서 예약하는 시드머니·기록 알림만 있음)
 - 고액 지출 자동 계획, 정산
 - 가입·로그인, 여러 기기 자동 동기화(3.0은 백업 파일로만 옮김)
-- 2.x 서버 계정 기록을 3.0 기기로 옮기기
+- 2.x 계정을 다른 기기·재설치 후 로그인해 가져오기(자동 이전은 2.x를 쓰던 그 휴대폰에서만)
 - 기기 원장 시제품의 결제 수단·즐겨찾기·매월 반복·분류 한도·CSV 열 매핑(#428~#430, 커밋 `db033b8`에 보관)
 
 ## 호환 경로 결정 기록

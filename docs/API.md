@@ -7,6 +7,7 @@
 
 **3.0 기기 원장.** 3.0 앱은 서버를 부르지 않는다. `frontend/src/service/api/client.ts`의 `api(path, …)`가 같은 경로를 기기 원장 `frontend/src/local/router.ts`로 보내고, 원장은 이 문서·계약과 같은 모양으로 답한다(오류도 `{ code, message, fields? }`). 아래 서버 설명은 2.x 운영 서버와 기기 계산의 원본으로 남긴다([결정](decisions/2026-12-16-serverless-v3.md)). 3.0에서 달라지는 것:
 
+- 2.x 기록 자동 이전: 2.x를 쓰던 휴대폰에서 3.0 첫 실행 때 남은 2.x 토큰으로 기존 서버의 조회 경로(GET만)를 한 번 부르고 기기 원장에 넣는다(`service/legacyMigration.ts`, 기존 서버는 2026-12-30까지).
 - 인증·토큰 없음: `/auth/*`, 소셜 로그인, `/referrals*`, `/client-errors`, 웹 연동 경로는 앱이 부르지 않는다. `GET /me`는 기기 사용자 하나를 돌려주고, 처음 부를 때 시작 선물 500코인을 준다.
 - `DELETE /me`: 기기의 모든 기록을 지운다(다시 시작하면 새 사용자).
 - 쉬는 경로: `POST /chat/messages`, `POST /transactions/statement-import`는 `UPDATING` 오류로 답하고 화면은 "업데이트 중이에요" 안내만 띄운다.

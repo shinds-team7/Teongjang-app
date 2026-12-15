@@ -25,6 +25,18 @@ export default function Start() {
         <T color={colors.textMuted} style={{ textAlign: "center", lineHeight: 23 }}>
           가입 없이 바로 시작해요.{"\n"}입력한 잔액과 기록을 바탕으로 계산하고,{"\n"}기록은 이 기기에만 저장돼요.
         </T>
+        {s.legacy === "failed" ? (
+          <View
+            accessibilityRole="alert"
+            style={{ alignSelf: "stretch", gap: 10, padding: 16, borderRadius: 16, backgroundColor: colors.warnSoft }}
+          >
+            <T weight="700">예전 기록을 아직 옮기지 못했어요</T>
+            <T size={14} color={colors.textMuted} style={{ lineHeight: 21 }}>
+              이전 버전에서 쓰던 기록을 이 기기로 옮기려면 인터넷에 연결한 뒤 다시 시도해 주세요. 새로 시작하면 예전 기록은 옮겨지지 않아요.
+            </T>
+            <Button label="다시 시도" onPress={s.retry} />
+          </View>
+        ) : null}
         <View style={{ alignSelf: "stretch", gap: 10, marginTop: 30 }}>
           <Button label="시작하기" onPress={() => router.push("/onboarding")} />
           <Button label="백업 파일로 복원하기" variant="ghost" onPress={() => router.push("/backup")} />

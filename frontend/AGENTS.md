@@ -10,7 +10,7 @@ npm run check:api           # API 타입(src/service/api/schema.d.ts)이 스펙�
 npx tsc --noEmit            # 타입 검사
 npx expo lint               # 린트
 npm run test:unit           # 단위 테스트(test/*.test.cjs)
-npx expo export -p web      # 웹 빌드 → dist/
+EXPO_PUBLIC_WEB_APP=1 npx expo export -p web   # E2E용 웹 빌드 → dist/ (배포 웹은 공개 페이지만)
 npx playwright test         # E2E(e2e/*.spec.ts). 웹 빌드(dist)를 8081에 띄운 뒤(npx serve -s dist -l 8081)
 npx expo install <package>  # 패키지 추가는 항상 이것으로(SDK 호환 버전). npm/yarn add 쓰지 않음
 npx expo-doctor             # 의존성·설정 진단
@@ -30,4 +30,5 @@ npx expo-doctor             # 의존성·설정 진단
 - `ios/`·`android/`는 자동 생성 폴더라 직접 만들거나 고치지 않는다. 네이티브 설정은 `app.json`과 config plugin으로 한다. 네이티브 모듈을 더하면 Expo Go가 아니라 개발 빌드(`npx expo run:android`)에서 확인하고, 앱 배포는 새 빌드가 필요하다(루트 [ARCHITECTURE](../docs/ARCHITECTURE.md#배포-갈래)).
 - 패키지를 바꾸면 커밋 전에 `package-lock.json`을 [HANDOFF §3](../docs/HANDOFF.md#3-새-pc-준비)대로 확인한다(Windows에서 `@emnapi/*` 누락, npm 10 `npm ci --dry-run`).
 - `EXPO_PUBLIC_` 값은 번들에 그대로 들어가므로 비밀 값을 넣지 않는다.
-- EAS 빌드·제출·production 원격 업데이트는 사람이 실행한다(HANDOFF §4-2). EAS CLI는 `npx eas-cli@latest <command>`로 부른다.
+- EAS 빌드와 Play 테스트 트랙(내부·비공개) 제출은 AI도 실행한다. 프로덕션 트랙 승격과 production 원격 업데이트는 운영자가 요청할 때만 한다(HANDOFF §4-2). EAS CLI는 `npx eas-cli@latest <command>`로 부른다.
+- 배포 웹(Vercel)은 공개 페이지(`/privacy`·`/terms`·`/support`·`/delete-account`)만 열고 나머지 경로는 앱 안내를 보인다(`service/WebPublicOnly.tsx`). 웹에서 앱 화면 전체가 필요한 E2E는 `EXPO_PUBLIC_WEB_APP=1`로 빌드한다.
