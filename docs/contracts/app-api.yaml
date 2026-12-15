@@ -22,7 +22,6 @@ tags:
   - name: coin
   - name: outfit
   - name: referral
-  - name: web-link
   - name: chat
   - name: scheduled-expense
   - name: health
@@ -856,53 +855,6 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
-  /me/web-link-codes:
-    post:
-      tags: [web-link]
-      summary: 웹 연동 코드 발급(6자리, 10분, 한 번만. 새로 받으면 이전 코드 무효)
-      responses:
-        '201':
-          description: 연동 코드
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [code, expiresAt]
-                additionalProperties: false
-                properties:
-                  code: { type: string, pattern: '^[A-Z2-9]{6}$' }
-                  expiresAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Error' }
-  /me/web-links:
-    get:
-      tags: [web-link]
-      summary: 내 웹 연동 목록(최신순)
-      responses:
-        '200':
-          description: 연동 목록
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  required: [id, createdAt]
-                  additionalProperties: false
-                  properties:
-                    id: { type: integer, format: int64 }
-                    createdAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Error' }
-  /me/web-links/{id}:
-    delete:
-      tags: [web-link]
-      summary: 웹 연동 해제
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
-      responses:
-        '204': { description: 해제함 }
-        '401': { $ref: '#/components/responses/Error' }
-        '404': { $ref: '#/components/responses/Error' }
-
   /chat/messages:
     post:
       tags: [chat]
@@ -1059,7 +1011,7 @@ components:
           enum: [VALIDATION_FAILED, UNAUTHORIZED, INVALID_CREDENTIALS, SOCIAL_ACCOUNT, OAUTH_CODE_INVALID, NOT_FOUND,
             BUDGET_NOT_SET, BUDGET_INCOME_CHANGED, EMAIL_UNAVAILABLE, CATEGORY_DUPLICATE, CATEGORY_DEFAULT, SEED_NOT_PENDING,
             OUTFIT_NOT_FOR_SALE, OUTFIT_OWNED, OUTFIT_LOCKED, COINS_NOT_ENOUGH, REFERRAL_CODE_INVALID,
-            REFERRAL_ALREADY, LINK_CODE_INVALID, LINK_NOT_FOUND, TOO_MANY_ATTEMPTS, AD_NOT_REWARDED, CHAT_UNAVAILABLE, CHAT_FAILED,
+            REFERRAL_ALREADY, TOO_MANY_ATTEMPTS, AD_NOT_REWARDED, CHAT_UNAVAILABLE, CHAT_FAILED,
             STATEMENT_PASSWORD, STATEMENT_UNSUPPORTED, INTERNAL_ERROR]
         message: { type: string }
         fields:
