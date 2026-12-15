@@ -40,6 +40,11 @@ class PaymentNotificationsModule : Module() {
       PaymentStore.setReview(context, owner, review)
       PaymentEvents.changed()
     }
+    AsyncFunction("setWallet") { owner: String, pkg: String, enabled: Boolean ->
+      require(pkg in PaymentStore.wallets)
+      PaymentStore.setOptionalSource(context, owner, pkg, enabled)
+      PaymentEvents.changed()
+    }
     AsyncFunction("setSms") { owner: String, enabled: Boolean ->
       PaymentStore.setSms(context, owner, enabled)
       PaymentEvents.changed()

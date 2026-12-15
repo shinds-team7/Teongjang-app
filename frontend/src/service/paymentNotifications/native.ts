@@ -12,6 +12,7 @@ export type PaymentNotice = {
 export type CollectionStatus = {
   enabled: boolean;
   sms?: boolean;
+  wallets?: string[];
   review?: boolean;
   allowed: boolean;
   connected: boolean;
@@ -23,6 +24,7 @@ export type PaymentNative = {
   status(owner: string): Promise<CollectionStatus>;
   configure(owner: string, enabled: boolean): Promise<void>;
   setSms?(owner: string, enabled: boolean): Promise<void>;
+  setWallet?(owner: string, pkg: string, enabled: boolean): Promise<void>;
   setReview?(owner: string, review: boolean): Promise<void>;
   openSettings(): Promise<void>;
   pending(owner: string): Promise<PaymentNotice[]>;

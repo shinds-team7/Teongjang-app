@@ -102,6 +102,8 @@ export function useAutomaticPaymentImport() {
         let categories: Category[] | undefined;
         const result = await importPaymentNotices(notices, {
           review: status.review,
+          recentExpenses: async (from, to) =>
+            (await api<{ items: Transaction[] }>(`/transactions?from=${from}&to=${to}`)).items,
           current,
           category: async (title) => {
             categories ??= await api<Category[]>("/categories?type=EXPENSE");

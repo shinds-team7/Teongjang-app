@@ -8,6 +8,30 @@ export function isPaymentMessage(notice: PaymentNotice) {
 }
 
 export const SHINHAN_PACKAGE = "com.shcard.smartpay";
+export const WALLETS: Record<string, string> = {
+  "viva.republica.toss": "토스",
+  "com.kakaobank.channel": "카카오뱅크",
+  "com.kakaopay.app": "카카오페이",
+};
+
+export const isWallet = (n: PaymentNotice) =>
+  Object.prototype.hasOwnProperty.call(WALLETS, n.packageName ?? "");
+
+function parseWallet(n: PaymentNotice): PaymentParse {
+  const text = [n.title, n.body].join("\n").trim();
+  const reject = { reason: "결제처와 금액을 직접 확인해 주세요" };
+  if (!/결제|승인/.test(text) ||
+      /이체|송금|인증|광고|입금|출금|대금|취소|환불|해외|실패|충전|거절|요청|예정|잔액|적립|누적|https?:/i.test(text)) return reject;
+  const amounts = [...text.matchAll(/(?:^|\s)(\d{1,3}(?:,\d{3})+|\d+)\s*원/g)];
+  if (amounts.length !== 1) return reject;
+  const amount = Number(amounts[0][1].replace(/,/g, ""));
+  const title = text.match(/(?:^|\n)(?:가맹점|결제처|이용처)\s*[:：]\s*([^\n]+)/)?.[1]?.trim()
+    ?? text.match(/(?:^|\n)([^\n]{2,30})에서\s+[\d,]+\s*원\s*결제/)?.[1]?.trim();
+  if (!title || title.length > 40 || /\d{4}|님|[*@]|결제|승인/.test(title) ||
+      !amount || amount > 999999999999 || !Number.isFinite(n.postedAt)) return reject;
+  const occurredAt = new Date(n.postedAt + 9 * 3600000).toISOString().slice(0, 16) + ":00+09:00";
+  return { approval: { title, amount, occurredAt } };
+}
 
 /**
  * 자동 기록하는 카드 앱 패키지와 그 카드사. 여기에 더하면 네이티브 리스너도 그 앱 알림을 모으기 시작한다(setSources).
@@ -24,6 +48,7 @@ export const CARD_PACKAGES: Record<string, CardBrand> = {
 };
 
 export function parsePaymentNotice(notice: PaymentNotice): PaymentParse {
+  if (isWallet(notice)) return parseWallet(notice);
   if (isPaymentMessage(notice)) return parsePaymentMessage(notice.body, notice.postedAt);
   const name = notice.packageName || SHINHAN_PACKAGE;
   if (name === SHINHAN_PACKAGE) return parseShinhanNotice(notice);
@@ -39,6 +64,7 @@ export function extraPaymentSources(): string[] {
 
 /** 자동 기록 메모에 적는 카드사 이름 */
 export function paymentSourceName(notice: PaymentNotice): string {
+  if (isWallet(notice)) return WALLETS[notice.packageName!];
   if (isPaymentMessage(notice)) return "문자";
   const brand = CARD_PACKAGES[notice.packageName || SHINHAN_PACKAGE];
   return brand ? CARD_BRAND_NAMES[brand] : "신한카드";

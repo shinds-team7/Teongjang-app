@@ -390,10 +390,12 @@ function settingsScreen(platform = "android", present = true) {
     "./ui": { ErrorNotice: "ErrorNotice" },
     "./api/client": { sessionGeneration: () => 1 },
     "./paymentNotifications/mask": { maskedNoticeJson: () => "{}" },
+    "./paymentNotifications/sources": load("paymentNotifications/sources.ts"),
     "./paymentNotifications/native": {
       paymentNative: present
         ? {
             configure: async (...args) => calls.push(args),
+            prepare: async (...args) => calls.push(args),
             openSettings: async () => calls.push("settings"),
           }
         : null,
@@ -452,6 +454,29 @@ function settingsScreen(platform = "android", present = true) {
   }
   return { data, calls, render };
 }
+
+test("bulk approval only prepares checked drafts, never duplicate candidates", async () => {
+  const s = settingsScreen();
+  s.data.status.enabled = true;
+  const draft = { amount: 5000, title: "카페" };
+  s.data.problems = [{ id: "a", draft }, { id: "b", draft },
+    { id: "c", duplicate: { original: draft, draft } }].map(x => ({ ...x, postedAt: Date.now() }));
+  const button = label => s.render().find(node => node.props?.label === label).props;
+  button("전체 선택").onPress();
+  await button("선택한 2건 기록하기").onPress();
+  assert.deepEqual(s.calls.map(args => args[1]), ["a", "b"]);
+});
+
+test("partial cancellation suggests only matching expenses without writes", async () => {
+  const e = environment();
+  const n = notice("부분취소 2,000원 가상카페");
+  const row = { id: 1, type: "EXPENSE", title: "가상카페", amount: 4500,
+    occurredAt: new Date(n.postedAt - 60000).toISOString() };
+  e.deps.recentExpenses = async () => [row, { ...row, amount: 100 }, { ...row, type: "INCOME" }];
+  const result = await importPaymentNotices([n], e.deps);
+  assert.deepEqual(plain(result.problems[0].refund), { amount: 2000, matches: [row] });
+  assert.deepEqual(e.calls, []);
+});
 
 test("settings never auto-enable: optional consent starts unchecked and permission alone is insufficient", async () => {
   const screen = settingsScreen();
@@ -582,5 +607,20 @@ test("SMS and card push in the same review batch cannot both be approved", async
     assert.equal(result.problems.filter(p => p.draft).length, 1);
     assert.match(result.problems[1].reason, /중복/);
     assert.equal(e.calls.length, 0);
+  }
+});
+
+test("optional wallet sources always require review, never import transfers or show raw notices", async () => {
+  for (const packageName of Object.keys(load("paymentNotifications/sources.ts").WALLETS)) {
+    const e = environment();
+    const n = { ...notice(), packageName, title: "결제 완료", body: "가상카페에서 5,200원 결제" };
+    const review = await importPaymentNotices([n], e.deps);
+    assert.equal(review.problems[0].draft.amount, 5200);
+    for (const extra of ["이체", "송금", "충전", "인증", "입금", "잔액 1,000원", "취소"]) {
+      const { problems } = await importPaymentNotices([{ ...n, body: n.body + extra }], e.deps);
+      assert.equal(problems[0].draft, undefined);
+      assert.equal(problems[0].notice, undefined);
+    }
+    assert.deepEqual(e.calls, []);
   }
 });

@@ -18,6 +18,8 @@ import type { ScheduledExpense, Transaction } from "./types";
 import { dayAmounts, historyGroups } from "./historyRows";
 import { colors } from "@/theme";
 import { useServerExtensions } from "./serverExtensions";
+import { usePaymentImportState } from "./paymentNotifications/usePaymentImport";
+import { useSession } from "./Session";
 import { scheduledDetailHref } from "./ScheduledExpensesScreen";
 // 서버가 거래의 카테고리를 찾지 못하면 category가 null로 온다(docs/contracts/app-api.yaml Transaction).
 const NO_CATEGORY = {
@@ -31,6 +33,10 @@ const txDate = (t: Transaction) => toSeoulInput(t.occurredAt).slice(0, 10);
 const FILTERS = ["ALL", "EXPENSE", "INCOME"] as const;
 type Filter = (typeof FILTERS)[number];
 export function TransactionsScreen() {
+  const { user } = useSession();
+  const payments = usePaymentImportState();
+  const reviewCount = user && payments.owner === String(user.id) && payments.status?.enabled
+    ? payments.problems.length : 0;
   const extensions = useServerExtensions();
   const [offset, setOffset] = useState(0);
   // 다른 달을 보다가 다른 화면에 다녀오면 다시 이번 달 달력을 보여 준다
@@ -94,6 +100,11 @@ export function TransactionsScreen() {
   );
   return (
     <Screen>
+      {reviewCount > 0 && (
+        <Pressable accessibilityRole="button" onPress={() => router.push("/payment-notifications")}>
+          <Card><T weight="800">확인할 결제 알림 {reviewCount}건 보기 ›</T></Card>
+        </Pressable>
+      )}
       <Card style={{ paddingTop: 8, gap: 8 }}>
         <View
           style={{

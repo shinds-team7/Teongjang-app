@@ -13,6 +13,7 @@ import {
 } from "./paymentNotifications/native";
 import { sessionGeneration } from "./api/client";
 import { maskedNoticeJson } from "./paymentNotifications/mask";
+import { WALLETS } from "./paymentNotifications/sources";
 import {
   refreshPaymentImport,
   interruptPaymentImport,
@@ -33,6 +34,9 @@ export function PaymentNotificationsScreen() {
   const available = Platform.OS === "android" && !!paymentNative;
   const status = data.owner === owner ? data.status : undefined;
   const problems = data.owner === owner ? data.problems : [];
+  const [selected, setSelected] = useState<string[]>([]);
+  const selectable = problems.filter(item => item.draft);
+  const checked = selectable.filter(item => selected.includes(item.id));
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
     const generation = sessionGeneration();
@@ -47,6 +51,7 @@ export function PaymentNotificationsScreen() {
       refreshPaymentImport();
     } catch (e) {
       setError(e);
+      refreshPaymentImport();
     } finally {
       setBusy(false);
     }
@@ -142,6 +147,16 @@ export function PaymentNotificationsScreen() {
                   label={status.sms ? "문자 자동 기록 끄고 대기 문자 삭제" : "선택 동의하고 문자 자동 기록 켜기"}
                   onPress={() => act(() => paymentNative!.setSms!(owner!, !status.sms))} />
               </>}
+              {status?.enabled && paymentNative?.setWallet && <>
+                <T weight="800">은행·간편결제 알림 (시험 기능)</T>
+                <T>선택한 앱의 결제 알림 제목·본문·시각을 기기에 암호화해 최대 7일간 보관해요. 알림을 받은 시각 기준으로 확인함에 모으고 직접 확인한 건만 기록해요. 끄면 해당 앱의 대기 알림을 지워요.</T>
+                {Object.entries(WALLETS).map(([pkg, name]) => {
+                  const on = status.wallets?.includes(pkg);
+                  return <Button key={pkg} variant="soft" disabled={busy}
+                    label={on ? `${name} 끄고 대기 알림 삭제` : `${name} 선택 동의하고 켜기`}
+                    onPress={() => act(() => paymentNative!.setWallet!(owner!, pkg, !on))} />;
+                })}
+              </>}
               {status?.enabled ? (
                 <Button
                   variant="soft"
@@ -189,9 +204,55 @@ export function PaymentNotificationsScreen() {
             />
           )}
         </Card>
+        {selectable.length > 1 && (
+          <Card style={{ gap: 10 }}>
+            <T weight="800">결제 확인함 · {selectable.length}건</T>
+            <Button variant="soft" disabled={busy || data.busy}
+              label={checked.length === selectable.length ? "전체 선택 해제" : "전체 선택"}
+              onPress={() => setSelected(checked.length === selectable.length ? [] : selectable.map(i => i.id))} />
+            <Button disabled={busy || data.busy || !checked.length}
+              label={`선택한 ${checked.length}건 기록하기`}
+              onPress={() => act(async () => {
+                const generation = sessionGeneration();
+                for (const item of checked) {
+                  if (generation !== sessionGeneration()) return;
+                  await paymentNative!.prepare(owner!, item.id, JSON.stringify(item.draft));
+                }
+                setSelected([]);
+              })} />
+          </Card>
+        )}
         {problems.map((item) => (
           <Card key={item.id} style={{ gap: 10 }}>
+            {item.draft && selectable.length > 1 && (
+              <Pressable accessibilityRole="checkbox" disabled={busy || data.busy}
+                accessibilityState={{ checked: selected.includes(item.id) }}
+                onPress={() => setSelected(ids => ids.includes(item.id)
+                  ? ids.filter(id => id !== item.id) : [...ids, item.id])}>
+                <T>{selected.includes(item.id) ? "☑ 선택됨" : "☐ 선택하기"}</T>
+              </Pressable>
+            )}
             <T>{item.reason}</T>
+            {item.refund && <>
+              <T>취소 금액 {item.refund.amount.toLocaleString("ko-KR")}원 · 내역에는 반영되지 않았어요.</T>
+              {!item.refund.matches.length && <T>최근 30일 내역에서 원래 결제를 찾지 못했어요.</T>}
+              {item.refund.matches.map((tx) => (
+                <Button key={tx.id} variant="soft" disabled={!tx.id}
+                  label={`${tx.occurredAt.slice(5, 10)} ${tx.title} · 취소 후 ${(tx.amount - item.refund!.amount).toLocaleString("ko-KR")}원 예상`}
+                  onPress={() => router.push({ pathname: "/transactions/[id]", params: { id: String(tx.id) } })} />
+              ))}
+            </>}
+            {item.duplicate && (
+              <>
+                <T>비교 대상 · {item.duplicate.original.title} · {item.duplicate.original.amount.toLocaleString("ko-KR")}원</T>
+                <T>새 알림 · {item.duplicate.draft.title} · {item.duplicate.draft.amount.toLocaleString("ko-KR")}원</T>
+                <T>같은 결제라면 아래에서 알림을 제외해 주세요.</T>
+                <Button variant="soft" label="다른 결제로 확인하고 추가" disabled={busy || data.busy}
+                  onPress={() => act(async () => {
+                    await paymentNative!.prepare(owner!, item.id, JSON.stringify(item.duplicate!.draft));
+                  })} />
+              </>
+            )}
             {item.draft && (
               <Button label="확인하고 기록하기" disabled={busy || data.busy}
                 onPress={() => act(async () => {
