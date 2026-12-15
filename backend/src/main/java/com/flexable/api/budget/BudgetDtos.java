@@ -86,21 +86,6 @@ public final class BudgetDtos {
 			@Min(value = 0, message = "금액은 0원 이상이어야 해요") @Max(value = MAX_AMOUNT, message = "금액이 너무 커요") Long amount) {
 	}
 
-	/** 웹 연동으로 넘기는 시드머니. 반영 대기 정보는 넣지 않는다. */
-	/** 웹에서 고친 시드머니 총액(PUT /internal/v1/web-links/{linkId}/seed-money). */
-	public record WebSeedMoneyUpdate(
-			@NotNull(message = "금액을 입력해 주세요") @Min(value = 0, message = "금액은 0원 이상이어야 해요") @Max(value = MAX_AMOUNT, message = "금액이 너무 커요") Long total) {
-	}
-
-	public record WebSeedMoney(long total, long base, long monthlyGoal, SeedMoneyEntryItem lastEntry,
-			OffsetDateTime updatedAt, LocalDate startedOn, List<WebSeedMoneyEntry> entries) {
-	}
-
-	/** 조회 시점의 base를 기준으로 주기순 누적한 확정 기록. */
-	public record WebSeedMoneyEntry(LocalDate cycleEnd, SeedMoneyEntry.Choice choice, long amount,
-			long totalAfter, OffsetDateTime createdAt) {
-	}
-
 	/** preset이 CUSTOM이면 weights(월~일 7개, 5~30)가 필요하고, 다른 프리셋이면 서버가 채운다. */
 	public record DayWeightsRequest(
 			@NotNull(message = "배분 방법을 골라 주세요") DayWeights.Preset preset,

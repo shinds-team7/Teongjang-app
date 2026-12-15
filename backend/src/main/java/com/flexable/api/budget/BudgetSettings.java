@@ -87,13 +87,13 @@ public class BudgetSettings {
 		this.seedBase = seedBase;
 	}
 
-	/** 웹에서 시드머니 총액을 고쳤을 때. 웹이 바뀐 값을 알아보도록 updatedAt도 바꾼다. */
+	/** 모은 돈 기준액과 수정 시각을 갱신한다. */
 	public void changeSeedBase(long seedBase, Instant now) {
 		this.seedBase = seedBase;
 		this.updatedAt = now;
 	}
 
-	/** 요일별 비중만 바꾼다. 웹 연동에 넘기는 값이 아니라 updatedAt은 그대로 둔다. */
+	/** 요일별 비중만 바꾼다. updatedAt은 그대로 둔다. */
 	public void applyDays(DayWeights.Setting days, Instant now) {
 		this.dayPreset = days.preset().name();
 		this.dayWeights = DayWeights.encode(days.weights());
@@ -104,7 +104,7 @@ public class BudgetSettings {
 		return incomePostedOn;
 	}
 
-	/** 이 수입일까지 예정 수입을 기록했다. 웹 연동에 넘기는 값이 아니라 updatedAt은 그대로 둔다. */
+	/** 이 수입일까지 예정 수입을 기록했다. updatedAt은 그대로 둔다. */
 	public void markIncomePosted(LocalDate payday) {
 		this.incomePostedOn = payday;
 	}

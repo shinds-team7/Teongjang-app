@@ -24,7 +24,7 @@ docs/                     API 계약, 기능 기준표, 운영 인수인계, Pla
 
 ## 앱과 웹사이트
 
-웹사이트는 flexable-web이 자기 서버·DB·계정으로 따로 운영한다(2026-10-20 결정). 이 저장소 `backend/`는 앱 API이고, 웹에는 사용자가 앱에서 받은 연동 코드로 [앱 연동하기]를 했을 때만 서버 간 API(`/internal/v1/web-links/*`)로 회원 정보·시드머니를 준다. 경계와 계약 초안은 [앱·웹 서비스 경계](https://github.com/shinds-team7/flexable-web/blob/main/docs/product/04-service-boundaries.md), 웹 기획 정본은 [flexable-web 제품 문서](https://github.com/shinds-team7/flexable-web/blob/main/docs/product/README.md)에 있다.
+3.0은 앱 전용 API와 DB로 운영한다. 외부 웹 서버와 공유하는 서비스 키와 연동 경로는 없다.
 
 ## 배포 갈래
 

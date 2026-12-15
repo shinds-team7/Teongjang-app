@@ -1,5 +1,5 @@
 import { Redirect, router } from "expo-router";
-import { Image, Linking, Platform, Pressable, ScrollView, View } from "react-native";
+import { Image, Platform, Pressable, ScrollView, View } from "react-native";
 import DeviceLedger from "@/service/DeviceLedger";
 import { useState } from "react";
 import { Button, T } from "@/components/ui";
@@ -9,7 +9,6 @@ import { useSocialLogin } from "@/service/useSocialLogin";
 import { ErrorNotice, Loading } from "@/service/ui";
 import { colors } from "@/theme";
 
-const DEMO_URL = "https://flexable-web-delta.vercel.app/m";
 export default function Start() {
   const s = useSession();
   const [member, setMember] = useState(false);
@@ -20,8 +19,6 @@ export default function Start() {
   if (s.error) return <ErrorNotice error={s.error} retry={s.retry} />;
   if (s.user)
     return <Redirect href={s.user.onboarded ? "/home" : "/onboarding"} />;
-  // 시연은 웹사이트 저장소(shinds-team7/flexable-web)의 /m 으로 옮겼다. 웹에서만 링크를 보여 준다.
-  const demo = Platform.OS === "web";
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.bg }}
@@ -90,15 +87,6 @@ export default function Start() {
           label="개인정보처리방침"
           onPress={() => router.push("/privacy")}
         />
-        {demo && (
-          <>
-            <Dot />
-            <FooterLink
-              label="시연 보기"
-              onPress={() => Linking.openURL(DEMO_URL)}
-            />
-          </>
-        )}
       </View>
     </ScrollView>
   );

@@ -16,8 +16,6 @@ import com.flexable.api.budget.BudgetDtos.SeedMoneyPending;
 import com.flexable.api.budget.BudgetDtos.SeedMoneyRequest;
 import com.flexable.api.budget.BudgetDtos.SeedMoneyResponse;
 import com.flexable.api.budget.BudgetDtos.TodayResponse;
-import com.flexable.api.budget.BudgetDtos.WebSeedMoney;
-import com.flexable.api.budget.BudgetDtos.WebSeedMoneyEntry;
 import com.flexable.api.common.ApiException;
 import com.flexable.api.common.ErrorCode;
 import com.flexable.api.common.Times;
@@ -97,39 +95,6 @@ public class SeedMoneyService {
 		};
 		entries.save(new SeedMoneyEntry(userId, p.cycleEnd(), req.choice(), amount, clock.instant()));
 		return view(userId, s, today);
-	}
-
-	/** 웹 연동용. 반영 대기 정보 없이 확정된 값만 준다. */
-	@Transactional(readOnly = true)
-	public WebSeedMoney forWeb(long userId) {
-		BudgetSettings s = require(userId);
-		List<Row> list = rowsAscending(userId);
-		long total = s.getSeedBase();
-		List<WebSeedMoneyEntry> history = new ArrayList<>(list.size());
-		for (Row e : list) {
-			total += e.amount();
-			history.add(new WebSeedMoneyEntry(e.date(), e.choice(), e.amount(), total, Times.at(e.createdAt(), zone)));
-		}
-		Row last = list.isEmpty() ? null : list.getLast();
-		Instant updatedAt = last == null || last.createdAt().isBefore(s.getUpdatedAt()) ? s.getUpdatedAt()
-				: last.createdAt();
-		return new WebSeedMoney(total, s.getSeedBase(), protectedTotal(userId), last == null ? null : item(last),
-				Times.at(updatedAt, zone), dailyBudgets.findFirstDate(userId), history);
-	}
-
-	/**
-	 * 웹 연동용. 웹에서 고친 총액이 되도록 모아둔 돈(seedBase)을 바꾼다(총액 − 반영한 돈 합). 반영 기록과 예산 계산은 그대로다.
-	 * 반영한 돈 합보다 작은 총액은 모아둔 돈이 음수가 되므로 받지 않는다.
-	 */
-	@Transactional
-	public WebSeedMoney setTotalFromWeb(long userId, long total) {
-		BudgetSettings s = settings.findForUpdate(userId).orElseThrow(() -> new ApiException(ErrorCode.BUDGET_NOT_SET));
-		long saved = rowsAscending(userId).stream().mapToLong(Row::amount).sum();
-		if (total < saved) {
-			throw ApiException.invalid("total", "앱에서 반영한 돈(" + String.format("%,d", saved) + "원)보다 작게 고칠 수 없어요");
-		}
-		s.changeSeedBase(total - saved, clock.instant());
-		return forWeb(userId);
 	}
 
 	/**

@@ -919,9 +919,8 @@ test("expired token returns to start; public routes remain accessible", async ({
   await expect(
     page.getByText(`앱 버전 ${appConfig.expo.version}`, { exact: true }),
   ).toBeVisible();
-  // 시연은 웹사이트 저장소(flexable-web)의 /m 으로 옮겼다. 시작 화면에는 링크만 남는다.
   await page.goto("/");
-  await expect(page.getByText("시연 보기", { exact: true })).toBeVisible();
+  await expect(page.getByText("시연 보기", { exact: true })).toHaveCount(0);
 });
 
 test("approved legal copy and public terms link preserve signup input", async ({

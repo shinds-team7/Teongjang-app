@@ -1,7 +1,7 @@
 # Flex-able 서비스 API v1
 
-앱(Android·웹) API. 경로의 `v1`은 API 버전이고 앱 버전과 따로다(지금 앱은 `frontend/app.json` 기준 1.4.0). 1.0.0 비공개 테스트용 최소 API로 시작해 소셜 로그인·시드머니·코인·코스튬·추천 코드·웹사이트 연동이 더해졌다. 서버 코드는 `backend/`(Spring Boot 4.1, Java 21, MySQL 8).
-**요청·응답 형식의 정본은 OpenAPI 스펙이다**: 앱 화면 ↔ 앱 서버는 [`contracts/app-api.yaml`](contracts/app-api.yaml), 웹 서버가 부르는 `/internal/v1/web-links/*`는 [`contracts/web-link-api.yaml`](contracts/web-link-api.yaml)(사용법 [README](contracts/README.md)). 백엔드 `ContractTest`가 실제 응답을 검사한다. 이 문서는 요약과 동작 설명이고, 계산 규칙은 [`policies.md`](policies.md)다. API를 바꿀 때는 스펙을 먼저 고치고 이 문서도 맞춘다.
+앱 API 경로의 v1은 API 버전이며 앱 버전과 독립적이다.
+앱 화면과 앱 서버의 요청·응답은 [OpenAPI 계약](contracts/app-api.yaml)을 따른다.
 
 3.0부터 외부 웹 연동 API와 서비스 키 인증을 제공하지 않는다.
 
@@ -38,9 +38,7 @@
 | 409 | `COINS_NOT_ENOUGH` | 코스튬 구매: 코인 부족 |
 | 400 | `REFERRAL_CODE_INVALID` | 추천 코드 없음·내 코드 |
 | 409 | `REFERRAL_ALREADY` | 추천 코드를 이미 등록함 |
-| 400 | `LINK_CODE_INVALID` | 웹 연동 코드 없음·만료·이미 사용(웹 서버 전용 API) |
-| 404 | `LINK_NOT_FOUND` | 웹 연동이 해제됐거나 앱 계정이 탈퇴함(웹 서버 전용 API) |
-| 429 | `TOO_MANY_ATTEMPTS` | 로그인 연속 실패(10분 내 5회)·실패 기록 저장 상한, 웹 연동 코드 실패(서비스 전체 10분 내 30회). `retryAfterSeconds` 추가 |
+| 429 | `TOO_MANY_ATTEMPTS` | 로그인 연속 실패(10분 내 5회)·실패 기록 저장 상한. `retryAfterSeconds` 추가 |
 | 502 | `CHAT_FAILED` | AI 메이트: Gemini 호출 실패·시간 초과·답변 없음 |
 | 503 | `CHAT_UNAVAILABLE` | AI 메이트: 서버에 `GEMINI_API_KEY`가 없음 |
 | 500 | `INTERNAL_ERROR` | 서버 오류 |

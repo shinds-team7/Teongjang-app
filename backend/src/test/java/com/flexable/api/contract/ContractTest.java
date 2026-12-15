@@ -49,7 +49,7 @@ import com.flexable.api.statement.StatementPdfReader;
 import com.jayway.jsonpath.JsonPath;
 
 /**
- * 계약 테스트: 실제 응답(상태 코드·본문)을 docs/contracts/app-api.yaml·web-link-api.yaml로 검사한다.
+ * 계약 테스트: 실제 응답(상태 코드·본문)을 docs/contracts/app-api.yaml로 검사한다.
  * 스펙에 없는 상태 코드나 필드가 나오면 실패한다. 엔드포인트마다 정상·오류 응답을 한 번 이상 부른다.
  * 시드머니 반영 대기는 날짜에 달려 있어 시계를 고정한다. 토큰 만료는 실제 시각으로 검사하므로 가입은 지금 시각에 한다.
  * AI 메이트는 실제 Gemini 대신 가짜 모델(ChatModel)로 답한다.
@@ -59,8 +59,6 @@ import com.jayway.jsonpath.JsonPath;
 class ContractTest {
 
 	private static final OpenApiInteractionValidator APP = validator("app-api.yaml");
-	private static final OpenApiInteractionValidator WEB = validator("web-link-api.yaml");
-	private static final String KEY = "test-service-key-0123456789abcdef0123";
 	private static final String PASSWORD = "abcd1234";
 
 	static class MutableClock extends Clock {
@@ -163,9 +161,6 @@ class ContractTest {
 		return call(APP, req, status);
 	}
 
-	private MvcResult web(MockHttpServletRequestBuilder req, int status) throws Exception {
-		return call(WEB, req.header("X-Service-Key", KEY), status);
-	}
 
 	private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder req, String body) {
 		return req.contentType(MediaType.APPLICATION_JSON).content(body);
@@ -241,12 +236,8 @@ class ContractTest {
 	}
 
 	@Test
-	void 예산_시드머니와_웹_연동() throws Exception {
+	void 예산_시드머니() throws Exception {
 		String token = signup();
-		String code = read(app(auth(post("/api/v1/me/web-link-codes"), token), 201), "$.code");
-		String linkId = read(web(json(post("/internal/v1/web-links"), "{\"code\":\"" + code + "\"}"), 201), "$.linkId");
-		web(get("/internal/v1/web-links/" + linkId + "/profile"), 200);
-		web(get("/internal/v1/web-links/" + linkId + "/seed-money"), 404);
 
 		clock.seoulNoon("2026-10-01");
 		app(auth(get("/api/v1/budget/settings"), token), 404);
@@ -285,26 +276,7 @@ class ContractTest {
 		app(auth(json(post("/api/v1/budget/seed-money/entries"), "{\"cycleEnd\":\"" + cycleEnd + "\",\"choice\":\"MANUAL\"}"), token), 400);
 		app(auth(json(post("/api/v1/budget/seed-money/entries"), "{\"cycleEnd\":\"" + cycleEnd + "\",\"choice\":\"ALL\"}"), token), 201);
 		app(auth(get("/api/v1/budget/today"), token), 200);
-		web(get("/internal/v1/web-links/" + linkId + "/seed-money"), 200);
-		web(json(put("/internal/v1/web-links/" + linkId + "/seed-money"), "{\"total\":2000000}"), 200);
-		web(json(put("/internal/v1/web-links/" + linkId + "/seed-money"), "{\"total\":0}"), 400);
-
-
 		clock.now = Instant.now();
-		app(auth(get("/api/v1/me/web-links"), token), 200);
-		web(json(post("/internal/v1/web-links"), "{\"code\":\"ZZZZZZ\"}"), 400);
-		web(json(post("/internal/v1/web-links"), "{}"), 400);
-		call(WEB, get("/internal/v1/web-links/" + linkId + "/profile").header("X-Service-Key", "wrong"), 401);
-		web(delete("/internal/v1/web-links/" + linkId), 204);
-		web(get("/internal/v1/web-links/" + linkId + "/profile"), 404);
-		web(delete("/internal/v1/web-links/" + linkId), 404);
-
-		// 앱 사용자가 해제
-		String code2 = read(app(auth(post("/api/v1/me/web-link-codes"), token), 201), "$.code");
-		web(json(post("/internal/v1/web-links"), "{\"code\":\"" + code2 + "\"}"), 201);
-		String id = read(app(auth(get("/api/v1/me/web-links"), token), 200), "$[0].id");
-		app(auth(delete("/api/v1/me/web-links/" + id), token), 204);
-		app(auth(delete("/api/v1/me/web-links/" + id), token), 404);
 	}
 
 	@Test
@@ -633,5 +605,18 @@ class ContractTest {
 		app(auth(multipart("/api/v1/transactions/statement-import").file(pdf), token), 400);
 		app(auth(multipart("/api/v1/transactions/statement-import").param("password", "1"), token), 400);
 		app(multipart("/api/v1/transactions/statement-import").file(pdf), 401);
+	}
+
+	@Test
+	void retiredWebEndpointsCannotReadOrWrite() throws Exception {
+		String token = signup();
+		for (var request : java.util.List.of(post("/api/v1/me/web-link-codes"), get("/api/v1/me/web-links"),
+				delete("/api/v1/me/web-links/1"), post("/internal/v1/web-links"),
+				get("/internal/v1/web-links/old/profile"), get("/internal/v1/web-links/old/seed-money"),
+				put("/internal/v1/web-links/old/seed-money"), delete("/internal/v1/web-links/old"))) {
+			assertThat(mvc.perform(auth(request, token)).andReturn().getResponse().getStatus()).isEqualTo(404);
+		}
+		assertThat(mvc.perform(get("/internal/v1/web-links/old/profile").header("X-Service-Key", "retired"))
+				.andReturn().getResponse().getStatus()).isEqualTo(401);
 	}
 }
