@@ -15,7 +15,7 @@ test("home help, weekly expenses and seed history use recorded data", async ({
     page.getByText("하루 예산을 지키면", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("+20점", { exact: true })).toBeVisible();
-  await expect(page.getByText("출석만 해도", { exact: true })).toBeVisible();
+  await expect(page.getByText("출석만 해도", { exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "레벨업 마일스톤", exact: true }),
   ).toBeVisible();
@@ -43,11 +43,11 @@ test("home help, weekly expenses and seed history use recorded data", async ({
   ).toBeVisible();
   await expect(page.getByText("월세", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "닫기", exact: true }).last().click();
-  const history = page.getByRole("button", { name: "시드머니 모은 기록 보기" });
+  const history = page.getByRole("button", { name: "저축 기록 보기" });
   await history.scrollIntoViewIfNeeded();
   await history.click();
   await expect(
-    page.getByRole("heading", { name: "시드머니 모은 기록" }),
+    page.getByRole("heading", { name: "저축 기록" }),
   ).toBeVisible();
   await expect(
     page.getByText("2026-09-24까지 · 매달 저축할 돈", { exact: true }),
@@ -57,12 +57,9 @@ test("home help, weekly expenses and seed history use recorded data", async ({
     .getByRole("button", { name: "계산 근거 보기" })
     .scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "오늘 예산 초과 도움말" }).click();
-  await expect(page).toHaveURL(/\/chatbot\?/);
-  await page.getByRole("radio", { name: "똑똑한 분석가", exact: true }).click();
-  await page.getByRole("button", { name: "선택하고 시작하기" }).click();
-  await expect(
-    page.getByLabel("AI 메이트에게 질문", { exact: true }),
-  ).toHaveValue("오늘 예산을 넘겼어요. 기록을 바탕으로 도움을 주세요");
+  // AI 메이트가 쉬는 3.0에서는 초과 도움말이 계산 근거를 연다
+  await expect(page.getByText("오늘 예산의 계산 근거", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/home$/);
 });
 
 test("analysis resets to current month after navigating away and chart selects each category", async ({
@@ -184,7 +181,8 @@ test("calendar branches into future planning and past records with the selected 
   );
   await page.goBack();
   await page.getByRole("button", { name: /^10월 28일,/ }).click();
-  // 지난 날짜는 날짜별 목록을 거치지 않고 바로 거래 직접 기록으로 간다
+  await expect(page.getByText("2026-10-28 내역", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "+ 이 날짜에 기록", exact: true }).click();
   await expect(page).toHaveURL(/\/transactions\/new\?date=2026-10-28$/);
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(
     "2026-10-28",
@@ -252,47 +250,6 @@ test("changing months keeps the transaction card visible and filters swipe", asy
   await page.mouse.move(box.x + box.width * 0.2, box.y + 40, { steps: 12 });
   await page.mouse.up();
   await expect(page.getByRole("tab", { name: "지출", exact: true })).toHaveAttribute("aria-selected", "true");
-});
-
-test("issued web code offers a clickable website card without putting the code in the URL", async ({
-  page,
-  context,
-}) => {
-  await session(page);
-  await page.route("**/api/v1/me/web-links", (route) =>
-    route.fulfill({ json: [] }),
-  );
-  await page.route("**/api/v1/me/web-link-codes", (route) =>
-    route.fulfill({
-      status: 201,
-      json: { code: "A2B3C4", expiresAt: "2026-10-29T12:10:00+09:00" },
-    }),
-  );
-  await context.route("https://solpa.shinhanacademy.co.kr/**", (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: "<html><body>Website</body></html>",
-    }),
-  );
-  await page.goto("/web-links");
-  await expect(
-    page.getByRole("button", { name: "웹사이트에서 연동하기", exact: true }),
-  ).toHaveCount(0);
-  await page
-    .getByRole("checkbox", {
-      name: "선택 웹사이트 연동 개인정보 수집·이용 동의",
-    })
-    .click();
-  await page
-    .getByRole("button", { name: "웹 연동 코드 받기", exact: true })
-    .click();
-  await expect(page.getByText("A2B3C4", { exact: true })).toBeVisible();
-  const popupPromise = page.waitForEvent("popup");
-  await page
-    .getByRole("button", { name: "웹사이트에서 연동하기", exact: true })
-    .click();
-  const popup = await popupPromise;
-  await expect(popup).toHaveURL("https://solpa.shinhanacademy.co.kr/");
 });
 
 test("FAQ toggles and collect dot clears after collection", async ({

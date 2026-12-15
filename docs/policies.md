@@ -1,8 +1,8 @@
 # 정책 — 계산·상태 규칙
 
-앱 서버가 계산하는 규칙과 입력→기대값 예시다. **예시 표는 [`tests/policy/`](../tests/policy/)의 테스트 케이스와 같은 내용**이고, 백엔드 테스트(`BudgetPolicyTest`·`SeedMoneyPolicyTest`·`CharacterPolicyTest`·`DayWeightsPolicyTest`)가 코드와 맞는지 확인한다. 표를 고치면 같은 PR에서 JSON도 고치고 `spec-change` 라벨과 [CHANGELOG](CHANGELOG.md) 한 줄을 붙인다. 정책에 없는 상황을 만나면 임의로 정하지 않고 알린다.
+앱 서버가 계산하는 규칙과 입력→기대값 예시다. **예시 표는 [`tests/policy/`](../tests/policy/)의 테스트 케이스와 같은 내용**이고, 백엔드 테스트(`BudgetPolicyTest`·`SeedMoneyPolicyTest`·`CharacterPolicyTest`·`DayWeightsPolicyTest`)와, 3.0 앱이 실제로 쓰는 기기 계산(`frontend/src/local/`)의 `frontend/test/local-policy.test.cjs`가 같은 JSON으로 코드와 맞는지 확인한다. 표를 고치면 같은 PR에서 JSON도 고치고 `spec-change` 라벨과 [CHANGELOG](CHANGELOG.md) 한 줄을 붙인다. 정책에 없는 상황을 만나면 임의로 정하지 않고 알린다.
 
-공통: 금액은 **원 단위 정수**, 나눗셈은 **내림**. 계산은 서버만 하고 화면은 결과를 그린다. 서버의 "오늘"은 `Asia/Seoul` 날짜다. 화면에서는 "입력한 잔액·기록 기준 추정"으로 설명한다(실제 은행 잔액과 다를 수 있음). 요청·응답 형식은 [API.md](API.md)에 있다.
+공통: 금액은 **원 단위 정수**, 나눗셈은 **내림**. 계산은 계산 코드(3.0은 기기 원장 `frontend/src/local/budget.ts`, 원본은 서버 `BudgetCalculator`)만 하고 화면은 결과를 그린다. "오늘"은 서울 시간(UTC+9) 날짜다. 화면에서는 "입력한 잔액·기록 기준 추정"으로 설명한다(실제 은행 잔액과 다를 수 있음). 요청·응답 형식은 [API.md](API.md)에 있다.
 
 **범위**: 예정 지출은 §6에서 실제 거래와 구분하되, 수입일 전날까지의 예정 금액은 §2 예산에 반영한다. 정산(1/N)은 계속 서비스 범위 밖이다. 이 문서의 "정산 주기"는 수입일부터 다음 수입일 전날까지의 기간이다.
 

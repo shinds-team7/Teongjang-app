@@ -1,6 +1,6 @@
 # 공통 개발 지침(flexable-app)
 
-텅장관리(Flex-able) 앱이다. 화면은 `frontend/`(Expo·React Native, 한 코드로 Android·iOS·웹), 앱 서버는 `backend/`(Spring)다. 데스크톱 웹사이트와 시연(`/m`)은 별도 저장소 [`shinds-team7/flexable-web`](https://github.com/shinds-team7/flexable-web)이고 서버·DB·계정을 따로 쓴다. 파트별 지침은 [`frontend/AGENTS.md`](frontend/AGENTS.md)·[`backend/AGENTS.md`](backend/AGENTS.md)에 있다. 이 파일에는 무엇을 읽고 어떻게 작업할지만 적고, 제품 내용은 아래 문서에 둔다.
+텅장관리(Flex-able) 앱이다. 화면은 `frontend/`(Expo·React Native, 한 코드로 Android·iOS·웹)다. 3.0부터 앱은 서버 없이 계산·저장을 기기에서 한다(`frontend/src/local/`, [결정](docs/decisions/2026-12-16-serverless-v3.md)). `backend/`(Spring)는 2.x 운영 서버이자 기기 계산의 원본으로 남아 있다. 데스크톱 웹사이트와 시연(`/m`)은 별도 저장소 [`shinds-team7/flexable-web`](https://github.com/shinds-team7/flexable-web)이고 서버·DB·계정을 따로 쓴다. 파트별 지침은 [`frontend/AGENTS.md`](frontend/AGENTS.md)·[`backend/AGENTS.md`](backend/AGENTS.md)에 있다. 이 파일에는 무엇을 읽고 어떻게 작업할지만 적고, 제품 내용은 아래 문서에 둔다.
 
 ## 기준 문서(저장소가 유일한 기준본)
 
@@ -30,10 +30,10 @@
 
 - 문서끼리 충돌하거나 정책이 없으면 임의로 확정하지 않고 알린다.
 - 작업 요청 없이 `docs/` 문서를 고치지 않는다. 기능을 추가하거나 바꾸면 `docs/FEATURES.md` 표는 같은 PR에서 고친다.
-- API 응답은 `docs/contracts/*.yaml`과 맞춘다(백엔드 `ContractTest`가 검사). 계약을 바꿔야 하면 구현하지 말고 먼저 알린다. 프론트 타입은 `npm run gen:api`로 만들고, 백엔드 없이 화면을 만들 때는 `npm run mock:api`(frontend/).
+- API 응답은 `docs/contracts/*.yaml`과 맞춘다(백엔드 `ContractTest`가 검사, 기기 원장 `src/local/router.ts`도 같은 모양으로 답한다). 계약을 바꿔야 하면 구현하지 말고 먼저 알린다. 프론트 타입은 `npm run gen:api`로 만든다.
 - 정책에 없는 결정은 PR의 "새로 내린 결정" 칸에 적는다. 다른 파트(앱 화면·앱 서버·웹)에 영향을 주면 `docs/decisions/`에 기록한다.
 - 제품 공통 규칙:
-  - **예산 금액은 서버(`BudgetCalculator`)가 최종값이다.** 원 단위 정수, 나눗셈은 내림. 클라이언트에서 따로 계산하지 않는다.
+  - **예산 금액은 기기 계산(`frontend/src/local/budget.ts`, 서버 `BudgetCalculator`를 옮긴 것)이 최종값이다.** 원 단위 정수, 나눗셈은 내림. 화면에서 따로 계산하지 않는다. 계산을 바꾸면 `docs/policies.md`·`tests/policy/*.json`과 함께 바꾸고, 기기 계산(`test/local-policy.test.cjs`)과 서버(`*PolicyTest`)가 둘 다 통과해야 한다.
   - 화면 문구는 "입력한 잔액·기록 기준 추정"으로 설명한다. "계좌 연결", "최근 6개월 거래", "소비 패턴 분석"처럼 없는 기능을 암시하는 말과 개발 용어는 쓰지 않는다.
   - 약관·개인정보처리방침을 바꾸면 `docs/play-store/*.md`와 웹 화면을 같은 PR에서 고친다(E2E가 검사).
   - 웹 서버가 부르는 `/internal/v1/web-links/*`를 바꾸면 웹 저장소(flexable-web)에도 알린다.
@@ -55,7 +55,7 @@
 
 ## 검증 명령
 
-Node 22, Java 21. PR마다 GitHub Actions(`.github/workflows/ci.yml`)가 모두 다시 돌린다(E2E는 정적 웹 빌드 + H2 백엔드).
+Node 22, Java 21. PR마다 GitHub Actions(`.github/workflows/ci.yml`)가 모두 다시 돌린다(E2E는 백엔드 없이 정적 웹 빌드만).
 
 ```bash
 # 프론트엔드 (frontend/)
@@ -63,9 +63,9 @@ npm ci
 npm run check:api                          # 프론트 타입이 docs/contracts/app-api.yaml과 같은지
 npx tsc --noEmit
 npx expo lint
-npm run test:unit                          # 단위 테스트(test/*.test.cjs)
+npm run test:unit                          # 단위 테스트(test/*.test.cjs, 기기 계산의 정책 예시 포함)
 npx expo export -p web                     # 웹 빌드
-npx playwright test                        # 로컬 백엔드(8080)와 웹(8081)을 먼저 띄운 뒤
+npx playwright test                        # 웹 빌드(dist)를 8081에 띄운 뒤(npx serve -s dist -l 8081)
 
 # 백엔드 (backend/)
 ./gradlew test                             # 계약(ContractTest)·정책(*PolicyTest) 테스트 포함

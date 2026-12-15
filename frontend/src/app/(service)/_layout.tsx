@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { Stack } from "expo-router";
 import { useBudgetNotification } from "@/service/budgetNotification";
+import { useBudgetWidget } from "@/service/budgetWidget";
 import { useEntryReminder, useEntryReminderTap } from "@/service/entryReminder";
 import { useInboxOwner } from "@/service/inbox";
 import { useSeedReminderTap } from "@/service/seedReminder";
@@ -12,6 +13,7 @@ export default function Layout() {
   useSeedReminderTap();
   useEntryReminder();
   useBudgetNotification();
+  useBudgetWidget();
   useEntryReminderTap();
   return (
     <Guard>

@@ -1,14 +1,9 @@
-// 앱이 겪은 오류를 서버 오류 기록(POST /client-errors)에 보낸다. 결과를 기다리지 않고, 실패해도 앱 동작에 영향을 주지 않는다.
-// 보내는 것: 오류 종류·메시지·스택(앱 코드 위치), 화면 경로, API 경로(쿼리 제외)·상태·코드, 앱 버전·원격 업데이트 id·플랫폼.
-// 보내지 않는 것: 요청·응답 본문(거래 제목·메모·금액 입력값). 숫자·이메일은 서버가 저장 전에 한 번 더 가린다.
+// 앱이 겪은 오류를 정리한다. 3.0부터 서버가 없어 밖으로 보내지 않고, 개발 빌드에서만 콘솔에 남긴다.
+// 담는 것: 오류 종류·메시지·스택(앱 코드 위치), 화면 경로, API 경로(쿼리 제외)·코드, 앱 버전·원격 업데이트 id·플랫폼.
+// 담지 않는 것: 요청·응답 본문(거래 제목·메모·금액 입력값).
 import * as Updates from "expo-updates";
 import { Platform } from "react-native";
-import {
-  ApiError,
-  apiUrl,
-  currentToken,
-  setApiErrorListener,
-} from "./api/client";
+import { ApiError, setApiErrorListener } from "./api/client";
 import { APP_VERSION } from "./config";
 import {
   cleanPath,
@@ -46,18 +41,6 @@ function updateId() {
   }
 }
 
-async function post(body: object, withToken: boolean) {
-  const token = withToken ? currentToken() : null;
-  return fetch(apiUrl("/client-errors"), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
-  });
-}
-
 export function reportError(r: Report) {
   const message = cut(r.message?.trim() || "(메시지 없음)", 2000)!;
   const key = reportKey({ ...r, message });
@@ -82,15 +65,7 @@ export function reportError(r: Report) {
         ? Platform.OS
         : undefined,
   };
-  void (async () => {
-    try {
-      const res = await post(body, true);
-      // 토큰이 만료됐으면 회원 번호 없이 한 번 더 보낸다
-      if (res.status === 401) await post(body, false);
-    } catch {
-      // 오류 기록이 실패해도 아무것도 하지 않는다
-    }
-  })();
+  if (__DEV__) console.warn("[client-error]", body);
 }
 
 /** 화면이 죽었을 때(CrashScreen) */
@@ -109,7 +84,6 @@ export function installErrorReporting() {
   if (installed) return;
   installed = true;
   setApiErrorListener((e) => {
-    if (e.path.startsWith("/client-errors")) return;
     if (!shouldReportApi(e.status, e.code)) return;
     reportError({
       kind: "API",
@@ -155,7 +129,7 @@ export function installErrorReporting() {
     });
     g.addEventListener("unhandledrejection", (e) => {
       const reason = (e as { reason?: unknown }).reason;
-      // 서버 응답 실패(ApiError)는 위 API 기록이 따로 남긴다
+      // 기기 원장 실패(ApiError)는 위 API 기록이 따로 남긴다
       if (reason instanceof ApiError) return;
       const err = reason instanceof Error ? reason : new Error(String(reason));
       reportError({

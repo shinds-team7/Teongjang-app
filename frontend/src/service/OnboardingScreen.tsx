@@ -176,7 +176,7 @@ function Content({ step }: { step: Step }) {
     income: undefined,
     fixed: "없으면 다음으로 넘어가도 돼요",
     protect:
-      "오늘 쓸 수 있는 돈에서 미리 빼 두고, 수입일 전날 알림으로 시드머니에 반영해요. 없으면 비워 두세요",
+      "오늘 쓸 수 있는 돈에서 미리 빼 두고, 수입일 전날 알림으로 모은 돈에 반영해요. 없으면 비워 두세요",
   }[step];
   return (
     <KeyboardAvoidingView

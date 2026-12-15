@@ -62,6 +62,7 @@ internal object PaymentStore {
 
   private fun prune(state: JSONObject): JSONObject {
     val since = System.currentTimeMillis() - RETENTION
+    if (state.optLong("lastCollectedAt") < since) state.remove("lastCollectedAt")
     val queue = state.optJSONArray("queue") ?: JSONArray()
     val kept = JSONArray()
     var expired = 0
@@ -79,25 +80,84 @@ internal object PaymentStore {
     val state = prune(read(context))
     if (state.optString("owner") != owner) return mapOf("enabled" to false, "pending" to 0, "dropped" to 0)
     write(context, state)
-    return mapOf("enabled" to state.optBoolean("enabled"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
+    return mapOf("enabled" to state.optBoolean("enabled"), "sms" to state.has("smsAt"),
+      "include" to state.optString("include"), "exclude" to state.optString("exclude"),
+      "wallets" to wallets.filter { state.has(it) }, "review" to state.optBoolean("review"),
+      "lastCollectedAt" to state.optLong("lastCollectedAt"), "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
   }
+
+  @Synchronized fun reviewing(context: Context) = read(context).optBoolean("review")
+
+  @Synchronized fun setKeywords(context: Context, owner: String, include: String, exclude: String) {
+    val state = prune(read(context))
+    check(state.optString("owner") == owner && state.optBoolean("enabled"))
+    require(include.length <= 120 && exclude.length <= 120)
+    write(context, state.put("include", include).put("exclude", exclude))
+  }
+
+  internal fun matches(text: String, include: String, exclude: String): Boolean {
+    fun words(value: String) = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    val allowed = words(include)
+    return words(exclude).none { text.contains(it, ignoreCase = true) } &&
+      (allowed.isEmpty() || allowed.any { text.contains(it, ignoreCase = true) })
+  }
+
+  @Synchronized fun setReview(context: Context, owner: String, review: Boolean) {
+    val state = prune(read(context))
+    check(state.optString("owner") == owner && state.optBoolean("enabled"))
+    write(context, state.put("review", review))
+  }
+
+  @Synchronized fun setSms(context: Context, owner: String, enabled: Boolean) {
+    setOptionalSource(context, owner, "smsAt", enabled)
+  }
+
+  val wallets = setOf("viva.republica.toss", "com.kakaopay.app", "com.kakaobank.channel")
+
+  @Synchronized fun setOptionalSource(context: Context, owner: String, key: String, enabled: Boolean) {
+    require(key == "smsAt" || key in wallets)
+    val state = prune(read(context))
+    check(state.optString("owner") == owner && state.optBoolean("enabled"))
+    if (enabled) state.put(key, System.currentTimeMillis())
+    else {
+      state.remove(key)
+      val queue = state.getJSONArray("queue")
+      for (i in queue.length() - 1 downTo 0) {
+        val pkg = queue.getJSONObject(i).optString("packageName")
+        if (if (key == "smsAt") isSms(pkg) else pkg == key) queue.remove(i)
+      }
+    }
+    write(context, state)
+  }
+
+  fun isSms(pkg: String) = pkg == "com.google.android.apps.messaging" || pkg == "com.samsung.android.messaging"
 
   @Synchronized fun configure(context: Context, owner: String, enabled: Boolean) {
     val old = read(context)
     val state = if (old.optString("owner") == owner) prune(old) else JSONObject().put("owner", owner)
     // Revoking consent removes raw pending notifications. Keep only hashes to prevent re-import on reconnect.
-    if (!enabled) state.put("queue", JSONArray())
+    if (!enabled) {
+      state.put("queue", JSONArray()).remove("smsAt")
+      state.remove("include")
+      state.remove("exclude")
+      wallets.forEach { state.remove(it) }
+      state.remove("lastCollectedAt")
+    }
     if (enabled && !state.optBoolean("enabled")) state.put("enabledAt", System.currentTimeMillis())
     write(context, state.put("enabled", enabled))
   }
 
   @Synchronized fun clear(context: Context) { file(context).delete() }
 
-  @Synchronized fun enqueue(context: Context, postedAt: Long, content: () -> JSONObject?): Boolean {
+  @Synchronized fun enqueue(context: Context, postedAt: Long, source: String = "", content: () -> JSONObject?): Boolean {
     val state = prune(read(context))
+    if (isSms(source) && postedAt < state.optLong("smsAt", Long.MAX_VALUE)) return false
+    if (source in wallets && postedAt < state.optLong(source, Long.MAX_VALUE)) return false
     // Do not even extract notification text until consent and the collection start time are checked.
     if (!state.optBoolean("enabled") || postedAt < state.optLong("enabledAt")) return false
     val row = content() ?: return false
+    if (!matches(row.optString("title") + "\n" + row.optString("body"),
+        state.optString("include"), state.optString("exclude"))) return false
     val queue = state.getJSONArray("queue")
     val id = row.getString("id")
     if (state.getJSONObject("done").has(id) || (0 until queue.length()).any { queue.getJSONObject(it).getString("id") == id }) return false
@@ -106,6 +166,7 @@ internal object PaymentStore {
       return false
     }
     queue.put(row)
+    state.put("lastCollectedAt", postedAt)
     write(context, state)
     return true
   }

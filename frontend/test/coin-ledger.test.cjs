@@ -25,7 +25,7 @@ const { ledgerTitle, ledgerDetail } = load();
 test("puts the signed amount before the reason", () => {
   assert.equal(
     ledgerTitle({ reason: "SIGNUP_GIFT", amount: 200 }),
-    "+200 가입 선물",
+    "+200 시작 선물",
   );
   assert.equal(
     ledgerTitle({ reason: "PURCHASE", amount: -200 }),

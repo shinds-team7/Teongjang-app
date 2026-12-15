@@ -19,9 +19,9 @@ import { ErrorNotice, MoneyField, money } from "./ui";
 import type { SeedChoice, SeedMoney } from "./types";
 import { SeedMoneyHelp } from "./SeedMoneyHelp";
 /**
- * 시드머니 합계 카드. 카드를 누르면 모은 기록(맨 아래 [시드머니 수정])이 열리고, [+]를 누르면 지금 예산에서 시드머니로 보낼 돈을 적는 창이 열린다.
+ * 모은 돈 합계 카드. 카드를 누르면 모은 기록(맨 아래 [모은 돈 수정])이 열리고, [+]를 누르면 지금 예산에서 저축할 돈을 적는 창이 열린다.
  * 수입일 전날부터는 반영 창이 뜬다. 반영하기 전까지는 홈에 올 때마다 다시 뜬다
- * (다음 수입일 전날이 되면 서버가 지난 주기를 넘긴다). 반영한 돈은 생활비 잔액에서 빠지므로 onChanged로 홈과 시드머니를 다시 읽는다.
+ * (다음 수입일 전날이 되면 서버가 지난 주기를 넘긴다). 반영한 돈은 생활비 잔액에서 빠지므로 onChanged로 홈과 모은 돈을 다시 읽는다.
  * seed는 홈이 GET /budget/seed-money로 읽어 넘긴다(서버가 이 기능 전이면 홈이 카드를 그리지 않는다).
  */
 export function SeedMoneyCard({
@@ -45,16 +45,16 @@ export function SeedMoneyCard({
       <Pressable
         style={[heroStyles.hero, style]}
         accessibilityRole="button"
-        accessibilityLabel="시드머니 모은 기록 보기"
+        accessibilityLabel="저축 기록 보기"
         onPress={() => setHistory(true)}
       >
         <View
           style={[heroStyles.heroTop, { justifyContent: "flex-start", gap: 8 }]}
         >
           <T size={15} weight="700" color={colors.onBrand}>
-            시드머니
+            모은 돈
           </T>
-          <SeedMoneyHelp light onNavigate={() => setHistory(false)} />
+          <SeedMoneyHelp light />
         </View>
         <View style={styles.amountRow}>
           {/* 자릿수가 늘면 글자를 줄여 줄바꿈 없이 한 줄에 둔다 */}
@@ -67,7 +67,7 @@ export function SeedMoneyCard({
             adjustsFontSizeToFit
             minimumFontScale={0.6}
             style={{ flex: 1, lineHeight: amountSize.number + 8 }}
-            accessibilityLabel={`시드머니 ${money(seed.total)}원`}
+            accessibilityLabel={`모은 돈 ${money(seed.total)}원`}
           >
             {money(seed.total)}
             <T size={amountSize.unit} weight="700" color={colors.onBrand}>
@@ -78,7 +78,7 @@ export function SeedMoneyCard({
           <Pressable
             style={styles.icon}
             accessibilityRole="button"
-            accessibilityLabel="시드머니로 돈 보내기"
+            accessibilityLabel="저축 기록 추가"
             hitSlop={8}
             onPress={(event) => {
               event.stopPropagation();
@@ -89,7 +89,7 @@ export function SeedMoneyCard({
           </Pressable>
         </View>
         <View
-          accessibilityLabel="시드머니 구성"
+          accessibilityLabel="모은 돈 구성"
           style={[heroStyles.heroFoot, styles.foot]}
         >
           {(
@@ -125,7 +125,7 @@ export function SeedMoneyCard({
       <Sheet
         visible={history}
         onClose={() => setHistory(false)}
-        title="시드머니 모은 기록"
+        title="저축 기록"
       >
         <ScrollView contentContainerStyle={{ gap: 16 }}>
           <T>지금까지 모은 돈 {money(seed.total)}원</T>
@@ -133,7 +133,7 @@ export function SeedMoneyCard({
             최근 12개 반영 기록이에요
           </T>
           {seed.entries.length === 0 && (
-            <T>아직 시드머니에 반영한 기록이 없어요</T>
+            <T>아직 모은 돈에 반영한 기록이 없어요</T>
           )}
           {seed.entries.map((entry, index) => (
             <View
@@ -165,7 +165,7 @@ export function SeedMoneyCard({
           ))}
         </ScrollView>
         <Button
-          label="시드머니 수정"
+          label="모은 돈 수정"
           variant="soft"
           style={{ marginTop: 16 }}
           onPress={() => {
@@ -176,14 +176,14 @@ export function SeedMoneyCard({
       </Sheet>
       {transfer && (
         <AmountModal
-          title="시드머니로 보내기"
-          caption={`지금 예산에서 최대 ${money(seed.movable)}원까지 보낼 수 있어요. 보낸 돈은 생활비 잔액에서 빠져요`}
-          label="보낼 금액 (원)"
+          title="저축 기록 추가"
+          caption={`지금 예산에서 최대 ${money(seed.movable)}원까지 기록할 수 있어요. 생활비에서 차감되며 실제 이체는 일어나지 않아요`}
+          label="저축할 금액 (원)"
           initial={0}
           min={1}
           max={seed.movable}
-          confirmLabel="보내기"
-          busyLabel="보내는 중…"
+          confirmLabel="저축 기록하기"
+          busyLabel="기록하는 중…"
           onClose={() => setTransfer(false)}
           submit={async (amount) => {
             await api("/budget/seed-money/transfers", {
@@ -196,7 +196,7 @@ export function SeedMoneyCard({
       )}
       {edit && (
         <AmountModal
-          title="시드머니 수정"
+          title="모은 돈 수정"
           caption="지금까지 모은 총액을 고쳐요. 생활비 잔액과 이전에 모은 기록은 그대로예요"
           label="지금까지 모은 돈 (원)"
           initial={seed.total}
@@ -299,7 +299,7 @@ function AmountModal({
             )}
             {tooMuch && (
               <T size={13} color={colors.danger} accessibilityRole="alert">
-                보낼 수 있는 돈({money(max)}원)보다 많아요
+                저축할 수 있는 돈({money(max)}원)보다 많아요
               </T>
             )}
             <ErrorNotice error={error} />
@@ -385,7 +385,7 @@ function ReflectModal({
           >
             <View style={{ gap: 6 }}>
               <T size={18} weight="700" accessibilityRole="header">
-                이번 달 모은 돈을 시드머니에 반영할까요?
+                이번 달 남은 생활비를 모은 돈에 반영할까요?
               </T>
               <T size={14} color={colors.textSub} style={{ lineHeight: 21 }}>
                 {month}월 {day}일 수입일 전날까지의 기록 기준이에요. 반영한 돈은

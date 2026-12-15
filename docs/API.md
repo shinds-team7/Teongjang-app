@@ -1,13 +1,21 @@
 # Flex-able 서비스 API v1
 
-앱(Android·웹) API. 경로의 `v1`은 API 버전이고 앱 버전과 따로다(지금 앱은 `frontend/app.json` 기준 1.4.0). 1.0.0 비공개 테스트용 최소 API로 시작해 소셜 로그인·시드머니·코인·코스튬·추천 코드·웹사이트 연동이 더해졌다. 서버 코드는 `backend/`(Spring Boot 4.1, Java 21, MySQL 8).
-**요청·응답 형식의 정본은 OpenAPI 스펙이다**: 앱 화면 ↔ 앱 서버는 [`contracts/app-api.yaml`](contracts/app-api.yaml), 웹 서버가 부르는 `/internal/v1/web-links/*`는 [`contracts/web-link-api.yaml`](contracts/web-link-api.yaml)(사용법 [README](contracts/README.md)). 백엔드 `ContractTest`가 실제 응답을 검사한다. 이 문서는 요약과 동작 설명이고, 계산 규칙은 [`policies.md`](policies.md)다. API를 바꿀 때는 스펙을 먼저 고치고 이 문서도 맞춘다.
+앱 API 경로의 v1은 API 버전이며 앱 버전과 독립적이다.
+앱 화면과 앱 서버의 요청·응답은 [OpenAPI 계약](contracts/app-api.yaml)을 따른다.
 
-웹사이트 API는 웹 서버(flexable-web `backend/`)에 있고 이 문서에 적지 않는다. 이 문서에는 웹 연동용 API만 적는다([웹사이트 연동](#웹사이트-연동)). 절차는 [앱·웹 서비스 경계](https://github.com/shinds-team7/flexable-web/blob/main/docs/product/04-service-boundaries.md).
+3.0부터 외부 웹 연동 API와 서비스 키 인증을 제공하지 않는다.
+
+**3.0 기기 원장.** 3.0 앱은 서버를 부르지 않는다. `frontend/src/service/api/client.ts`의 `api(path, …)`가 같은 경로를 기기 원장 `frontend/src/local/router.ts`로 보내고, 원장은 이 문서·계약과 같은 모양으로 답한다(오류도 `{ code, message, fields? }`). 아래 서버 설명은 2.x 운영 서버와 기기 계산의 원본으로 남긴다([결정](decisions/2026-12-16-serverless-v3.md)). 3.0에서 달라지는 것:
+
+- 인증·토큰 없음: `/auth/*`, 소셜 로그인, `/referrals*`, `/client-errors`, 웹 연동 경로는 앱이 부르지 않는다. `GET /me`는 기기 사용자 하나를 돌려주고, 처음 부를 때 시작 선물 500코인을 준다.
+- `DELETE /me`: 기기의 모든 기록을 지운다(다시 시작하면 새 사용자).
+- 쉬는 경로: `POST /chat/messages`, `POST /transactions/statement-import`는 `UPDATING` 오류로 답하고 화면은 "업데이트 중이에요" 안내만 띄운다.
+- 기기 전용 `POST /coins/ad-reward` `{ requestId }` → `CoinWallet`(광고 SDK 보상 이벤트 뒤 10코인, 하루 3번, 같은 `requestId`는 한 번). 서버의 AdMob SSV 콜백을 대신한다. 계약 파일에는 없다(기기 안에서만 쓰는 경로).
+- `Idempotency-Key`는 기기 원장도 같은 규칙으로 지킨다. 요청 하나는 한 번에 저장하고 실패하면 되돌린다.
 
 ## 공통
 
-- Base URL: `${EXPO_PUBLIC_API_URL}/api/v1` (예: `https://api.example.com/api/v1`, 로컬 `http://localhost:8080/api/v1`)
+- Base URL(2.x 서버): `${EXPO_PUBLIC_API_URL}/api/v1` (예: `https://api.example.com/api/v1`, 로컬 `http://localhost:8080/api/v1`)
 - 요청·응답은 JSON(UTF-8). 인증이 필요한 요청은 `Authorization: Bearer <accessToken>`.
 - **금액은 원 단위 정수**(`long`). 소수·문자열 금액 금지. 거래 금액은 항상 양수이고 부호는 `type`으로 구분한다.
 - 날짜 `YYYY-MM-DD`, 일시 ISO-8601 offset 포함(`2026-10-13T12:32:00+09:00`). 서버의 "오늘"은 `Asia/Seoul` 기준.
@@ -38,9 +46,7 @@
 | 409 | `COINS_NOT_ENOUGH` | 코스튬 구매: 코인 부족 |
 | 400 | `REFERRAL_CODE_INVALID` | 추천 코드 없음·내 코드 |
 | 409 | `REFERRAL_ALREADY` | 추천 코드를 이미 등록함 |
-| 400 | `LINK_CODE_INVALID` | 웹 연동 코드 없음·만료·이미 사용(웹 서버 전용 API) |
-| 404 | `LINK_NOT_FOUND` | 웹 연동이 해제됐거나 앱 계정이 탈퇴함(웹 서버 전용 API) |
-| 429 | `TOO_MANY_ATTEMPTS` | 로그인 연속 실패(10분 내 5회)·실패 기록 저장 상한, 웹 연동 코드 실패(서비스 전체 10분 내 30회). `retryAfterSeconds` 추가 |
+| 429 | `TOO_MANY_ATTEMPTS` | 로그인 연속 실패(10분 내 5회)·실패 기록 저장 상한. `retryAfterSeconds` 추가 |
 | 502 | `CHAT_FAILED` | AI 메이트: Gemini 호출 실패·시간 초과·답변 없음 |
 | 503 | `CHAT_UNAVAILABLE` | AI 메이트: 서버에 `GEMINI_API_KEY`가 없음 |
 | 500 | `INTERNAL_ERROR` | 서버 오류 |
@@ -594,61 +600,6 @@ V10은 잭팟·직장냥이 구매 내역마다 낸 코인(현재 각 200)을 `R
 
 - 등록한 사람(`REFERRAL_INVITEE`, 바로 표시하므로 ack 불필요)과 코드 주인(`REFERRAL_INVITER`, 다음 check-in에서 모달)에게 각각 100.
 - 대소문자·앞뒤 공백 무시. 기간·인원 제한 없음. 400 `REFERRAL_CODE_INVALID`(없는 코드·내 코드), 409 `REFERRAL_ALREADY`(이미 등록함).
-
-## 웹사이트 연동
-
-웹사이트(flexable-web)는 계정·서버·DB가 따로다. 사용자가 앱에서 받은 코드를 웹에 입력하면 웹 서버가 이 서버에서 연동을 만들고, 이후 `linkId`로 앱 회원 정보를 읽는다. 앱 로그아웃은 연동에 영향이 없고, 앱 탈퇴하면 연동도 함께 지워진다. 거래 목록 같은 원본 기록은 넘기지 않는다.
-
-### 앱 사용자 API (사용자 토큰)
-
-- `POST /me/web-link-codes` → 201 `{ "code": "K7M2Q9", "expiresAt": "2026-10-20T16:40:00+09:00" }`. 6자리 하이픈 없음(영문 대문자·숫자, 헷갈리는 0·1·I·L·O 제외), **10분 유효, 한 번만 사용**. 새로 받으면 이전 코드는 무효. 서버는 해시만 저장한다. 앱 화면도 `K7M2Q9` 그대로 보여 준다. 조합은 31^6 ≈ 8억 8,750만 가지라서 회원당 10분 5회(웹 서버)·서비스 전체 10분 30회 제한과 10분 만료로 막는다
-- `GET /me/web-links` → 200 `[{ "id": 3, "createdAt": "..." }]` 최신순
-- `DELETE /me/web-links/{id}` → 204. 남의 것·없는 것은 404 `NOT_FOUND`
-
-### 웹 서버 전용 API (`/internal/v1`, 서비스 키)
-
-- 경로가 `/api/v1`이 아니라 `/internal/v1`이다. 헤더 `X-Service-Key`로 인증하고 사용자 토큰으로는 열리지 않는다. 키가 없거나 틀리면 401 `UNAUTHORIZED`. CORS를 열지 않는다(서버끼리만 호출)
-- 키는 서버 환경변수 `WEB_LINK_SERVICE_KEYS`(쉼표 구분, 32자 이상만 사용). 교체할 때는 새 키를 더해 두 개로 두고, 웹 서버를 새 키로 바꾼 뒤 옛 키를 뺀다. 비어 있으면 이 API는 모두 401
-- `POST /internal/v1/web-links` `{ "code": "k7m2q9" }` → 201 `{ "linkId": "<43자 임의 값>", "profile": AppProfile }`. 대소문자·공백·하이픈은 무시한다. 코드 없음·만료·재사용은 400 `LINK_CODE_INVALID`. 실패가 서비스 전체로 10분 내 30회면 429(웹 사용자별 제한은 웹 서버가 한다). `linkId`는 응답에서 한 번만 주고 서버는 해시만 저장한다
-- `GET /internal/v1/web-links/{linkId}/profile` → 200 `AppProfile`
-- `DELETE /internal/v1/web-links/{linkId}` → 204
-- 연동이 없으면(해제·앱 탈퇴) 위 둘은 404 `LINK_NOT_FOUND` → 웹은 연동을 끊고 저장한 앱 정보를 지운다
-- `AppProfile` = `{ "email": string|null, "provider": "email"|"kakao"|"google" }`. 앱에는 닉네임이 없다. 소셜 계정은 `email`이 null일 수 있다
-- `PUT /internal/v1/web-links/{linkId}/seed-money` `{ "total": 1200000 }` → 200(GET과 같은 응답). 웹 홈에서 연동 회원이 시드머니 총액을 고치면 웹 서버가 부른다. 모아둔 돈(`seedBase`)을 `total − 반영한 돈 합`으로 바꾸고 반영 기록·예산 계산은 그대로 둔다. `total`이 반영한 돈 합보다 작거나 0~999,999,999,999 밖이면 400 `VALIDATION_FAILED`(`fields.total`), 예산 설정 전 404 `BUDGET_NOT_SET`([결정](decisions/2026-10-27-web-seed-money-write.md))
-- `GET /internal/v1/web-links/{linkId}/seed-money` → 200. 기존 `total`, `base`, `monthlyGoal`, `lastEntry`, `updatedAt`을 유지하며 `startedOn`, `entries`를 추가한다. 앱에서 예산 설정을 아직 안 했으면 404 `BUDGET_NOT_SET`, 없는·해제된 연동은 404 `LINK_NOT_FOUND`, 서비스 키 없음·오류는 401 `UNAUTHORIZED`로 기존과 같다.
-
-```json
-{
-  "total": 1450000,
-  "base": 500000,
-  "monthlyGoal": 300000,
-  "lastEntry": {
-    "cycleEnd": "2026-09-25",
-    "choice": "ALL",
-    "amount": 950000,
-    "createdAt": "2026-09-26T20:10:00+09:00"
-  },
-  "updatedAt": "2026-09-26T20:10:00+09:00",
-  "startedOn": "2026-08-26",
-  "entries": [
-    {
-      "cycleEnd": "2026-09-25",
-      "choice": "ALL",
-      "amount": 950000,
-      "totalAfter": 1450000,
-      "createdAt": "2026-09-26T20:10:00+09:00"
-    }
-  ]
-}
-```
-
-- `entries`는 `POST /budget/seed-money/entries`로 저장된 **확정 기록 전부**(바로 보낸 `EXTRA` 포함), 시간 오름차순이다. 앱 사용자 API(`GET /budget/seed-money`)의 최근 12건·최신순과 다르다. `choice`는 `GOAL` / `ALL` / `MANUAL` / `EXTRA`(앱에서 바로 보낸 돈, `cycleEnd`는 보낸 날짜, 2026-11-01), `amount`는 저장된 원 단위 정수, `createdAt`은 실제 반영 시각(Asia/Seoul, `+09:00`)이다. `cycleEnd`는 주기 종료일이며 실제 반영일은 그 이후일 수 있다.
-- 사용자가 `MANUAL`로 **0원 반영을 완료한 기록도 포함**한다. 미반영 주기는 만들거나 0원으로 채우지 않는다. 기록이 없으면 `entries: []`, `lastEntry: null`, `total == base`다. 반영 대기(`pending`), 반영 후보 금액(`goalAmount`·`allAmount`), 거래 기록은 제공하지 않는다.
-- `totalAfter`는 **조회 시점의 `base` + 해당 주기까지 확정 금액의 합**이다. `total`은 같은 `base` + 전체 확정 금액의 합이므로 마지막 `totalAfter == total`이다. `base`는 `PUT /budget/settings`의 `seedBase`로 수정할 수 있다. 수정 후에는 모든 `totalAfter`를 현재 `base`로 다시 계산한다(반영 당시 base의 스냅숏이 아님). 저장된 `amount`·`choice`·`cycleEnd`·`createdAt`은 바꾸지 않는다. 웹은 누적 금액을 따로 계산하지 않는다.
-- `startedOn`은 사용자의 **`daily_budgets` 첫 `budget_date`**다. 설정의 `updatedAt`·잔액 기준일은 수정할 수 있고 설정 생성일은 별도로 저장하지 않아 선택하지 않았다. 첫 하루 예산 조회 전에는 `null`이고, 이후 설정·모아둔 돈을 고쳐도 시작일은 유지된다. 웹은 `null`이면 시작점 없이 표시한다. 조회로 하루 예산이나 반영 기록을 생성하지 않는다.
-- `lastEntry`는 마지막 주기의 기존 4개 필드를 그대로 유지한다. `updatedAt`은 기존과 같이 마지막 반영 또는 예산 설정 저장 시각 중 늦은 것이다. 그래프의 시작점은 (`startedOn`, `base`), 이후 점들은 (`cycleEnd`, `totalAfter`)를 쓴다.
-
-배포 후 전달 자료와 개인정보 제공 항목 협의안은 [주기별 반영 기록 인수인계](web-seed-entries-handoff.md).
 
 ## 기타
 

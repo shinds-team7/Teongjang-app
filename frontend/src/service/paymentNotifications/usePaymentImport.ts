@@ -57,6 +57,7 @@ export function usePaymentImportState() {
 export function useAutomaticPaymentImport() {
   const session = useSession();
   const owner = session.user?.onboarded ? String(session.user.id) : undefined;
+  const generation = sessionGeneration();
   useEffect(() => {
     const native = paymentNative;
     if (!native || !owner) {
@@ -75,7 +76,7 @@ export function useAutomaticPaymentImport() {
     void native.setSources?.(extraPaymentSources()).catch(() => {});
     let alive = true;
     let requested = false;
-    const generation = sessionGeneration();
+    let tryReconnect = true;
     const sessionCurrent = () =>
       alive &&
       generation === sessionGeneration() &&
@@ -97,10 +98,22 @@ export function useAutomaticPaymentImport() {
         const status = await native.status(owner);
         if (!current()) return;
         update({ status });
-        if (!status.enabled || !status.allowed) return;
+        if (!status.enabled || !status.allowed) {
+          update({ problems: [] });
+          return;
+        }
+        if (!status.connected && tryReconnect && native.reconnect) {
+          tryReconnect = false;
+          // 이미 모인 거래는 Android 재연결의 성공 여부와 관계없이 처리한다.
+          await mutatePaymentCollection(() => native.reconnect!(owner), current).catch(() => {});
+          if (!current()) return;
+        }
         const notices = await native.pending(owner);
         let categories: Category[] | undefined;
         const result = await importPaymentNotices(notices, {
+          review: status.review,
+          recentExpenses: async (from, to) =>
+            (await api<{ items: Transaction[] }>(`/transactions?from=${from}&to=${to}`)).items,
           current,
           category: async (title) => {
             categories ??= await api<Category[]>("/categories?type=EXPENSE");
@@ -161,7 +174,10 @@ export function useAutomaticPaymentImport() {
     };
     refresh = request;
     const app = AppState.addEventListener("change", (value) => {
-      if (value === "active") request();
+      if (value === "active") {
+        tryReconnect = true;
+        request();
+      }
     });
     const receipt = native.addListener("onChange", request);
     const timer = setInterval(request, 30000);
@@ -175,5 +191,5 @@ export function useAutomaticPaymentImport() {
     };
     // The session callbacks change on each render. Work belongs to the account and generation captured above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner]);
+  }, [owner, generation]);
 }

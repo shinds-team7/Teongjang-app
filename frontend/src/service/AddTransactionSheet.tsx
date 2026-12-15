@@ -1,5 +1,4 @@
 import { router } from "expo-router";
-import { useState } from "react";
 import { Platform, Share, View } from "react-native";
 import { Button, Sheet, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -8,7 +7,7 @@ import {
   useImageImport,
 } from "./receiptImport/useImageImport";
 import { voiceInputAvailable } from "./voiceInput";
-import { VoiceScheduleModal } from "./VoiceScheduleModal";
+import { useUpdatingNotice } from "./UpdatingNotice";
 /** + 버튼이 여는 시트. 음성 입력(예정 지출), 이미지에서 가져오기, 직접 입력 중 고른다. */
 export function AddTransactionSheet({
   visible,
@@ -19,7 +18,7 @@ export function AddTransactionSheet({
 }) {
   const imageImport = useImageImport();
   const toast = useToast();
-  const [voice, setVoice] = useState(false);
+  const voice = useUpdatingNotice("음성 입력");
   return (
     <>
       <Sheet
@@ -34,7 +33,7 @@ export function AddTransactionSheet({
               icon="mic"
               onPress={() => {
                 onClose();
-                setVoice(true);
+                voice.open();
               }}
             />
           )}
@@ -63,7 +62,7 @@ export function AddTransactionSheet({
           />
         </View>
       </Sheet>
-      <VoiceScheduleModal visible={voice} onClose={() => setVoice(false)} />
+      {voice.modal}
       <Sheet
         visible={!!imageImport.error}
         onClose={imageImport.clearError}

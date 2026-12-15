@@ -7,7 +7,7 @@ type Entry = {
 };
 
 const LABELS: Record<string, string> = {
-  SIGNUP_GIFT: "가입 선물",
+  SIGNUP_GIFT: "시작 선물",
   BUDGET_BONUS: "예산 지킴 보너스",
   PASSIVE: "코인 모으기",
   REFERRAL_INVITEE: "추천 코드 등록",
@@ -21,7 +21,7 @@ const LABELS: Record<string, string> = {
 /** A milestone day pays this bonus on top of the daily 5, so the entry is above 5 (docs/coin-plan.md §1). */
 const DAILY_REWARD = 5;
 
-/** The amount comes first: "+200 가입 선물", "-200 코스튬 구매". */
+/** The amount comes first: "+200 시작 선물", "-200 코스튬 구매". */
 export function ledgerTitle(e: Entry) {
   const sign = e.amount < 0 ? "-" : "+";
   const label = LABELS[e.reason] ?? "코인";

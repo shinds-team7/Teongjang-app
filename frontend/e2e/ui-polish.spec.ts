@@ -40,7 +40,7 @@ for (const amount of [0, 45000, -2000]) {
     await page.goto("/home");
     const today = page.getByLabel("오늘 예산 카드", { exact: true });
     const seed = page.getByRole("button", {
-      name: "시드머니 모은 기록 보기",
+      name: "저축 기록 보기",
       exact: true,
     });
     await expect(today).toBeVisible();
@@ -52,23 +52,23 @@ for (const amount of [0, 45000, -2000]) {
       })
       .toBeLessThanOrEqual(1);
     const plus = await page
-      .getByRole("button", { name: "시드머니로 돈 보내기", exact: true })
+      .getByRole("button", { name: "저축 기록 추가", exact: true })
       .boundingBox();
     const foot = await page
-      .getByLabel("시드머니 구성", { exact: true })
+      .getByLabel("모은 돈 구성", { exact: true })
       .boundingBox();
     expect(plus && foot && plus.y + plus.height + 8 <= foot.y).toBe(true);
     const help = page.getByRole("button", {
-      name: "시드머니가 무엇인지 보기",
+      name: "모은 돈이 무엇인지 보기",
       exact: true,
     });
     await help.scrollIntoViewIfNeeded();
     await help.click();
     await expect(
-      page.getByRole("heading", { name: "시드머니가 뭐예요?", exact: true }),
+      page.getByRole("heading", { name: "모은 돈이 뭐예요?", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "시드머니 모은 기록", exact: true }),
+      page.getByRole("heading", { name: "저축 기록", exact: true }),
     ).toHaveCount(0);
   });
 }

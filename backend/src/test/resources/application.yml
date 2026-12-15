@@ -18,8 +18,6 @@ app:
   zone: Asia/Seoul
   outfits:
     show-inactive: true
-  web-link:
-    service-keys: old-test-service-key-0123456789abcdef,test-service-key-0123456789abcdef0123
   oauth:
     callback-base-url: http://localhost:8080
     allowed-redirect-uris: flexable://oauth/callback,http://localhost:8081/oauth/callback,https://example.com/callback?source=app

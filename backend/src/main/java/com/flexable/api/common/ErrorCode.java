@@ -21,8 +21,6 @@ public enum ErrorCode {
 	COINS_NOT_ENOUGH(HttpStatus.CONFLICT, "코인이 모자라요"),
 	REFERRAL_CODE_INVALID(HttpStatus.BAD_REQUEST, "추천 코드를 확인해 주세요. 내 코드는 등록할 수 없어요"),
 	REFERRAL_ALREADY(HttpStatus.CONFLICT, "추천 코드는 한 번만 등록할 수 있어요"),
-	LINK_CODE_INVALID(HttpStatus.BAD_REQUEST, "연동 코드가 맞지 않거나 시간이 지났어요. 앱에서 새 코드를 받아 주세요"),
-	LINK_NOT_FOUND(HttpStatus.NOT_FOUND, "앱 연동이 해제됐어요"),
 	TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요"),
 	AD_NOT_REWARDED(HttpStatus.CONFLICT, "광고 보상을 아직 확인하지 못했어요. 잠시 후 다시 확인해 주세요"),
 	CHAT_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 AI 메이트를 쓸 수 없어요"),

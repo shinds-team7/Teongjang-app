@@ -194,6 +194,59 @@ test("screenshot-format approval imports only transaction fields; collapsed prev
   assert.equal(collapsed.calls.length, 0);
 });
 
+test("ad notices are dropped from the queue without a problem entry or any request", async () => {
+  const e = environment();
+  const ads = [
+    {
+      ...notice(),
+      id: "ad1",
+      packageName: "com.kbcard.cxh.appcard",
+      title: "(광고)[KB국민카드] 올영 결제 꿀팁",
+      body: "(광고)[KB국민카드]올영 가기 전에 잠시만요\n할인 기간에도 바로할인 5%는 챙기셔야죠\n수신거부:설정> 알림설정",
+    },
+    {
+      ...notice(),
+      id: "ad2",
+      packageName: "com.kbcard.cxh.appcard",
+      title: "[KB국민카드] 이벤트",
+      body: " (광고) 체크카드 더 이용하고 선물 받기",
+    },
+    {
+      ...notice(),
+      id: "ad3",
+      packageName: "com.kbcard.cxh.appcard",
+      title: "[광고] KB Pay 이벤트",
+      body: "체크카드 결제 혜택을 확인하세요",
+    },
+  ];
+  const result = await importPaymentNotices(ads, e.deps);
+  assert.equal(result.saved, 0);
+  assert.equal(result.problems.length, 0);
+  assert.deepEqual(e.calls, [
+    ["ack", "ad1"],
+    ["ack", "ad2"],
+    ["ack", "ad3"],
+  ]);
+  // "광고"가 가운데에 있는 승인 알림은 광고로 보지 않는다
+  const approval = environment();
+  const ok = await importPaymentNotices(
+    [{ ...notice(), body: notice().body.replace("가상커피", "광고대행사") }],
+    approval.deps,
+  );
+  assert.equal(ok.saved, 1);
+});
+
+test("unrecognized notices with mismatched ad brackets stay queued for review", async () => {
+  for (const marker of ["(광고]", "[광고)"]) {
+    const e = environment();
+    const n = { ...notice(), title: marker + " 결제 안내", body: "결제 안내" };
+    const result = await importPaymentNotices([n], e.deps);
+    assert.deepEqual(e.calls, [], marker);
+    assert.equal(result.problems.length, 1, marker);
+    assert.equal(result.problems[0].id, n.id);
+  }
+});
+
 test("automatic import persists the exact request before sending and acknowledges only after success", async () => {
   const e = environment();
   const result = await importPaymentNotices([notice()], e.deps);
@@ -356,9 +409,20 @@ function settingsScreen(platform = "android", present = true) {
     busy: false,
   };
   const element = (type, props) => ({ type, props });
+  let onAppState;
   const modules = {
     "react/jsx-runtime": { jsx: element, jsxs: element },
     react: {
+      useCallback(fn) {
+        return fn;
+      },
+      useRef(value) {
+        const i = cursor++;
+        return (slots[i] ??= { current: value });
+      },
+      useEffect(fn) {
+        fn();
+      },
       useState(initial) {
         const i = cursor++;
         if (!(i in slots)) slots[i] = initial;
@@ -373,6 +437,12 @@ function settingsScreen(platform = "android", present = true) {
     "expo-router": { router: { push() {} } },
     "react-native": {
       Platform: { OS: platform },
+      AppState: {
+        addEventListener(_, fn) {
+          onAppState = fn;
+          return { remove() {} };
+        },
+      },
       View: "View",
       Pressable: "Pressable",
       Share: { share: async () => {} },
@@ -390,10 +460,13 @@ function settingsScreen(platform = "android", present = true) {
     "./ui": { ErrorNotice: "ErrorNotice" },
     "./api/client": { sessionGeneration: () => 1 },
     "./paymentNotifications/mask": { maskedNoticeJson: () => "{}" },
+    "./paymentNotifications/sources": load("paymentNotifications/sources.ts"),
     "./paymentNotifications/native": {
       paymentNative: present
         ? {
+            status: async () => data.status,
             configure: async (...args) => calls.push(args),
+            prepare: async (...args) => calls.push(args),
             openSettings: async () => calls.push("settings"),
           }
         : null,
@@ -408,34 +481,44 @@ function settingsScreen(platform = "android", present = true) {
       interruptPaymentImport() {},
     },
   };
-  const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(
-      fs.readFileSync(
-        path.resolve(
-          __dirname,
-          "../src/service/PaymentNotificationsScreen.tsx",
+  Object.assign(modules, {
+    "./native": modules["./paymentNotifications/native"],
+    "./usePaymentImport": modules["./paymentNotifications/usePaymentImport"],
+    "../api/client": modules["./api/client"],
+    "../Session": modules["./Session"],
+    "../storage": {},
+  });
+  function component(file) {
+    const exports = {};
+    vm.runInNewContext(
+      ts.transpileModule(
+        fs.readFileSync(
+          path.resolve(__dirname, "../src/service", file),
+          "utf8",
         ),
-        "utf8",
-      ),
+        {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+            jsx: ts.JsxEmit.ReactJSX,
+          },
+        },
+      ).outputText,
       {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2022,
-          jsx: ts.JsxEmit.ReactJSX,
+        exports,
+        Date,
+        require: (name) => {
+          assert.ok(name in modules, name);
+          return modules[name];
         },
       },
-    ).outputText,
-    {
-      exports,
-      Date,
-      require: (name) => {
-        assert.ok(name in modules, name);
-        return modules[name];
-      },
-    },
-  );
-  function render() {
+    );
+    return exports;
+  }
+  const setup = component("paymentNotifications/PaymentSetup.tsx");
+  modules["./paymentNotifications/PaymentSetup"] = setup;
+  const screen = component("PaymentNotificationsScreen.tsx");
+  function render(consent = false) {
     cursor = 0;
     const nodes = [];
     function walk(node) {
@@ -447,31 +530,92 @@ function settingsScreen(platform = "android", present = true) {
       nodes.push(node);
       walk(node.props?.children);
     }
-    walk(exports.PaymentNotificationsScreen());
+    walk(
+      consent
+        ? setup.PaymentSetup({ owner: "42", onClose() {} })
+        : screen.PaymentNotificationsScreen(),
+    );
     return nodes;
   }
-  return { data, calls, render };
+  return { data, calls, render, resume: () => onAppState("active") };
 }
 
-test("settings never auto-enable: optional consent starts unchecked and permission alone is insufficient", async () => {
+test("a labelled ad in the old queue is discarded without saving or blocking a genuine payment", async () => {
+  const e = environment();
+  const ad = { ...notice(), id: "ad", title: "（광고） 결제 혜택" };
+  const result = await importPaymentNotices([ad, notice()], e.deps);
+  assert.deepEqual(e.calls[0], ["ack", "ad"]);
+  assert.equal(result.saved, 1);
+  assert.equal(result.problems.length, 0);
+});
+
+test("pending approvals share one date lookup per pass and fetch fresh data on refresh", async () => {
+  const e = environment();
+  e.deps.review = true;
+  let reads = 0;
+  e.deps.existing = async () => { reads++; return []; };
+  const batch = Array.from({ length: 100 }, (_, i) => ({ ...notice(), id: String(i) }));
+  for (let pass = 1; pass <= 2; pass++) {
+    const { problems } = await importPaymentNotices(batch, e.deps);
+    assert.equal(reads, pass);
+    assert.equal(problems.length, 100);
+    assert.equal(problems.filter(p => p.draft).length, 1);
+  }
+});
+
+test("bulk approval only prepares checked drafts, never duplicate candidates", async () => {
+  const s = settingsScreen();
+  s.data.status.enabled = true;
+  const draft = { amount: 5000, title: "카페" };
+  s.data.problems = [{ id: "a", draft }, { id: "b", draft },
+    { id: "c", duplicate: { original: draft, draft } }].map(x => ({ ...x, postedAt: Date.now() }));
+  const button = label => s.render().find(node => node.props?.label === label).props;
+  button("전체 선택").onPress();
+  await button("선택한 2건 기록하기").onPress();
+  assert.deepEqual(s.calls.map(args => args[1]), ["a", "b"]);
+});
+
+test("partial cancellation suggests only matching expenses without writes", async () => {
+  const e = environment();
+  const n = notice("부분취소 2,000원 가상카페");
+  const row = { id: 1, type: "EXPENSE", title: "가상카페", amount: 4500,
+    occurredAt: new Date(n.postedAt - 60000).toISOString() };
+  e.deps.recentExpenses = async () => [row, { ...row, amount: 100 }, { ...row, type: "INCOME" }];
+  const result = await importPaymentNotices([n], e.deps);
+  assert.deepEqual(plain(result.problems[0].refund), { amount: 2000, matches: [row] });
+  assert.deepEqual(e.calls, []);
+});
+
+test("a system grant alone never enables collection", async () => {
   const screen = settingsScreen();
-  const enable = () =>
-    screen
-      .render()
-      .find((node) => node.props?.label === "동의하고 자동 기록 켜기").props;
-  const checkbox = () =>
-    screen.render().find((node) => node.props?.accessibilityRole === "checkbox")
-      .props;
-  assert.equal(checkbox().accessibilityState.checked, false);
-  assert.equal(enable().disabled, true);
   screen.data.status.allowed = true;
-  assert.equal(enable().disabled, true);
-  assert.equal(screen.calls.length, 0);
-  checkbox().onPress();
-  assert.equal(checkbox().accessibilityState.checked, true);
-  assert.equal(enable().disabled, false);
-  await enable().onPress();
+  const consent = screen
+    .render(true)
+    .find((node) => node.props?.label === "동의하고 자동 기록 켜기");
+  screen.resume();
+  assert.deepEqual(screen.calls, []);
+  consent.props.onPress();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(screen.calls, [["42", true]]);
+});
+
+test("consent opens Android settings and enables collection only after returning with a grant", async () => {
+  for (const granted of [false, true]) {
+    const screen = settingsScreen();
+    const consent = screen
+      .render(true)
+      .find((node) => node.props?.label === "동의하고 자동 기록 켜기");
+    consent.props.onPress();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(screen.calls, ["settings"]);
+    screen.data.status.allowed = granted;
+    screen.resume();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+      screen.calls,
+      granted ? ["settings", ["42", true]] : ["settings"],
+    );
+  }
 });
 
 test("web or an older Android build without the native collector never offers collection permission or enable controls", () => {
@@ -480,7 +624,7 @@ test("web or an older Android build without the native collector never offers co
     settingsScreen("android", false),
   ]) {
     const labels = screen.render().map((node) => node.props?.label);
-    assert.equal(labels.includes("동의하고 자동 기록 켜기"), false);
+    assert.equal(labels.includes("자동 기록 설정하기"), false);
     assert.equal(labels.includes("Android 알림 접근 설정 열기"), false);
     assert.equal(screen.calls.length, 0);
   }
@@ -553,5 +697,96 @@ test("auto-record picks the category guessed from the merchant, else the default
   // 추정한 이름(여가)이 내 목록에 없으면 기타
   assert.equal(pickExpenseCategory(categories, "짱오락실강남"), 12);
   assert.equal(pickExpenseCategory(categories, "처음 보는 가게"), 12);
-  assert.equal(pickExpenseCategory([{ id: 1, name: "식비", isDefault: true }], "처음 보는 가게"), null);
+  assert.equal(
+    pickExpenseCategory(
+      [{ id: 1, name: "식비", isDefault: true }],
+      "처음 보는 가게",
+    ),
+    null,
+  );
 });
+
+test("review mode waits for confirmation and replays a confirmed draft once", async () => {
+  const e = environment();
+  e.deps.review = true;
+  const n = { ...notice(), packageName: "com.google.android.apps.messaging",
+    postedAt: Date.parse("2026-12-15T12:31:00+09:00"),
+    body: "신한카드승인\n12/15 12:30\n5,000원\n가상카페" };
+  const pending = await importPaymentNotices([n], e.deps);
+  assert.equal(pending.saved, 0);
+  assert.equal(pending.problems[0].draft.amount, 5000);
+  const prepared = JSON.stringify(pending.problems[0].draft);
+  assert.equal((await importPaymentNotices([{ ...n, prepared }], e.deps)).saved, 1);
+});
+
+test("SMS and card push in the same review batch cannot both be approved", async () => {
+  const e = environment();
+  e.deps.review = true;
+  const n = { ...notice(), packageName: "com.google.android.apps.messaging",
+    postedAt: Date.parse("2026-12-15T12:31:00+09:00"),
+    body: "삼성카드승인\n12/15 12:30\n5,000원\n가상카페" };
+  const push = { ...n, id: "b".repeat(64), packageName: "kr.co.samsungcard.mpocket",
+    title: "", body: n.body.replace("12:30", "12:31").replace("가상카페","가상 카페") };
+  for (const pair of [[n,push],[push,n]]) {
+    const result = await importPaymentNotices(pair, e.deps);
+    assert.equal(result.problems.filter(p => p.draft).length, 1);
+    assert.match(result.problems[1].reason, /중복/);
+    assert.equal(e.calls.length, 0);
+  }
+});
+
+test("optional wallet sources always require review, never import transfers or show raw notices", async () => {
+  for (const packageName of Object.keys(load("paymentNotifications/sources.ts").WALLETS)) {
+    const e = environment();
+    const n = { ...notice(), packageName, title: "결제 완료", body: "가상카페에서 5,200원 결제" };
+    const review = await importPaymentNotices([n], e.deps);
+    assert.equal(review.problems[0].draft.amount, 5200);
+    for (const extra of ["이체", "송금", "충전", "인증", "입금", "잔액 1,000원", "취소"]) {
+      const { problems } = await importPaymentNotices([{ ...n, body: n.body + extra }], e.deps);
+      assert.equal(problems[0].draft, undefined);
+      assert.equal(problems[0].notice, undefined);
+    }
+    assert.deepEqual(e.calls, []);
+  }
+});
+
+test("one-line entry separates expenses and plans, including month boundaries", () => {
+  const { quickEntry } = load("quickEntry.ts");
+  const parse = text => plain(quickEntry(text, "2027-01-01"));
+  assert.deepEqual(parse("어제 택시 8500"), {
+    date: "2026-12-31", title: "택시", amount: 8500, category: "교통", planned: false,
+  });
+  assert.equal(parse("점심 12,000원").category, "식비");
+  assert.equal(parse("편의점 1.2만").amount, 12000);
+  assert.equal(parse("토요일 약속 3만원").date, "2027-01-02");
+  assert.equal(parse("내일 점심 15000").planned, true);
+  for (const bad of ["점심 0","택시 1,00","카페 2.3원","커피 5000 3000","점심 1000000000000"]) {
+    assert.equal(quickEntry(bad, "2027-01-01"), undefined);
+  }
+});
+
+test("report comparison uses equal days over leap years and year boundaries", () => {
+  const { reportRange } = load("periodReport.ts");
+  assert.deepEqual(plain(reportRange("2024-03-01","2024-03-03")), {
+    start:"2024-03-01", end:"2024-03-03", previousStart:"2024-02-27", previousEnd:"2024-02-29"
+  });
+  assert.equal(reportRange("2027-01-01","2027-01-01").previousStart, "2026-12-31");
+  assert.equal(reportRange("2027-01-02","2027-01-01"), undefined);
+});
+
+test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows", () => {
+  const { importLedger, exportLedger } = load("ledgerCsv.ts");
+  const tx = { title: '=SUM(1,2)"한글"', category: {name: "기타"}, type: "EXPENSE",
+    occurredAt: "2026-12-14T16:00:00Z", amount: 9800 };
+  const csv = exportLedger([tx,tx]);
+  assert.ok(csv.includes("\u0027=SUM"));
+  const rows = importLedger(csv, "2026-12-15");
+  assert.equal(rows[0].date, "2026-12-15");
+  assert.equal(rows[0].title, tx.title);
+  assert.equal(rows[0].categoryName, "기타");
+  assert.equal(rows[1].review.length, 1);
+  assert.throws(() => importLedger(csv, "2026-12-14"));
+  assert.throws(() => importLedger(csv.replace("9800","-5"), "2026-12-15"));
+  assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
+});
+

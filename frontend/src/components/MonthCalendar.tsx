@@ -58,6 +58,7 @@ export const MonthCalendar = memo(function MonthCalendar({
   month,
   today,
   totals,
+  selected,
   onSelect,
   allowFuture = true,
 }: {
@@ -68,6 +69,7 @@ export const MonthCalendar = memo(function MonthCalendar({
   today: string;
   /** "YYYY-MM-DD" → 그날 합계 */
   totals: Map<string, DayTotals>;
+  selected?: string;
   onSelect?: (date: string) => void;
   allowFuture?: boolean;
 }) {
@@ -106,7 +108,8 @@ export const MonthCalendar = memo(function MonthCalendar({
             return (
               <Pressable
                 key={i}
-                style={styles.cell}
+                style={[styles.cell, selected === date && { backgroundColor: "#E1EBFF", borderRadius: 10 }]}
+                accessibilityState={{ selected: selected === date }}
                 accessible
                 accessibilityLabel={label}
                 accessibilityRole={onSelect ? "button" : undefined}

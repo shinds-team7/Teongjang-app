@@ -22,7 +22,6 @@ tags:
   - name: coin
   - name: outfit
   - name: referral
-  - name: web-link
   - name: chat
   - name: scheduled-expense
   - name: health
@@ -167,6 +166,26 @@ paths:
         '204': { description: 삭제함 }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
+
+  /me/ledger-export:
+    post:
+      summary: 기존 회원이 기기 이전을 위해 본인 원장 전체를 한 시점에 내려받기
+      description: |
+        3.0 전환 제안. 기존 인증을 유지하고 본인이 이전을 시작할 때만 요청한다.
+        기준 시각은 서버에서 고정한다. 거래·정산·보상·이전 완료 상태를 변경하지 않는다.
+        전체 데이터와 검증 합계를 같은 읽기 스냅샷에서 생성한다. 부분 응답이나 잘린 목록을 성공으로 보내지 않는다.
+        앱은 응답을 로그나 공용 캐시에 보관하지 않는다. 이 응답을 평문 백업 파일로 쓰지 않는다.
+      responses:
+        '200':
+          description: 예산 설정을 마친 본인의 이전용 원장. 이메일·인증정보·추천 코드·연동 키·알림 원문 제외
+          headers:
+            Cache-Control: { required: true, schema: { type: string, enum: [no-store] } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LedgerExport' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' } # BUDGET_NOT_SET. 이전이 끝난 것으로 처리하지 않는다.
+        '429': { $ref: '#/components/responses/Error' }
 
   /budget/settings:
     get:
@@ -836,53 +855,6 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
-  /me/web-link-codes:
-    post:
-      tags: [web-link]
-      summary: 웹 연동 코드 발급(6자리, 10분, 한 번만. 새로 받으면 이전 코드 무효)
-      responses:
-        '201':
-          description: 연동 코드
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [code, expiresAt]
-                additionalProperties: false
-                properties:
-                  code: { type: string, pattern: '^[A-Z2-9]{6}$' }
-                  expiresAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Error' }
-  /me/web-links:
-    get:
-      tags: [web-link]
-      summary: 내 웹 연동 목록(최신순)
-      responses:
-        '200':
-          description: 연동 목록
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  required: [id, createdAt]
-                  additionalProperties: false
-                  properties:
-                    id: { type: integer, format: int64 }
-                    createdAt: { type: string, format: date-time }
-        '401': { $ref: '#/components/responses/Error' }
-  /me/web-links/{id}:
-    delete:
-      tags: [web-link]
-      summary: 웹 연동 해제
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
-      responses:
-        '204': { description: 해제함 }
-        '401': { $ref: '#/components/responses/Error' }
-        '404': { $ref: '#/components/responses/Error' }
-
   /chat/messages:
     post:
       tags: [chat]
@@ -1039,7 +1011,7 @@ components:
           enum: [VALIDATION_FAILED, UNAUTHORIZED, INVALID_CREDENTIALS, SOCIAL_ACCOUNT, OAUTH_CODE_INVALID, NOT_FOUND,
             BUDGET_NOT_SET, BUDGET_INCOME_CHANGED, EMAIL_UNAVAILABLE, CATEGORY_DUPLICATE, CATEGORY_DEFAULT, SEED_NOT_PENDING,
             OUTFIT_NOT_FOR_SALE, OUTFIT_OWNED, OUTFIT_LOCKED, COINS_NOT_ENOUGH, REFERRAL_CODE_INVALID,
-            REFERRAL_ALREADY, LINK_CODE_INVALID, LINK_NOT_FOUND, TOO_MANY_ATTEMPTS, AD_NOT_REWARDED, CHAT_UNAVAILABLE, CHAT_FAILED,
+            REFERRAL_ALREADY, TOO_MANY_ATTEMPTS, AD_NOT_REWARDED, CHAT_UNAVAILABLE, CHAT_FAILED,
             STATEMENT_PASSWORD, STATEMENT_UNSUPPORTED, INTERNAL_ERROR]
         message: { type: string }
         fields:
@@ -1049,6 +1021,58 @@ components:
         retryAfterSeconds: { type: integer, format: int64, description: 'TOO_MANY_ATTEMPTS' }
         provider: { type: string, enum: [kakao, google], description: 'SOCIAL_ACCOUNT의 가입 공급자' }
 
+    LedgerExport:
+      type: object
+      additionalProperties: false
+      required: [version, snapshotId, asOf, settings, dayWeights, fixedPostingSince, incomePostedOn, postings, dailyBudgets, categories, transactions, plans, savings, wallet, outfits, rewards, totals]
+      properties:
+        version: { type: integer, enum: [1] }
+        snapshotId: { type: string, format: uuid, description: '이전 시도 식별용. 계정 인증 수단이 아니다.' }
+        asOf: { type: string, format: date-time }
+        settings: { $ref: '#/components/schemas/Settings' }
+        dayWeights: { $ref: '#/components/schemas/DayWeights' }
+        fixedPostingSince: { type: string, format: date-time, nullable: true }
+        incomePostedOn: { type: string, format: date, nullable: true }
+        postings:
+          type: array
+          description: 고정지출 자동 생성 이력. 삭제한 거래도 다시 자동 생성하지 않는다.
+          items:
+            type: object
+            additionalProperties: false
+            required: [postingKey, transactionId, createdAt]
+            properties:
+              postingKey: { type: string }
+              transactionId: { type: integer, format: int64, nullable: true }
+              createdAt: { type: string, format: date-time }
+        dailyBudgets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, dailyBudget]
+            properties:
+              date: { type: string, format: date }
+              dailyBudget: { type: integer, format: int64 }
+        categories: { type: array, description: '종류별 사용자 정렬 순서', items: { $ref: '#/components/schemas/Category' } }
+        transactions: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
+        plans: { type: array, items: { $ref: '#/components/schemas/ScheduledExpense' } }
+        savings: { type: array, description: '과거 정정·추가 이력을 포함한 전체 기록', items: { $ref: '#/components/schemas/SeedEntry' } }
+        wallet: { $ref: '#/components/schemas/Wallet' }
+        outfits: { $ref: '#/components/schemas/OutfitList' }
+        rewards: { type: array, items: { $ref: '#/components/schemas/LedgerEntry' } }
+        totals:
+          type: object
+          additionalProperties: false
+          required: [transactionCount, income, expense, planCount, savingsCount, savingsTotal, rewardCount, ownedOutfitCount]
+          properties:
+            transactionCount: { type: integer, minimum: 0 }
+            income: { type: integer, format: int64, minimum: 0 }
+            expense: { type: integer, format: int64, minimum: 0 }
+            planCount: { type: integer, minimum: 0 }
+            savingsCount: { type: integer, minimum: 0 }
+            savingsTotal: { type: integer, format: int64 }
+            rewardCount: { type: integer, minimum: 0 }
+            ownedOutfitCount: { type: integer, minimum: 0 }
     StatementImport:
       type: object
       required: [bank, from, to, imported, duplicates, afterBalance]

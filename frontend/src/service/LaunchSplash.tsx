@@ -84,13 +84,6 @@ export function LaunchSplash({
             }}
           />
         )}
-        <Image
-          source={require("../../assets/splash-branding.png")}
-          style={styles.branding}
-          resizeMode="contain"
-          fadeDuration={0}
-          accessible={false}
-        />
       </View>
     </Modal>
   );
@@ -104,6 +97,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logo: { width: 200, height: 200 },
-  branding: { position: "absolute", bottom: 24, width: 200, height: 80 },
   fallback: { color: "#fff", fontSize: 26, fontWeight: "700" },
 });

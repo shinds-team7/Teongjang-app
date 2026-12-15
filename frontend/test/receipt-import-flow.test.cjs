@@ -6,6 +6,7 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 function reviewScreen() {
+  let generation = 1;
   const slots = [];
   let cursor = 0;
   let nextId = 0;
@@ -84,6 +85,7 @@ function reviewScreen() {
     },
     "@/theme": { colors: {}, radius: {} },
     "./api/client": {
+      sessionGeneration: () => generation,
       api: (path, options) =>
         new Promise((resolve, reject) =>
           requests.push({ path, options, resolve, reject }),
@@ -144,6 +146,8 @@ function reviewScreen() {
     return component.type(component.props);
   }
   return {
+    changeUser: () => { generation++; },
+    addCandidate: () => pending.push({ ...candidate, title: "카페" }),
     existing,
     requests,
     candidate,
@@ -195,6 +199,20 @@ test("an existing matching transaction is excluded before any save", () => {
     items: [{ ...screen.candidate, occurredAt: "2026-10-26T12:00:00+09:00" }],
   };
   assert.equal(screen.render().props.footer.props.disabled, true);
+});
+
+test("changing accounts interrupts batch import before sending another transaction", async () => {
+  const screen = reviewScreen();
+  screen.addCandidate();
+  screen.existing.loading = false;
+  screen.existing.data = { items: [] };
+  const saving = screen.render().props.footer.props.onPress();
+  assert.equal(screen.requests.length, 1);
+  screen.changeUser();
+  screen.requests[0].resolve({});
+  await saving;
+  assert.equal(screen.requests.length, 1);
+  assert.equal(screen.navigated, false);
 });
 
 test("a network retry sends the original body and idempotency key and stays locked on success", async () => {

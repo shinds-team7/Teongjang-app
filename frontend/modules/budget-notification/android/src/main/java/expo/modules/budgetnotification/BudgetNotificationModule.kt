@@ -17,6 +17,9 @@ class BudgetNotificationModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("BudgetNotification")
+    AsyncFunction("widget") { date: String, amount: Long ->
+      BudgetWidget.update(context, date.ifEmpty { null }, amount)
+    }
     // JS uses the collapsed layout on older builds whose expanded layout cannot render.
     Function("supportsExpandedLayout") { true }
     // 앱이 받은 오늘 값을 저장하고 알림을 같은 ID로 갱신한다. 값은 서버가 준 것을 그대로 넘긴다.

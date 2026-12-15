@@ -8,9 +8,13 @@ import { resolveOccurredAt, type PaymentParse } from "./parse";
  * 실제 알림이 다르면 개발자용 알림 원문 확인으로 모은 원문을 테스트에 더하고 고친다(결정 2026-11-14).
  * 신한 파서와 같이 보수적으로 읽는다: 취소·해외·누적만 있는 금액·금액 여러 개·가맹점 불명확은 기록하지 않는다.
  */
-export type CardBrand = "SAMSUNG" | "HYUNDAI" | "KB" | "LOTTE" | "NH";
+export type CardBrand = "SAMSUNG" | "HYUNDAI" | "KB" | "LOTTE" | "NH" | "SHINHAN" | "HANA" | "WOORI" | "BC";
 
 export const CARD_BRAND_NAMES: Record<CardBrand, string> = {
+  SHINHAN: "신한카드",
+  HANA: "하나카드",
+  WOORI: "우리카드",
+  BC: "BC카드",
   SAMSUNG: "삼성카드",
   HYUNDAI: "현대카드",
   KB: "KB국민카드",
@@ -20,6 +24,10 @@ export const CARD_BRAND_NAMES: Record<CardBrand, string> = {
 
 /** 알림 머리(카드사 이름이 든 첫 낱말·줄)를 알아보는 기준 */
 const BRAND: Record<CardBrand, RegExp> = {
+  SHINHAN: /신한카드/,
+  HANA: /하나카드/,
+  WOORI: /우리카드/,
+  BC: /BC카드|비씨카드/i,
   SAMSUNG: /삼성\S*카드/,
   HYUNDAI: /현대카드/,
   KB: /KB\s?국민카드|KB국민|국민카드/,
@@ -52,7 +60,7 @@ export function parseCardNotice(
 ): PaymentParse {
   const reject = (reason: string): PaymentParse => ({ reason });
   const text = `${notice.title}\n${notice.body}`.replace(/\r/g, "");
-  if (REJECT.test(text))
+  if (REJECT.test(text) || /광고|인증코드|환불|이체|출금예정|카드대금|결제예정일|결제요청|https?:\/\//i.test(text))
     return reject("취소·해외 이용 또는 확인이 필요한 알림이에요");
   if (!BRAND[brand].test(text) || !/승인|일시불|\d\s?개월|할부/.test(text))
     return reject("결제 승인 알림인지 확인해 주세요");
@@ -109,6 +117,16 @@ export function parseCardNotice(
   if (merchants.length !== 1 || merchants[0].length > 40)
     return reject("가맹점 이름을 정확히 읽지 못했어요");
   return { approval: { title: merchants[0], amount, occurredAt } };
+}
+
+export function parsePaymentMessage(body: string, postedAt: number): PaymentParse {
+  const brands = (Object.keys(BRAND) as CardBrand[]).filter(key => BRAND[key].test(body));
+  if (brands.length !== 1 || body.length > 1500 || !/\d{1,2}[/.]\d{1,2}\s+\d{1,2}:\d{2}/.test(body))
+    return { reason: "카드사와 결제 일시가 있는 승인 문자 한 건을 넣어 주세요" };
+  const result = parseCardNotice(brands[0], { id: "", prepared: "", title: "", body, postedAt });
+  if (result.approval && /\d{6}|@|전화|문의|승인|발신|인증/.test(result.approval.title))
+    return { reason: "가맹점 이름을 확인해 주세요" };
+  return result;
 }
 
 function isBrandWord(brand: CardBrand, word: string) {

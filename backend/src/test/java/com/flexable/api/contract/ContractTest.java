@@ -49,7 +49,7 @@ import com.flexable.api.statement.StatementPdfReader;
 import com.jayway.jsonpath.JsonPath;
 
 /**
- * 계약 테스트: 실제 응답(상태 코드·본문)을 docs/contracts/app-api.yaml·web-link-api.yaml로 검사한다.
+ * 계약 테스트: 실제 응답(상태 코드·본문)을 docs/contracts/app-api.yaml로 검사한다.
  * 스펙에 없는 상태 코드나 필드가 나오면 실패한다. 엔드포인트마다 정상·오류 응답을 한 번 이상 부른다.
  * 시드머니 반영 대기는 날짜에 달려 있어 시계를 고정한다. 토큰 만료는 실제 시각으로 검사하므로 가입은 지금 시각에 한다.
  * AI 메이트는 실제 Gemini 대신 가짜 모델(ChatModel)로 답한다.
@@ -59,8 +59,6 @@ import com.jayway.jsonpath.JsonPath;
 class ContractTest {
 
 	private static final OpenApiInteractionValidator APP = validator("app-api.yaml");
-	private static final OpenApiInteractionValidator WEB = validator("web-link-api.yaml");
-	private static final String KEY = "test-service-key-0123456789abcdef0123";
 	private static final String PASSWORD = "abcd1234";
 
 	static class MutableClock extends Clock {
@@ -139,6 +137,9 @@ class ContractTest {
 		String what = r.getRequest().getMethod() + " " + r.getRequest().getRequestURI();
 		assertThat(res.getStatus()).as("%s → %s", what, body).isEqualTo(expectedStatus);
 		SimpleResponse.Builder b = SimpleResponse.Builder.status(res.getStatus());
+		if (res.containsHeader("Cache-Control")) {
+			b.withHeader("Cache-Control", res.getHeader("Cache-Control"));
+		}
 		if (res.getContentType() != null) {
 			b.withContentType(res.getContentType());
 		}
@@ -160,9 +161,6 @@ class ContractTest {
 		return call(APP, req, status);
 	}
 
-	private MvcResult web(MockHttpServletRequestBuilder req, int status) throws Exception {
-		return call(WEB, req.header("X-Service-Key", KEY), status);
-	}
 
 	private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder req, String body) {
 		return req.contentType(MediaType.APPLICATION_JSON).content(body);
@@ -220,6 +218,7 @@ class ContractTest {
 		app(json(post("/api/v1/auth/login"), "{}"), 400);
 
 		app(get("/api/v1/me"), 401);
+		app(post("/api/v1/me/ledger-export"), 401);
 		app(auth(get("/api/v1/me"), token), 200);
 		app(auth(post("/api/v1/auth/logout"), token), 204);
 
@@ -237,15 +236,12 @@ class ContractTest {
 	}
 
 	@Test
-	void 예산_시드머니와_웹_연동() throws Exception {
+	void 예산_시드머니() throws Exception {
 		String token = signup();
-		String code = read(app(auth(post("/api/v1/me/web-link-codes"), token), 201), "$.code");
-		String linkId = read(web(json(post("/internal/v1/web-links"), "{\"code\":\"" + code + "\"}"), 201), "$.linkId");
-		web(get("/internal/v1/web-links/" + linkId + "/profile"), 200);
-		web(get("/internal/v1/web-links/" + linkId + "/seed-money"), 404);
 
 		clock.seoulNoon("2026-10-01");
 		app(auth(get("/api/v1/budget/settings"), token), 404);
+		app(auth(post("/api/v1/me/ledger-export"), token), 404);
 		app(auth(get("/api/v1/budget/today"), token), 404);
 		app(auth(get("/api/v1/budget/seed-money"), token), 404);
 		app(auth(get("/api/v1/budget/day-weights"), token), 404);
@@ -253,6 +249,8 @@ class ContractTest {
 		app(auth(json(put("/api/v1/budget/settings"), "{\"balance\":1000,\"payday\":40,\"incomeAmount\":0}"), token), 400);
 		app(auth(json(put("/api/v1/budget/settings"), SETTINGS), token), 200);
 		app(auth(get("/api/v1/budget/settings"), token), 200);
+		var snapshot = app(auth(post("/api/v1/me/ledger-export"), token), 200);
+		assertThat(snapshot.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
 		app(auth(get("/api/v1/budget/today"), token), 200);
 		app(auth(get("/api/v1/budget/day-weights"), token), 200);
 		app(auth(json(put("/api/v1/budget/day-weights"), "{\"preset\":\"RECORD\"}"), token), 400);
@@ -278,26 +276,29 @@ class ContractTest {
 		app(auth(json(post("/api/v1/budget/seed-money/entries"), "{\"cycleEnd\":\"" + cycleEnd + "\",\"choice\":\"MANUAL\"}"), token), 400);
 		app(auth(json(post("/api/v1/budget/seed-money/entries"), "{\"cycleEnd\":\"" + cycleEnd + "\",\"choice\":\"ALL\"}"), token), 201);
 		app(auth(get("/api/v1/budget/today"), token), 200);
-		web(get("/internal/v1/web-links/" + linkId + "/seed-money"), 200);
-		web(json(put("/internal/v1/web-links/" + linkId + "/seed-money"), "{\"total\":2000000}"), 200);
-		web(json(put("/internal/v1/web-links/" + linkId + "/seed-money"), "{\"total\":0}"), 400);
-
-
 		clock.now = Instant.now();
-		app(auth(get("/api/v1/me/web-links"), token), 200);
-		web(json(post("/internal/v1/web-links"), "{\"code\":\"ZZZZZZ\"}"), 400);
-		web(json(post("/internal/v1/web-links"), "{}"), 400);
-		call(WEB, get("/internal/v1/web-links/" + linkId + "/profile").header("X-Service-Key", "wrong"), 401);
-		web(delete("/internal/v1/web-links/" + linkId), 204);
-		web(get("/internal/v1/web-links/" + linkId + "/profile"), 404);
-		web(delete("/internal/v1/web-links/" + linkId), 404);
+	}
 
-		// 앱 사용자가 해제
-		String code2 = read(app(auth(post("/api/v1/me/web-link-codes"), token), 201), "$.code");
-		web(json(post("/internal/v1/web-links"), "{\"code\":\"" + code2 + "\"}"), 201);
-		String id = read(app(auth(get("/api/v1/me/web-links"), token), 200), "$[0].id");
-		app(auth(delete("/api/v1/me/web-links/" + id), token), 204);
-		app(auth(delete("/api/v1/me/web-links/" + id), token), 404);
+	@Test
+	void 이전은_본인의_거래만_반복해서_읽는다() throws Exception {
+		String owner = signup();
+		String other = signup();
+		for (String token : java.util.List.of(owner, other)) {
+			app(auth(json(put("/api/v1/budget/settings"), SETTINGS), token), 200);
+		}
+		String category = read(app(auth(get("/api/v1/categories").param("type", "EXPENSE"), owner), 200), "$[0].id");
+		String body = """
+				{"type":"EXPENSE","amount":8500,"categoryId":%s,"title":"김밥"}
+				""".formatted(category);
+		app(auth(json(post("/api/v1/transactions"), body), owner), 201);
+		for (int i = 0; i < 2; i++) {
+			var result = app(auth(post("/api/v1/me/ledger-export"), owner), 200);
+			assertThat(read(result, "$.totals.expense")).isEqualTo("8500");
+			assertThat(read(result, "$.totals.transactionCount")).isEqualTo("1");
+			assertThat(read(result, "$.transactions[0].title")).isEqualTo("김밥");
+		}
+		var empty = app(auth(post("/api/v1/me/ledger-export"), other), 200);
+		assertThat(read(empty, "$.totals.transactionCount")).isEqualTo("0");
 	}
 
 	@Test
@@ -604,5 +605,18 @@ class ContractTest {
 		app(auth(multipart("/api/v1/transactions/statement-import").file(pdf), token), 400);
 		app(auth(multipart("/api/v1/transactions/statement-import").param("password", "1"), token), 400);
 		app(multipart("/api/v1/transactions/statement-import").file(pdf), 401);
+	}
+
+	@Test
+	void retiredWebEndpointsCannotReadOrWrite() throws Exception {
+		String token = signup();
+		for (var request : java.util.List.of(post("/api/v1/me/web-link-codes"), get("/api/v1/me/web-links"),
+				delete("/api/v1/me/web-links/1"), post("/internal/v1/web-links"),
+				get("/internal/v1/web-links/old/profile"), get("/internal/v1/web-links/old/seed-money"),
+				put("/internal/v1/web-links/old/seed-money"), delete("/internal/v1/web-links/old"))) {
+			assertThat(mvc.perform(auth(request, token)).andReturn().getResponse().getStatus()).isEqualTo(404);
+		}
+		assertThat(mvc.perform(get("/internal/v1/web-links/old/profile").header("X-Service-Key", "retired"))
+				.andReturn().getResponse().getStatus()).isEqualTo(401);
 	}
 }

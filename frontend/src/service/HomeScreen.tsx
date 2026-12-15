@@ -16,13 +16,13 @@ import {
   type PaceStatus,
 } from "@/components/CharacterStage";
 import { LevelGuide } from "./LevelGuide";
-import { AttendanceModal } from "./AttendanceModal";
+import { FirstPaymentSetup } from "./paymentNotifications/PaymentSetup";
 import { HomeGuide, useHomeGuide } from "./HomeGuide";
 import { WeekExpensesSheet } from "./WeekExpensesSheet";
 import { OutfitView } from "./OutfitView";
 import { RewardModal } from "./RewardModal";
 import { sessionGeneration } from "./api/client";
-import { ackRewards, checkIn, getAttendance } from "./coinApi";
+import { ackRewards, checkIn } from "./coinApi";
 import { levelName } from "@/components/LevelIcon";
 import { TodayHeroView } from "@/components/TodayHeroView";
 import { colors } from "@/theme";
@@ -34,16 +34,13 @@ import { cancelSeedReminder, scheduleSeedReminder } from "./seedReminder";
 import { ErrorNotice, Loading, money, useResource } from "./ui";
 import type { CoinReward, SeedMoney, Today } from "./types";
 import { publishWallet, useWallet } from "./wallet";
-import { useServerExtensions } from "./serverExtensions";
 import { afterSplashHidden } from "./splashVisibility";
 export function HomeScreen() {
   const { source } = useLocalSearchParams<{ source?: string }>();
-  const extensions = useServerExtensions();
   const result = useResource<Today>("/budget/today");
   // Seed money is the hero's second page, swiped in from the right.
   const seed = useResource<SeedMoney>("/budget/seed-money");
   const [basis, setBasis] = useState(false);
-  const [attendance, setAttendance] = useState(false);
   const [splashHidden, setSplashHidden] = useState(false);
   useEffect(() => afterSplashHidden(() => setSplashHidden(true)), []);
   const [levelHelp, setLevelHelp] = useState(false);
@@ -52,7 +49,7 @@ export function HomeScreen() {
   const wallet = useWallet();
   const [rewards, setRewards] = useState<CoinReward[]>([]);
   const checking = useRef(false);
-  // 첫 check-in이 끝나야 가입 선물·출석 모달을 띄울지 알 수 있다. 첫 홈 가이드는 그 뒤에 띄운다
+  // 첫 check-in이 끝나야 보상 안내을 띄울지 알 수 있다. 첫 홈 가이드는 그 뒤에 띄운다
   const [checkedIn, setCheckedIn] = useState(false);
   const guide = useHomeGuide();
   const homeScroll = useRef<ScrollView>(null);
@@ -74,8 +71,6 @@ export function HomeScreen() {
   const prepareGuide = useCallback(() => {
     homeScroll.current?.scrollTo({ y: 0, animated: false });
   }, []);
-  // 자동 출석 모달은 하루(서버 날짜)에 한 번만 연다. 실패하거나 닫아도 같은 날 또 띄우지 않는다.
-  const autoDay = useRef<string | null>(null);
   // Opening or returning to the home runs check-in; the coin chip reads the wallet it returns.
   const runCheckIn = useCallback(() => {
     if (checking.current) return;
@@ -89,17 +84,7 @@ export function HomeScreen() {
             ...q,
             ...r.rewards.filter((x) => !q.some((y) => y.id === x.id)),
           ]);
-          // 어제 예산을 지킨 보너스는 따로 모달을 띄우지 않고 출석 모달에 합쳐 보여 준다
-          if (r.rewards.some((x) => x.reason === "BUDGET_BONUS"))
-            setAttendance(true);
         }
-      })
-      .then(() => getAttendance())
-      .then((a) => {
-        // 자정이 지난 뒤 처음 열었으면 출석 모달이 열려 출석을 자동으로 처리한다
-        if (a.checkedToday || autoDay.current === a.today) return;
-        autoDay.current = a.today;
-        setAttendance(true);
       })
       .catch(() => {})
       .finally(() => {
@@ -114,8 +99,7 @@ export function HomeScreen() {
     });
     return () => sub.remove();
   }, [runCheckIn]);
-  const budgetBonus = rewards.find((x) => x.reason === "BUDGET_BONUS") ?? null;
-  const shownReward = rewards.find((x) => x.reason !== "BUDGET_BONUS") ?? null;
+  const shownReward = rewards[0] ?? null;
   const ackReward = (reward: CoinReward) => {
     setRewards((q) => q.filter((x) => x.id !== reward.id));
     ackRewards([reward.id]).catch(() => {});
@@ -123,13 +107,10 @@ export function HomeScreen() {
   const closeReward = () => {
     if (shownReward) ackReward(shownReward);
   };
-  const closeAttendance = () => {
-    setAttendance(false);
-    if (budgetBonus) ackReward(budgetBonus);
-  };
   const s = result.data;
   const status = s && statusOf(s);
   const nextPayday = s?.nextPayday;
+  const upcoming = s?.dayPlans?.find(p => p.date > s.date && p.planned > 0);
   useEffect(() => {
     // 알림 예약이 실패해도 반영 창은 홈에서 뜨므로 조용히 넘긴다.
     if (!remind) cancelSeedReminder().catch(() => {});
@@ -145,17 +126,7 @@ export function HomeScreen() {
         }}
         footerCaption={`마지막 확인 ${result.confirmedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }) ?? ""}`}
         onDetails={() => setBasis(true)}
-        onOverHelp={() =>
-          extensions.available
-            ? router.push({
-                pathname: "/chatbot",
-                params: {
-                  question:
-                    "오늘 예산을 넘겼어요. 기록을 바탕으로 도움을 주세요",
-                },
-              })
-            : setBasis(true)
-        }
+        onOverHelp={() => setBasis(true)}
       />
       {seed.data && (
         <SeedMoneyCard
@@ -196,21 +167,6 @@ export function HomeScreen() {
                 </View>
               }
               coin={<CoinChip balance={wallet?.balance ?? 0} />}
-              attendance={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="출석체크 열기"
-                  onPress={() => setAttendance(true)}
-                  hitSlop={8}
-                  style={styles.calendar}
-                >
-                  <Ionicons
-                    name="calendar-outline"
-                    size={20}
-                    color={colors.text}
-                  />
-                </Pressable>
-              }
               gauge={status}
               help={
                 <Pressable
@@ -236,6 +192,14 @@ export function HomeScreen() {
             >
               {hero}
             </CharacterStage>
+            <Card style={{ gap: 6 }} onPress={() => router.push("/transactions")}
+              accessibilityLabel="오늘 지출과 거래내역 보기">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
+                <T weight="700">오늘 지출</T>
+                <T weight="800" num>{money(s.todaySpent)}원</T>
+              </View>
+              <T size={12} color={colors.textMuted}>입력한 잔액과 기록 기준 추정 · 내역 보기 ›</T>
+            </Card>
             <View style={styles.pair}>
               <Card
                 style={[styles.half, s.weekAvailable < 0 && styles.navy]}
@@ -279,16 +243,22 @@ export function HomeScreen() {
                   num
                   color={s.remaining < 0 ? colors.onBrand : colors.text}
                 >
-                  {money(Math.max(0, s.remaining))}원
+                  {money(s.remaining)}원
                 </T>
                 <T
                   size={12}
                   color={s.remaining < 0 ? colors.onBrandSub : colors.textMuted}
                 >
-                  남은 생활비
+                  {s.remaining < 0 ? "생활비 부족" : "남은 생활비"}
                 </T>
               </Card>
             </View>
+            {upcoming && (
+              <Card onPress={() => router.push({ pathname: "/scheduled-expenses", params: { date: upcoming.date } })}
+                accessibilityLabel="다가오는 예정 지출 보기">
+                <T weight="700">{upcoming.date.slice(5).replace("-", "/")} 예정 지출 · {money(upcoming.planned)}원</T>
+              </Card>
+            )}
             <DayBudgets
               date={s.date}
               dayBudgets={s.dayBudgets}
@@ -359,15 +329,11 @@ export function HomeScreen() {
         )}
       </Screen>
       <RewardModal reward={splashHidden ? shownReward : null} onClose={closeReward} />
-      <AttendanceModal
-        visible={splashHidden && attendance && !shownReward}
-        budgetBonus={budgetBonus}
-        onClose={closeAttendance}
-      />
+      <FirstPaymentSetup ready={splashHidden && checkedIn && !shownReward && !guide.pending && !!s} />
       <HomeGuide
         onPrepare={prepareGuide}
         visible={
-          splashHidden && guide.pending && checkedIn && !shownReward && !attendance && !!s
+          splashHidden && guide.pending && checkedIn && !shownReward && !!s
         }
         onDone={guide.finish}
       />
@@ -388,19 +354,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: "rgba(255,255,255,0.9)",
   },
-  calendar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.9)",
-  },
 });
-// Mirrors the server rule in docs/policies.md §4: attending adds 10, a kept day adds 20, an overspent day takes 50, within 0-500.
-// The home screen shows after the attendance modal, so the hint counts today's attendance: kept 10+20, overspent 10-50.
-const UP = 30;
-const DOWN = 40;
+const UP = 20;
+const DOWN = 50;
 const MAX = 500;
 function statusOf(s: Today): PaceStatus {
   const points = Math.min(MAX, Math.max(0, s.characterPoints ?? 0));

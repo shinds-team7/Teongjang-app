@@ -1,6 +1,6 @@
 # 백엔드(Spring) 지침
 
-루트 `AGENTS.md`의 공통 지침에 더해 `backend/`에서만 지킬 것.
+루트 `AGENTS.md`의 공통 지침에 더해 `backend/`에서만 지킬 것. 3.0 앱은 이 서버를 부르지 않는다([결정](../docs/decisions/2026-12-16-serverless-v3.md)). 계산·서비스를 바꾸면 기기 원장 `frontend/src/local/`도 같이 바꿔야 한다.
 
 - 빌드·테스트: `./gradlew test`(CI와 같음), 로컬 실행 `./gradlew bootRun --args='--spring.profiles.active=local'`(MySQL 없이 H2 파일 DB). Java 21, Spring Boot 4, Gradle. 테스트 DB는 H2 메모리. 테스트별 범위는 [README "테스트"](README.md#테스트).
 - API 계약: [`docs/contracts/app-api.yaml`](../docs/contracts/app-api.yaml)·[`web-link-api.yaml`](../docs/contracts/web-link-api.yaml)이 정본이고, `contract.ContractTest`가 실제 응답을 스펙으로 검사한다(정의되지 않은 필드·상태 코드도 실패). 응답·오류 코드를 바꾸려면 먼저 스펙을 고치는 PR(`spec-change`)을 올리고, `cd ../frontend && npm run gen:api`로 프론트 타입도 다시 만든다. 새 엔드포인트·상태 코드는 `ContractTest`에도 호출을 더한다. 오류는 `{ code, message, ... }`(검증 실패는 `fields` 추가), 시각은 `+09:00`이 붙은 ISO-8601, 서버의 "오늘"은 `Asia/Seoul`이다. `/internal/v1/web-links/*`는 웹 서버(flexable-web `applink.AppApiClient`)가 부르므로 바꾸면 웹 저장소에도 알린다.

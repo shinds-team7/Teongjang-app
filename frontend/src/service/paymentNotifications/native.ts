@@ -11,16 +11,28 @@ export type PaymentNotice = {
 };
 export type CollectionStatus = {
   enabled: boolean;
+  sms?: boolean;
+  wallets?: string[];
+  include?: string;
+  exclude?: string;
+  review?: boolean;
   allowed: boolean;
   connected: boolean;
   pending: number;
+  lastCollectedAt?: number;
   dropped: number;
 };
 export type PaymentNative = {
+  sharedApproval?(id: string): Promise<string | null>;
+  setKeywords?(owner: string, include: string, exclude: string): Promise<void>;
   addListener(event: "onChange", listener: () => void): { remove(): void };
   status(owner: string): Promise<CollectionStatus>;
   configure(owner: string, enabled: boolean): Promise<void>;
+  setSms?(owner: string, enabled: boolean): Promise<void>;
+  setWallet?(owner: string, pkg: string, enabled: boolean): Promise<void>;
+  setReview?(owner: string, review: boolean): Promise<void>;
   openSettings(): Promise<void>;
+  reconnect?(owner: string): Promise<void>;
   pending(owner: string): Promise<PaymentNotice[]>;
   prepare(owner: string, id: string, body: string): Promise<string>;
   acknowledge(owner: string, id: string): Promise<void>;

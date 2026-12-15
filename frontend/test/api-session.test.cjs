@@ -1,75 +1,57 @@
-// Runs the real src/service/api/client.ts (transpiled) with a controllable fetch.
+// Runs the real src/service/api/client.ts against the real on-device ledger (memory storage instead of SQLite).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function loadClient() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/api/client.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const pending = [];
-  const context = {
-    exports: {},
-    process: { env: { EXPO_PUBLIC_API_URL: "https://example.invalid" } },
-    AbortController,
-    setTimeout,
-    clearTimeout,
-    fetch: () => new Promise((resolve) => pending.push(resolve)),
+function loadClient({ failSave = false } = {}) {
+  const rows = [];
+  const persistence = {
+    async load() { return rows.slice(); },
+    async save(changes) { if (failSave) throw new Error("disk full"); rows.push(...changes); },
+    async clear() { rows.length = 0; },
   };
-  vm.runInNewContext(js, context);
-  const unauthorized = () =>
-    pending.shift()({
-      status: 401,
-      ok: false,
-      json: async () => ({ code: "UNAUTHORIZED" }),
-    });
-  return { ...context.exports, unauthorized };
+  return loadTs("service/api/client.ts", { "./persist": { persistence }, "react-native": { Platform: { OS: "android" } } });
 }
 
-test("a late 401 for the previous session does not expire the new one", async () => {
-  const { api, setApiSession, unauthorized } = loadClient();
-  let expiredOld = 0;
-  let expiredNew = 0;
-  setApiSession("old-token", async () => expiredOld++);
-  const request = api("/me").catch((e) => e.code);
-  setApiSession(null);
-  setApiSession("new-token", async () => expiredNew++);
-  unauthorized();
-  assert.equal(await request, "UNAUTHORIZED");
-  assert.equal(expiredOld, 0);
-  assert.equal(expiredNew, 0);
+test("api() answers from the device ledger with the server's shapes", async () => {
+  const { api } = loadClient();
+  const me = await api("/me");
+  assert.equal(me.onboarded, false);
+  const categories = await api("/categories");
+  assert.equal(categories.length, 18);
 });
 
-test("a 401 for the current session expires it once even if several requests fail", async () => {
-  const { api, setApiSession, unauthorized } = loadClient();
-  let expired = 0;
-  setApiSession("token", async () => {
-    expired++;
-    setApiSession(null);
+test("ledger errors become ApiError with the server's code, message and fields", async () => {
+  const { api, ApiError, errorText } = loadClient();
+  await assert.rejects(api("/budget/today"), (e) => e instanceof ApiError && e.code === "BUDGET_NOT_SET");
+  await assert.rejects(api("/transactions", { method: "POST", body: { type: "EXPENSE", amount: 0, title: "" } }), (e) => {
+    assert.ok(e instanceof ApiError);
+    assert.equal(e.code, "VALIDATION_FAILED");
+    assert.ok(Object.keys(e.fields).length > 0);
+    assert.equal(errorText(e), e.message);
+    return true;
   });
-  const first = api("/me").catch((e) => e.code);
-  const second = api("/budget/today").catch((e) => e.code);
-  unauthorized();
-  assert.equal(await first, "UNAUTHORIZED");
-  unauthorized();
-  assert.equal(await second, "UNAUTHORIZED");
-  assert.equal(expired, 1);
 });
 
-test("sessionGeneration changes on every login and logout", () => {
-  const { setApiSession, sessionGeneration } = loadClient();
-  const start = sessionGeneration();
-  setApiSession("a");
-  setApiSession(null);
-  setApiSession("b");
-  assert.equal(sessionGeneration(), start + 3);
+test("paused AI and PDF features say they are being updated", async () => {
+  const { api } = loadClient();
+  await assert.rejects(api("/chat/messages", { method: "POST", body: {} }), (e) => e.code === "UPDATING" && /업데이트 중/.test(e.message));
+  await assert.rejects(api("/transactions/statement-import", { method: "POST" }), (e) => e.code === "UPDATING");
+});
+
+test("a storage failure is reported as a readable error and logged without bodies", async () => {
+  const { api, ApiError, setApiErrorListener } = loadClient({ failSave: true });
+  const logged = [];
+  setApiErrorListener((f) => logged.push(f));
+  await assert.rejects(api("/me"), (e) => e instanceof ApiError && e.code === "STORAGE" && /기기에 저장된 기록/.test(e.message));
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].path, "/me");
+  assert.equal("body" in logged[0], false);
+});
+
+test("sessionGeneration changes when the ledger is reset", () => {
+  const { bumpSession, sessionGeneration } = loadClient();
+  const first = sessionGeneration();
+  bumpSession();
+  assert.notEqual(sessionGeneration(), first);
 });

@@ -1,6 +1,6 @@
 import { guessCategoryName } from "../receiptImport/guessCategory";
 import { normalizeTitle } from "../receiptImport/review";
-import { paymentSourceName, parsePaymentNotice } from "./sources";
+import { isAdNotice, isPaymentMessage, isWallet, paymentSourceName, parsePaymentNotice } from "./sources";
 import type { PaymentNotice } from "./native";
 
 export type PaymentBody = {
@@ -12,12 +12,15 @@ export type PaymentBody = {
   memo: string;
 };
 type Existing = {
+  id?: number;
   type: string;
   title: string;
   amount: number;
   occurredAt: string;
 };
 export type ImportDependencies = {
+  recentExpenses?(from: string, to: string): Promise<Existing[]>;
+  review?: boolean;
   current(): boolean;
   /** 가맹점 이름으로 고른 지출 카테고리 ID(`pickExpenseCategory`). 없으면 null */
   category(title: string): Promise<number | null>;
@@ -29,6 +32,9 @@ export type ImportDependencies = {
   rejected: Map<string, string>;
 };
 export type PaymentProblem = {
+  refund?: { amount: number; matches: Existing[] };
+  draft?: PaymentBody;
+  duplicate?: { original: Existing; draft: PaymentBody };
   id: string;
   reason: string;
   postedAt: number;
@@ -65,15 +71,59 @@ export function rejectionReason(error: unknown) {
   return `자동 기록하지 못했어요${typeof message === "string" && message ? `(${message})` : ""}`;
 }
 
+// A reversal never writes to the ledger. Only show candidates with an explicit merchant match.
+async function refundCandidates(notice: PaymentNotice, deps: ImportDependencies) {
+  if (!deps.recentExpenses) return;
+  const text = notice.title + "\n" + notice.body;
+  if (!/취소|환불/.test(text) || /거절|실패|해외|예정|인증|광고/.test(text)) return;
+  const amounts = [...text.matchAll(/([\d,]+)\s*원/g)];
+  if (amounts.length !== 1) return;
+  const amount = Number(amounts[0][1].replace(/,/g, ""));
+  if (!Number.isSafeInteger(amount) || amount <= 0) return;
+  const day = (ago: number) => new Date(notice.postedAt + 9 * 3600000 - ago * 86400000)
+    .toISOString().slice(0, 10);
+  const rows = await deps.recentExpenses(day(29), day(0));
+  const matches = rows.filter(row => row.type === "EXPENSE" && row.amount >= amount &&
+    Date.parse(row.occurredAt) <= notice.postedAt &&
+    normalizeTitle(row.title).length >= 2 && normalizeTitle(text).includes(normalizeTitle(row.title)));
+  return { amount, matches };
+}
+
+// Each pass belongs to one session. Never reuse a result on a later refresh or after a logout.
+function forThisPass(deps: ImportDependencies): ImportDependencies {
+  const queries = new Map<string, Promise<Existing[]>>();
+  const lookup = (key: string, request: () => Promise<Existing[]>) => {
+    let result = queries.get(key);
+    if (!result) {
+      result = request();
+      queries.set(key, result);
+    }
+    return result;
+  };
+  const recent = deps.recentExpenses;
+  return {
+    ...deps,
+    existing: date => lookup(date, () => deps.existing(date)),
+    recentExpenses: recent && ((from, to) => lookup(from + "/" + to, () => recent(from, to))),
+  };
+}
+
 /** Persist the exact request BEFORE sending it. Retried requests keep the same body and idempotency key. */
 export async function importPaymentNotices(
   notices: PaymentNotice[],
-  deps: ImportDependencies,
+  dependencies: ImportDependencies,
 ) {
+  const deps = forThisPass(dependencies);
   const problems: PaymentProblem[] = [];
+  const candidates: Existing[] = [];
   let saved = 0;
   for (const notice of notices) {
     if (!deps.current()) break;
+    // Clear explicitly labelled ads left in the queue by older native builds.
+    if (!notice.prepared && (isAdNotice(notice) || /[(（]\s*광고\s*[)）]/.test(notice.title + "\n" + notice.body))) {
+      await deps.acknowledge(notice.id);
+      continue;
+    }
     const rejected = deps.rejected.get(notice.id);
     if (rejected) {
       problems.push({
@@ -88,11 +138,14 @@ export async function importPaymentNotices(
     else {
       const parsed = parsePaymentNotice(notice);
       if (!parsed.approval) {
+        const refund = await refundCandidates(notice, deps).catch(() => undefined);
+        if (!deps.current()) break;
         problems.push({
+          ...(refund && { refund }),
           id: notice.id,
           reason: parsed.reason,
           postedAt: notice.postedAt,
-          notice,
+          notice: isPaymentMessage(notice) || isWallet(notice) ? undefined : notice,
         });
         continue;
       }
@@ -109,31 +162,40 @@ export async function importPaymentNotices(
       }
       const existing = await deps.existing(approval.occurredAt.slice(0, 10));
       if (!deps.current()) break;
-      if (
-        existing.some(
-          (item) =>
-            item.type === "EXPENSE" &&
-            item.amount === approval.amount &&
-            normalizeTitle(item.title) === normalizeTitle(approval.title) &&
-            Math.abs(
-              Date.parse(item.occurredAt) - Date.parse(approval.occurredAt),
-            ) < 60000,
-        )
-      ) {
-        problems.push({
-          id: notice.id,
-          postedAt: notice.postedAt,
-          reason:
-            "같은 시각·가맹점·금액의 거래가 있어요. 중복인지 확인해 주세요",
-        });
-        continue;
-      }
-      body = await deps.prepare(notice.id, {
+      const draft: PaymentBody = {
         ...approval,
         type: "EXPENSE",
         categoryId,
         memo: `${paymentSourceName(notice)} 결제 알림에서 자동 기록`,
-      });
+      };
+      const original = [...existing, ...candidates].find(
+          (item) =>
+            item.type === "EXPENSE" &&
+            item.amount === approval.amount &&
+            (normalizeTitle(item.title) === normalizeTitle(approval.title) ||
+              isPaymentMessage(notice) || candidates.includes(item) ||
+              item.title.replace(/\s/g, "") === approval.title.replace(/\s/g, "")) &&
+            Math.abs(
+              Date.parse(item.occurredAt) - Date.parse(approval.occurredAt),
+            ) < 180000,
+        );
+      if (original) {
+        problems.push({
+          id: notice.id,
+          duplicate: { original, draft },
+          postedAt: notice.postedAt,
+          reason:
+            "비슷한 시각에 같은 금액의 거래가 있어요. 중복인지 확인해 주세요",
+        });
+        continue;
+      }
+      if (deps.review || isWallet(notice)) {
+        candidates.push(draft);
+        problems.push({ id: notice.id, postedAt: notice.postedAt, draft,
+          reason: `${paymentSourceName(notice)} · ${approval.title} · ${approval.amount.toLocaleString("ko-KR")}원` });
+        continue;
+      }
+      body = await deps.prepare(notice.id, draft);
     }
     if (!deps.current()) break;
     try {
@@ -148,6 +210,7 @@ export async function importPaymentNotices(
     }
     if (!deps.current()) break;
     await deps.acknowledge(notice.id);
+    candidates.push(body);
     saved++;
   }
   return { saved, problems };

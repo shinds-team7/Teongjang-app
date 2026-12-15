@@ -166,7 +166,7 @@ function Form({ initial }: { initial: Saved }) {
         </Section>
         <Section
           title="매달 저축할 돈"
-          note="오늘 쓸 수 있는 돈에서 미리 빼 두고, 수입일 전날 시드머니에 반영해요"
+          note="오늘 쓸 수 있는 돈에서 미리 빼 두고, 수입일 전날 모은 돈에 반영해요"
         >
           <ProtectedItemsEditor
             items={v.protectedItems}

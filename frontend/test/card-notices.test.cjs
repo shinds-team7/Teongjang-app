@@ -175,3 +175,17 @@ test("취소·해외·다른 카드사·금액 여러 개·누적만·가맹점 
       `${brand} ${body}`,
     );
 });
+
+test("문자 승인 9종과 민감·모호한 문자 제외", () => {
+  const { parsePaymentMessage } = load("paymentNotifications/cards.ts");
+  const parse = body => parsePaymentMessage(body, Date.parse("2026-12-15T12:31:00+09:00"));
+  const sample = "[Web발신]\n신한카드승인\n12/15 12:30\n5,000원\n가상카페\n누적 15,000원";
+  for (const brand of ["신한","삼성","현대","KB국민","롯데","NH농협","하나","우리","BC"]) {
+    assert.deepEqual(plain(parse(sample.replace("신한", brand)).approval), {
+      amount: 5000, title: "가상카페", occurredAt: "2026-12-15T12:30:00+09:00"
+    });
+  }
+  for (const suffix of ["광고","취소","인증번호","이체","해외","12,000원","우리카드","OTP"]) {
+    assert.equal(parse(sample + "\n" + suffix).approval, undefined);
+  }
+});

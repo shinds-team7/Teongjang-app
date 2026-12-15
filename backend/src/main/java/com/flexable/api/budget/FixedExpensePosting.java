@@ -41,6 +41,8 @@ public class FixedExpensePosting {
 		this.createdAt = now;
 	}
 
+	public Instant getCreatedAt() { return createdAt; }
+
 	public String getPostingKey() {
 		return postingKey;
 	}

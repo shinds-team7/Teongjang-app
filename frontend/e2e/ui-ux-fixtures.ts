@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { routeApi } from "./helpers";
 
 const date = "2026-10-29";
 const wallet = {
@@ -27,28 +28,9 @@ const transaction = {
   fromFixed: false,
 };
 
-export async function session(page: Page, today = date) {
-  await page.clock.setFixedTime(new Date(`${today}T12:00:00+09:00`));
-  await page.addInitScript(() => {
-    localStorage.setItem("flexable.service.token", "ui-ux-test");
-    localStorage.setItem("flexable.service.homeStyle", "classic");
-    // AI 음성 답변 선택 모달은 그 테스트에서만 띄운다
-    localStorage.setItem("chatbot.voiceReply", "off");
-  });
-  await page.route("**/api/v1/**", (route) => {
-    const url = new URL(route.request().url());
-    const path = url.pathname.replace("/api/v1", "");
-    const json = (data: unknown) => route.fulfill({ json: data });
-    if (path === "/me")
-      return json({
-        id: 1,
-        email: "ui@example.com",
-        provider: "email",
-        onboarded: true,
-        createdAt: `${date}T00:00:00+09:00`,
-      });
-    if (path === "/budget/today")
-      return json({
+/** The fixed GET /budget/today answer used by session(). */
+export function todayAnswer(today = date) {
+  return {
         date: today,
         nextPayday: "2026-11-25",
         cycleStart: "2026-10-26",
@@ -72,7 +54,28 @@ export async function session(page: Page, today = date) {
         dayBudgets: [10000, 10000, 10000, 10000, 10000, 10000, 10000],
         reservedPlanned: 0,
         dayPlans: [],
+      };
+}
+
+export async function session(page: Page, today = date) {
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00+09:00`));
+  await routeApi(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("flexable.service.homeStyle", "classic");
+    // AI 음성 답변 선택 모달은 그 테스트에서만 띄운다
+    localStorage.setItem("chatbot.voiceReply", "off");
+  });
+  await page.route("**/api/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/v1", "");
+    const json = (data: unknown) => route.fulfill({ json: data });
+    if (path === "/me")
+      return json({
+        id: 1,
+        onboarded: true,
+        createdAt: `${date}T00:00:00+09:00`,
       });
+    if (path === "/budget/today") return json(todayAnswer(today));
     if (path === "/budget/seed-money")
       return json({
         base: 50000,

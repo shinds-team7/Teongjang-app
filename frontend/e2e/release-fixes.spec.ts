@@ -104,62 +104,7 @@ test("출석 보상 잠금·해금과 도전과제·예정 칸에 고양이·짙
   ).toBeEnabled();
 });
 
-test("AI가 도구 없이 배분 변경 버튼을 안내해도 실제 배분 화면을 연다", async ({
-  page,
-}) => {
-  await session(page);
-  await page.addInitScript(() =>
-    localStorage.setItem("chatbot.mate", "FRIEND"),
-  );
-  let writes = 0;
-  await page.route("**/api/v1/chat/messages", (route) =>
-    route.fulfill({
-      json: {
-        reply: "하루 예산 배분을 바꾸고 싶다면 아래 버튼을 눌러보세요",
-        action: null,
-      },
-    }),
-  );
-  await page.route("**/api/v1/budget/day-weights", (route) => {
-    if (route.request().method() === "PUT") writes++;
-    return route.fulfill({
-      json: {
-        preset: "EVEN",
-        weights: [14, 14, 14, 14, 14, 14, 14],
-        min: 5,
-        max: 30,
-        presets: [],
-        record: {
-          from: null,
-          to: "2026-10-28",
-          days: 0,
-          weekdays: 0,
-          minDays: 7,
-          minWeekdays: 3,
-        },
-      },
-    });
-  });
-  await page.goto("/chatbot");
-  await page.getByRole("radio", { name: "다정한 친구", exact: true }).click();
-  await page.getByRole("button", { name: "선택하고 시작하기" }).click();
-  await page.getByRole("button", { name: "기타", exact: true }).click();
-  await page
-    .getByLabel("AI 메이트에게 질문", { exact: true })
-    .fill("배분을 바꾸려면?");
-  await page.getByRole("button", { name: "보내기", exact: true }).click();
-  const button = page.getByRole("button", {
-    name: "하루 예산 배분 바꾸기",
-    exact: true,
-  });
-  await expect(button).toBeVisible();
-  expect(writes).toBe(0);
-  await button.click();
-  await expect(page).toHaveURL(/\/budget\/day-weights$/);
-  expect(writes).toBe(0);
-});
-
-test("예산 설정의 모아둔 돈 옆 도움말은 시드머니 카드와 같은 설명을 연다", async ({
+test("예산 설정의 모아둔 돈 옆 도움말은 모은 돈 카드와 같은 설명을 연다", async ({
   page,
 }) => {
   await session(page);
@@ -179,15 +124,15 @@ test("예산 설정의 모아둔 돈 옆 도움말은 시드머니 카드와 같
   );
   await page.goto("/budget/settings");
   await expect(page.getByRole("heading", { name: "모아둔 돈", exact: true })).toBeVisible();
-  await expect(page.getByText("(시드머니", { exact: true })).toBeVisible();
+  await expect(page.getByText("(모은 돈", { exact: true })).toBeVisible();
   await page
-    .getByRole("button", { name: "시드머니가 무엇인지 보기", exact: true })
+    .getByRole("button", { name: "모은 돈이 무엇인지 보기", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "시드머니가 뭐예요?", exact: true }),
+    page.getByRole("heading", { name: "모은 돈이 뭐예요?", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "웹서비스 연동하기", exact: true }),
+    page.getByText(/실제 계좌에서 이체되지는 않아요/),
   ).toBeVisible();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.getByLabel("모아둔 돈 (원)", { exact: true })).toHaveValue(
@@ -195,7 +140,7 @@ test("예산 설정의 모아둔 돈 옆 도움말은 시드머니 카드와 같
   );
 });
 
-test("시드머니는 총액·이번 달 목표만 표시하고 총액 정정 API로 저장한다", async ({
+test("모은 돈은 총액·이번 달 목표만 표시하고 총액 정정 API로 저장한다", async ({
   page,
 }) => {
   await session(page);
@@ -229,25 +174,25 @@ test("시드머니는 총액·이번 달 목표만 표시하고 총액 정정 AP
   ).toBeVisible();
   await expect(page.getByText("반영한 돈", { exact: true })).toHaveCount(0);
   await page
-    .getByRole("button", { name: "시드머니가 무엇인지 보기", exact: true })
+    .getByRole("button", { name: "모은 돈이 무엇인지 보기", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "시드머니가 뭐예요?", exact: true }),
+    page.getByRole("heading", { name: "모은 돈이 뭐예요?", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "시드머니 모은 기록", exact: true }),
+    page.getByRole("heading", { name: "저축 기록", exact: true }),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "시드머니 모은 기록 보기", exact: true })
+    .getByRole("button", { name: "저축 기록 보기", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "시드머니 수정", exact: true })
+    .getByRole("button", { name: "모은 돈 수정", exact: true })
     .click();
   await page.getByLabel("지금까지 모은 돈 (원)", { exact: true }).fill("10000");
   await page.getByRole("button", { name: "저장", exact: true }).click();
   await expect(
-    page.getByLabel("시드머니 10,000원", { exact: true }),
+    page.getByLabel("모은 돈 10,000원", { exact: true }),
   ).toBeVisible();
   expect(writes).toEqual([{ total: 10000 }]);
 });

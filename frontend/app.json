@@ -2,7 +2,7 @@
   "expo": {
     "name": "텅장관리",
     "slug": "flexable",
-    "version": "2.1.0",
+    "version": "3.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -25,6 +25,7 @@
       }
     },
     "android": {
+      "allowBackup": false,
       "package": "com.flexable.app",
       "adaptiveIcon": {
         "backgroundColor": "#0046FF",
@@ -36,8 +37,6 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT",
         "android.permission.VIBRATE"
       ],
       "runtimeVersion": {
@@ -53,6 +52,7 @@
     },
     "scheme": "flexable",
     "plugins": [
+      ["expo-sqlite", { "useSQLCipher": true }],
       "./plugins/withIosLocalFeatures",
       "expo-router",
       "expo-font",
@@ -74,12 +74,6 @@
         {
           "photosPermission": false,
           "cameraPermission": false
-        }
-      ],
-      [
-        "./plugins/withSplashBranding",
-        {
-          "image": "./assets/splash-branding.png"
         }
       ],
       [

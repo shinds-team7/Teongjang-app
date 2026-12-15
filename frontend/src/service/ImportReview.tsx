@@ -7,7 +7,7 @@ import { Button, Card, ConfirmModal, Segment, Sheet, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
 import { colors, radius } from "@/theme";
-import { api } from "./api/client";
+import { api, sessionGeneration } from "./api/client";
 import { DateField } from "./DateField";
 import { occurredAtFor, seoulDateOf, validDate } from "./occurredAt";
 import { guessCategoryName } from "./receiptImport/guessCategory";
@@ -59,7 +59,7 @@ const toRow = (c: ImportCandidate): Row => ({
   type: c.type,
   date: c.date,
   categoryId: null,
-  guess: c.type ? guessCategoryName(c.title, c.type) : "",
+  guess: c.categoryName || (c.type ? guessCategoryName(c.title, c.type) : ""),
   ownTransfer: c.ownTransfer,
   refund: c.refund,
   review: c.review,
@@ -78,7 +78,7 @@ export function ImportReview() {
   if (!initial || initial.length === 0)
     return (
       <Page title="가져온 거래 확인">
-        <T>가져온 거래가 없어요. 거래내역에서 이미지를 다시 골라 주세요</T>
+        <T>가져온 거래가 없어요. 거래내역에서 파일을 다시 골라 주세요</T>
         <Button label="돌아가기" onPress={() => goBack("/transactions")} />
       </Page>
     );
@@ -183,8 +183,10 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
     setError(undefined);
     let failed = 0;
     const results: { id: string; update: Partial<Row> }[] = [];
+    const generation = sessionGeneration();
     // 순서대로 보낸다. 응답을 못 받은 항목은 같은 본문·같은 키로만 다시 보낸다.
     for (const r of targets) {
+      if (generation !== sessionGeneration()) return;
       const body = r.body ?? {
         type: r.type,
         amount: Number(r.amount),
@@ -220,6 +222,7 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
         });
       }
     }
+    if (generation !== sessionGeneration()) return;
     session.invalidate();
     if (failed === 0) {
       clearPending();
