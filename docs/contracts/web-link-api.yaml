@@ -17,6 +17,7 @@ security:
 paths:
   /web-links:
     post:
+      deprecated: true
       summary: 앱 연동 코드로 연동 만들기
       requestBody:
         required: true
@@ -28,6 +29,7 @@ paths:
               properties:
                 code: { type: string, description: '앱에서 받은 6자리. 대소문자·공백·하이픈 무시, 10분, 한 번만' }
       responses:
+        '410': { $ref: '#/components/responses/WebLinkRetired' }
         '201':
           description: 연동 생성. linkId는 이 응답에서 한 번만 준다(서버는 해시만 저장)
           content:
@@ -46,8 +48,10 @@ paths:
     parameters:
       - $ref: '#/components/parameters/LinkId'
     get:
+      deprecated: true
       summary: 앱 회원 정보
       responses:
+        '410': { $ref: '#/components/responses/WebLinkRetired' }
         '200':
           description: 회원 정보
           content:
@@ -59,8 +63,10 @@ paths:
     parameters:
       - $ref: '#/components/parameters/LinkId'
     get:
+      deprecated: true
       summary: 확정된 시드머니(반영 대기·후보 금액·거래 기록은 주지 않음)
       responses:
+        '410': { $ref: '#/components/responses/WebLinkRetired' }
         '200':
           description: 시드머니
           content:
@@ -69,6 +75,7 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
     put:
+      deprecated: true
       summary: 웹에서 고친 시드머니 총액 반영(모아둔 돈 = 총액 − 반영한 돈 합)
       description: |
         웹 홈 [수정하기]로 연동 회원이 총액을 고치면 웹 서버가 부른다. 앱은 모아둔 돈(seedBase)만 바꾸고 반영 기록·예산 계산은 그대로 둔다.
@@ -83,6 +90,7 @@ paths:
               properties:
                 total: { type: integer, format: int64, minimum: 0, maximum: 999999999999, description: '고친 시드머니 총액(원)' }
       responses:
+        '410': { $ref: '#/components/responses/WebLinkRetired' }
         '200':
           description: 반영한 뒤 시드머니
           content:
@@ -95,8 +103,10 @@ paths:
     parameters:
       - $ref: '#/components/parameters/LinkId'
     delete:
+      deprecated: true
       summary: 연동 해제
       responses:
+        '410': { $ref: '#/components/responses/WebLinkRetired' }
         '204': { description: 해제함 }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -116,6 +126,17 @@ components:
       schema: { type: string }
 
   responses:
+    WebLinkRetired:
+      description: SOLPA 연동 종료 후 인증된 요청에 WEB_LINK_RETIRED 반환. 재시도하지 않는다.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message]
+            properties:
+              code: { type: string, enum: [WEB_LINK_RETIRED] }
+              message: { type: string }
     Error:
       description: |
         오류. 401 UNAUTHORIZED(서비스 키 없음·틀림), 400 LINK_CODE_INVALID(코드 없음·만료·재사용)·VALIDATION_FAILED,

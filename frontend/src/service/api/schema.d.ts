@@ -1833,7 +1833,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 웹 연동 코드 발급(6자리, 10분, 한 번만. 새로 받으면 이전 코드 무효) */
+        /**
+         * 웹 연동 코드 발급(6자리, 10분, 한 번만. 새로 받으면 이전 코드 무효)
+         * @deprecated
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1857,6 +1860,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Error"];
+                410: components["responses"]["WebLinkRetired"];
             };
         };
         delete?: never;
@@ -1872,7 +1876,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 내 웹 연동 목록(최신순) */
+        /**
+         * 내 웹 연동 목록(최신순)
+         * @deprecated
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1897,6 +1904,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Error"];
+                410: components["responses"]["WebLinkRetired"];
             };
         };
         put?: never;
@@ -1917,7 +1925,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 웹 연동 해제 */
+        /**
+         * 웹 연동 해제
+         * @deprecated
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -1938,6 +1949,7 @@ export interface paths {
                 };
                 401: components["responses"]["Error"];
                 404: components["responses"]["Error"];
+                410: components["responses"]["WebLinkRetired"];
             };
         };
         options?: never;
@@ -2915,6 +2927,19 @@ export interface components {
         };
     };
     responses: {
+        /** @description SOLPA 연동 종료 후 인증된 요청에 WEB_LINK_RETIRED 반환. 재시도하지 않는다. */
+        WebLinkRetired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    code: "WEB_LINK_RETIRED";
+                    message: string;
+                };
+            };
+        };
         /** @description 오류. 분기는 code로, message는 화면에 그대로 보여 줄 문장 */
         Error: {
             headers: {
