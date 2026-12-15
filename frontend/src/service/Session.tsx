@@ -51,6 +51,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     (async () => {
+      // 2.x kept a login token here; 3.0 has no account, so drop it once (it is no longer used anywhere).
+      await writeStorage("flexable.service.token", null).catch(() => {});
       try {
         const value = await api<User>("/me");
         if (!alive) return;
