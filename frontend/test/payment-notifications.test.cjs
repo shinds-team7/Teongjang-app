@@ -568,3 +568,19 @@ test("review mode waits for confirmation and replays a confirmed draft once", as
   const prepared = JSON.stringify(pending.problems[0].draft);
   assert.equal((await importPaymentNotices([{ ...n, prepared }], e.deps)).saved, 1);
 });
+
+test("SMS and card push in the same review batch cannot both be approved", async () => {
+  const e = environment();
+  e.deps.review = true;
+  const n = { ...notice(), packageName: "com.google.android.apps.messaging",
+    postedAt: Date.parse("2026-12-15T12:31:00+09:00"),
+    body: "삼성카드승인\n12/15 12:30\n5,000원\n가상카페" };
+  const push = { ...n, id: "b".repeat(64), packageName: "kr.co.samsungcard.mpocket",
+    title: "", body: n.body.replace("12:30", "12:31").replace("가상카페","가상 카페") };
+  for (const pair of [[n,push],[push,n]]) {
+    const result = await importPaymentNotices(pair, e.deps);
+    assert.equal(result.problems.filter(p => p.draft).length, 1);
+    assert.match(result.problems[1].reason, /중복/);
+    assert.equal(e.calls.length, 0);
+  }
+});

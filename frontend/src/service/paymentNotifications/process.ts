@@ -73,6 +73,7 @@ export async function importPaymentNotices(
   deps: ImportDependencies,
 ) {
   const problems: PaymentProblem[] = [];
+  const candidates: Existing[] = [];
   let saved = 0;
   for (const notice of notices) {
     if (!deps.current()) break;
@@ -112,12 +113,13 @@ export async function importPaymentNotices(
       const existing = await deps.existing(approval.occurredAt.slice(0, 10));
       if (!deps.current()) break;
       if (
-        existing.some(
+        [...existing, ...candidates].some(
           (item) =>
             item.type === "EXPENSE" &&
             item.amount === approval.amount &&
             (normalizeTitle(item.title) === normalizeTitle(approval.title) ||
-              isPaymentMessage(notice) || item.title.replace(/\s/g, "") === approval.title.replace(/\s/g, "")) &&
+              isPaymentMessage(notice) || candidates.includes(item) ||
+              item.title.replace(/\s/g, "") === approval.title.replace(/\s/g, "")) &&
             Math.abs(
               Date.parse(item.occurredAt) - Date.parse(approval.occurredAt),
             ) < 180000,
@@ -138,6 +140,7 @@ export async function importPaymentNotices(
         memo: `${paymentSourceName(notice)} 결제 알림에서 자동 기록`,
       };
       if (deps.review) {
+        candidates.push(draft);
         problems.push({ id: notice.id, postedAt: notice.postedAt, draft,
           reason: `${paymentSourceName(notice)} · ${approval.title} · ${approval.amount.toLocaleString("ko-KR")}원` });
         continue;
@@ -157,6 +160,7 @@ export async function importPaymentNotices(
     }
     if (!deps.current()) break;
     await deps.acknowledge(notice.id);
+    candidates.push(body);
     saved++;
   }
   return { saved, problems };
