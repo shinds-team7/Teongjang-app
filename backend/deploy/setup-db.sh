@@ -21,5 +21,4 @@ fill MYSQL_ROOT_PASSWORD "$(gen)"
 fill JWT_SECRET "$(openssl rand -base64 48 | tr -d '\n')"
 grep -q '^MYSQL_IMAGE=' .env || echo 'MYSQL_IMAGE=mysql:8.4' >> .env
 chmod 600 .env
-has WEB_DOMAIN || echo "주의: WEB_DOMAIN이 비어 있습니다. .env에 웹 도메인을 넣어야 deploy.sh가 진행합니다." >&2
 echo "완료: .env를 채웠습니다. DB는 'docker compose up -d db'로 처음 뜰 때 만들어집니다."
