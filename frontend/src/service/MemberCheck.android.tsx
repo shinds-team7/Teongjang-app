@@ -1,3 +1,4 @@
+import LegacyCopy from "./LegacyCopy.android";
 import { useEffect, useRef, useState } from "react";
 import { openDatabaseAsync } from "expo-sqlite";
 import { Button, Card, T } from "@/components/ui";
@@ -36,7 +37,7 @@ export default function MemberCheck() {
       if (active.current === control) { active.current = null; setBusy(false); }
     }
   }
-  return <Card>
+  return <><LegacyCopy /><Card>
     <T weight="700">회원 기록 이전 준비</T>
     <T>회원 기록을 일시적으로 불러와 월별 수입과 지출, 설정, 보상을 확인해요. 확인 후 임시 기록은 지워져요.</T>
     <Button variant="neutral" label={busy ? "확인 취소" : "이전할 기록 확인"} onPress={() => {
@@ -44,5 +45,5 @@ export default function MemberCheck() {
       else void start();
     }} />
     {!!result && <T accessibilityLiveRegion="polite">{result}</T>}
-  </Card>;
+  </Card></>;
 }

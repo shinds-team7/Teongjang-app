@@ -736,3 +736,29 @@ test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows",
   assert.throws(() => importLedger(csv.replace("9800","-5"), "2026-12-15"));
   assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
 });
+
+test("legacy member export uses whole Seoul years and preserves transaction details only", async () => {
+  const { readLegacy } = load("legacyTransferRange.ts");
+  const ranges = [];
+  const row = { id: 1, title: "커피", memo: "회사", amount: 2000, type: "EXPENSE", token: "excluded",
+    occurredAt: "2024-12-31T14:59:59.456123Z", category: { name: "식비" } };
+  const result = await readLegacy("2024-01-01", "2025-01-02", async (a, b) => {
+    ranges.push([a,b]);
+    return {items: ranges.length === 1 ? [row] : [{ ...row, id: 2, type: "INCOME", occurredAt: "2024-12-31T15:00:00Z" }]};
+  }, () => true);
+  assert.deepEqual(ranges, [["2024-01-01","2024-12-31"],["2025-01-01","2025-01-02"]]);
+  assert.equal(result.totals.INCOME, 2000);
+  assert.equal(result.totals.EXPENSE, 2000);
+  assert.equal(result.rows[1].date, "2025-01-01");
+  assert.equal(result.rows[0].memo, "회사");
+  assert.equal(result.rows[0].category, "식비");
+  assert.equal(result.rows[0].token, undefined);
+  for (const rows of [[row,row], [{...row, amount:-1}], [{...row, occurredAt:"invalid"}]]) {
+    await assert.rejects(readLegacy("2024-01-01", "2024-12-31", async () => ({items:rows}), () => true));
+  }
+  await assert.rejects(readLegacy("2024-01-01","2025-01-01",async a => {
+    if (a.startsWith("2025")) throw Error("offline");
+    return {items:[row]};
+  }, () => true), /offline/);
+  await assert.rejects(readLegacy("2024-01-01","2024-12-31",async () => ({items:[]}), () => false));
+});

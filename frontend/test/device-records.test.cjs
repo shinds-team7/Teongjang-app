@@ -102,8 +102,10 @@ test("source preferences apply separately and edited methods survive restore", a
   const [before] = await api.allRecords();
   assert.equal(before.method, "체크카드");
   await api.saveRecord({ ...row, method: "현금" }, before.id);
-  await api.restoreRecords(await api.allRecords());
+  await api.restoreRecords((await api.allRecords()).map(row => ({...row, memo: "메모", occurredAt: "2026-12-16T10:20:00+09:00"})));
   const [after] = await api.allRecords();
+  assert.equal(after.memo, "메모");
+  assert.equal(after.occurredAt, "2026-12-16T10:20:00+09:00");
   assert.equal(after.category, "교통");
   assert.equal(after.method, "현금");
 });

@@ -10,7 +10,7 @@ export const backupLimit = 16 * 1024 * 1024;
 function validate(rows: RecordRow[]) {
   if (!Array.isArray(rows)) throw Error("Invalid file");
   const ids = new Set<number>();
-  return rows.map(({ id, date, title, amount, kind, method, category }) => {
+  return rows.map(({ id, date, title, amount, kind, method, category, memo, occurredAt }) => {
     if (!Number.isSafeInteger(id) || id <= 0 || ids.has(id) ||
         !Number.isSafeInteger(amount) || amount < 1 || amount >= 1e12 ||
         typeof title !== "string" || !title.trim() || title.length > 40 ||
@@ -19,8 +19,13 @@ function validate(rows: RecordRow[]) {
         (kind !== "INCOME" && kind !== "EXPENSE")) throw Error("Invalid record");
     if ((method !== undefined && !["", "현금", "체크카드", "신용카드", "간편결제"].includes(method)) ||
         (category !== undefined && (typeof category !== "string" || category.length > 40))) throw Error("Invalid fields");
+    if ((memo !== undefined && (typeof memo !== "string" || memo.length > 200)) ||
+        (occurredAt !== undefined && (typeof occurredAt !== "string" ||
+          (occurredAt && (!Number.isFinite(Date.parse(occurredAt)) ||
+            new Date(Date.parse(occurredAt) + 32400000).toISOString().slice(0, 10) !== date))))) throw Error("Invalid details");
     ids.add(id);
-    return { id, date, title, amount, kind, ...(method ? { method } : {}), ...(category ? { category } : {}) };
+    return { id, date, title, amount, kind, ...(method ? { method } : {}), ...(category ? { category } : {}),
+      ...(memo ? { memo } : {}), ...(occurredAt ? { occurredAt } : {}) };
   });
 }
 

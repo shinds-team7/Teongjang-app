@@ -11,7 +11,7 @@ require("node:vm").compileFunction(js, ["exports", "require"])(api, require);
 
 test("portable backup authenticates bytes, excludes non-record fields and rejects other versions", async () => {
   const random = async n => require("node:crypto").randomBytes(n);
-  const row = { id: 1, title: "버스", method: "체크카드", category: "교통", amount: 1500, date: "2026-12-10", kind: "EXPENSE" };
+  const row = { id: 1, title: "버스", memo: "환승", occurredAt: "2026-12-10T11:45:00+09:00", method: "체크카드", category: "교통", amount: 1500, date: "2026-12-10", kind: "EXPENSE" };
   const password = "correct test only";
   const bytes = await api.seal([{ ...row, token: "excluded" }], password, random);
   assert.deepEqual(await api.unseal(bytes, password), [row]);

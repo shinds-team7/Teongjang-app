@@ -31,7 +31,7 @@ async function open() {
     CREATE TABLE IF NOT EXISTS received (notice TEXT PRIMARY KEY);
     CREATE INDEX IF NOT EXISTS records_by_day ON records(date,id);`);
     const fields = await db.getAllAsync<{name: string}>("PRAGMA table_info(records)");
-    for (const column of ["method", "category"]) {
+    for (const column of ["method", "category", "memo", "occurredAt"]) {
       if (!fields.some(field => field.name === column))
         await db.runAsync("ALTER TABLE records ADD COLUMN " + column + " TEXT NOT NULL DEFAULT ''");
     }
@@ -47,7 +47,7 @@ function database() {
 }
 
 export const methods = ["", "현금", "체크카드", "신용카드", "간편결제"] as const;
-export type RecordRow = { method?: string; category?: string; id: number; date: string; title: string; amount: number; kind: "EXPENSE" | "INCOME" };
+export type RecordRow = { method?: string; category?: string; memo?: string; occurredAt?: string; id: number; date: string; title: string; amount: number; kind: "EXPENSE" | "INCOME" };
 
 export async function readMonth(month: string) {
   return (await database()).getAllAsync<RecordRow>(
@@ -58,7 +58,7 @@ export async function saveRecord(row: Omit<RecordRow, "id">, id?: number) {
   const db = await database();
   const args = [row.date, row.title, row.amount, row.kind, row.method ?? "", row.category ?? ""];
   if (id == null) await db.runAsync("INSERT INTO records(date,title,amount,kind,method,category) VALUES (?,?,?,?,?,?)", ...args);
-  else if (!(await db.runAsync("UPDATE records SET date=?,title=?,amount=?,kind=?,method=?,category=? WHERE id=?", ...args, id)).changes)
+  else if (!(await db.runAsync("UPDATE records SET occurredAt=CASE WHEN date=? THEN occurredAt ELSE '' END,date=?,title=?,amount=?,kind=?,method=?,category=? WHERE id=?", row.date, ...args, id)).changes)
     throw new Error("Missing record");
 }
 
@@ -76,15 +76,16 @@ export async function restoreRecords(rows: RecordRow[]) {
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM records");
     for (const row of rows) {
-      await db.runAsync("INSERT INTO records(id,date,title,amount,kind,method,category) VALUES (?,?,?,?,?,?,?)",
-        row.id, row.date, row.title, row.amount, row.kind, row.method ?? "", row.category ?? "");
+      await db.runAsync("INSERT INTO records(id,date,title,amount,kind,method,category,memo,occurredAt) VALUES (?,?,?,?,?,?,?,?,?)",
+        row.id, row.date, row.title, row.amount, row.kind, row.method ?? "", row.category ?? "", row.memo ?? "", row.occurredAt ?? "");
     }
     const check = await db.getAllAsync<RecordRow>("SELECT * FROM records ORDER BY id");
     const sorted = [...rows].sort((a, b) => a.id - b.id);
     if (check.length !== sorted.length || check.some((r, i) => {
       const e = sorted[i];
       return r.id !== e.id || r.date !== e.date || r.title !== e.title || r.amount !== e.amount || r.kind !== e.kind ||
-        r.method !== (e.method ?? "") || r.category !== (e.category ?? "");
+        r.method !== (e.method ?? "") || r.category !== (e.category ?? "") ||
+        r.memo !== (e.memo ?? "") || r.occurredAt !== (e.occurredAt ?? "");
     })) throw new Error("Restore mismatch");
   });
 }

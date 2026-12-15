@@ -125,6 +125,8 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
       {rows?.length === 0 && <T>이 달에는 기록이 없어요.</T>}
       {rows?.map(row => <Card key={row.id}>
         <T color={colors.textMuted}>{row.date} · {row.kind === "INCOME" ? "수입" : "지출"}{row.category ? " · " + row.category : ""}{row.method ? " · " + row.method : ""}</T>
+        {!!row.memo && <T>{row.memo}</T>}
+        {!!row.occurredAt && <T>{new Date(Date.parse(row.occurredAt) + 32400000).toISOString().slice(11, 16)}</T>}
         <T weight="700" size={18}>{row.title}  {money(row.amount)}</T>
         <View style={{ flexDirection: "row" }}>
           <Button label="수정" variant="ghost" disabled={busy || !!line} onPress={() => {
