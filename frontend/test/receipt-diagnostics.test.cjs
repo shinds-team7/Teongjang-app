@@ -133,9 +133,8 @@ test("the failure sheet shares only masked diagnostics and only after an explici
   const modules = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "expo-router": { router: { push() {} } },
-    react: { useState: (initial) => [initial, () => {}] },
     "./voiceInput": { voiceInputAvailable: () => false },
-    "./VoiceScheduleModal": { VoiceScheduleModal: "VoiceScheduleModal" },
+    "./UpdatingNotice": { useUpdatingNotice: () => ({ open() {}, modal: null }) },
     "react-native": {
       Platform: { OS: "android" },
       View: "View",

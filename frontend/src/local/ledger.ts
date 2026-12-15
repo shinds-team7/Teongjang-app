@@ -6,7 +6,6 @@ import {
   characterLevel,
   characterScore,
   computeToday,
-  DEFAULT_DAYS,
   EVEN,
   fixedWeights,
   incomeDayIn,

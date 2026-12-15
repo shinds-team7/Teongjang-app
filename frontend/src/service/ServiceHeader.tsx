@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useUpdatingNotice } from "./UpdatingNotice";
 import { router, usePathname } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -55,20 +56,24 @@ export function ServiceHeader() {
     />
   );
 }
-/** AI 메이트(챗봇)로 간다. 처음이면 메이트 스타일 선택부터 뜬다 */
+/** AI 메이트 버튼. 3.0에서는 쉬는 중이라 "업데이트 중" 안내를 띄운다 */
 function ChatbotButton() {
   const guide = useGuideTarget("ai");
+  const paused = useUpdatingNotice("AI 메이트");
   return (
+    <>
+    {paused.modal}
     <Pressable
       ref={guide}
       accessibilityRole="button"
       accessibilityLabel="AI 메이트"
-      onPress={() => router.push("/chatbot")}
+      onPress={paused.open}
       hitSlop={6}
       style={styles.iconBtn}
     >
       <RobotIcon size={26} />
     </Pressable>
+    </>
   );
 }
 /** AI 메이트 버튼의 로봇 아이콘(테두리는 글자색, 얼굴 화면은 브랜드색) */

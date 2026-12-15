@@ -1,13 +1,11 @@
-import MemberCheck from "./MemberCheck";
 import { useDeviceLock } from "./DeviceLock";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { Linking, Platform, Pressable, Share, StyleSheet, View } from "react-native";
+import { router } from "expo-router";
+import { useRef, useState } from "react";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Button,
   Card,
-  ConfirmModal,
   Row,
   Screen,
   SwitchMark,
@@ -15,8 +13,6 @@ import {
 } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { colors } from "@/theme";
-import { ApiError, api, sessionGeneration } from "./api/client";
-import { getReferral, registerReferral } from "./coinApi";
 import { requestBudgetNotificationPermission, useBudgetNotificationStatus } from "./budgetNotification";
 import { APP_VERSION, SUPPORT_EMAIL } from "./config";
 import {
@@ -33,10 +29,6 @@ import {
 import { devToolsAvailable } from "./DevNotificationsScreen";
 import { markHomeGuidePending } from "./HomeGuide";
 import { useSession } from "./Session";
-import { ErrorNotice, Field } from "./ui";
-import { PROVIDER_NAME } from "./oauth";
-import type { Referral, User } from "./types";
-import { publishWallet } from "./wallet";
 /**
  * 앱 버전. 개발자 빌드(preview·development 채널)에서만 3초 안에 7번 누르면 숨은 개발자용 알림 원문 확인으로 간다.
  * 운영 앱에서는 눌러도 아무 일도 없다.
@@ -65,146 +57,10 @@ function VersionText() {
     </Pressable>
   );
 }
-/** 이메일, 그리고 카카오·Google 계정이면 어느 계정으로 로그인했는지 */
-export function AccountLine({ user }: { user: User }) {
-  const social =
-    user.provider === "kakao" || user.provider === "google"
-      ? `${PROVIDER_NAME[user.provider]} 계정으로 로그인 중`
-      : null;
-  return (
-    <>
-      <T style={{ marginTop: 8 }}>{user.email ?? social}</T>
-      {user.email && social && (
-        <T size={13} color={colors.textMuted} style={{ marginTop: 4 }}>
-          {social}
-        </T>
-      )}
-    </>
-  );
-}
-/** 내 추천 코드와 친구 코드 입력. 코인·상점은 캐릭터 홈 코인 칩 → 코인 내역의 상점 버튼으로만 들어간다. 코인 API가 없는 서버(1.4.0 이전)에서는 보이지 않는다 */
-function ReferralCard() {
-  const toast = useToast();
-  const [referral, setReferral] = useState<Referral>();
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  // 추천 코드는 평소에는 접어 두고 눌러서 펼친다
-  const [open, setOpen] = useState(false);
-  const lock = useRef(false);
-  const focus = useRef(0);
-  useFocusEffect(
-    useCallback(() => {
-      const seq = ++focus.current;
-      const generation = sessionGeneration();
-      const fresh = () =>
-        seq === focus.current && generation === sessionGeneration();
-      getReferral()
-        .then((r) => fresh() && setReferral(r))
-        .catch(() => {});
-      return () => {
-        ++focus.current;
-      };
-    }, []),
-  );
-  if (!referral) return null;
-  const share = async () => {
-    try {
-      await Share.share({
-        message: `텅장관리 앱에서 내 추천 코드 ${referral.code}를 입력하면 앱에서만 쓰는 코인 ${referral.rewardAmount}개를 받아요`,
-      });
-    } catch {
-      toast("공유하지 못했어요");
-    }
-  };
-  const register = async () => {
-    if (lock.current || !code.trim()) return;
-    lock.current = true;
-    const generation = sessionGeneration();
-    setBusy(true);
-    setError(undefined);
-    try {
-      const result = await registerReferral(code.trim());
-      if (generation !== sessionGeneration()) return;
-      publishWallet(result.wallet, generation);
-      setReferral((r) => r && { ...r, registered: true });
-      setCode("");
-      toast(`코인 ${result.amount}개를 받았어요`);
-    } catch (e) {
-      if (generation === sessionGeneration())
-        // 서버 문구는 두 경우를 한 줄로 말하므로(코드 확인 + 내 코드 불가), 입력한 코드에 맞는 쪽만 보여 준다
-        setError(
-          e instanceof ApiError && e.code === "REFERRAL_CODE_INVALID"
-            ? code.trim().toUpperCase() === referral.code.toUpperCase()
-              ? "내 코드는 등록할 수 없어요"
-              : "추천 코드를 확인해 주세요"
-            : e,
-        );
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  };
-  return (
-    <Card style={styles.group}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="추천 코드"
-        accessibilityState={{ expanded: open }}
-        aria-expanded={open}
-        onPress={() => setOpen(!open)}
-        style={styles.groupHead}
-      >
-        <T size={14} weight="700" color={colors.textSub} style={{ flex: 1 }}>
-          추천 코드
-        </T>
-        <Ionicons
-          name={open ? "chevron-up" : "chevron-down"}
-          size={20}
-          color={colors.textMuted}
-        />
-      </Pressable>
-      {open && (
-        <View style={styles.referral}>
-          <T size={22} weight="800" num selectable>
-            {referral.code}
-          </T>
-          <T size={13} color={colors.textMuted}>
-            친구가 코드를 입력하면 나와 친구가 코인 {referral.rewardAmount}개씩
-            받아요 (지금까지 {referral.invitedCount}명)
-          </T>
-          <Button label="추천 코드 공유" variant="soft" onPress={share} />
-          {!referral.registered && (
-            <View style={{ gap: 10, marginTop: 8 }}>
-              <Field
-                label="친구에게 받은 추천 코드"
-                value={code}
-                onChangeText={setCode}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                maxLength={12}
-              />
-              <ErrorNotice error={error} />
-              <Button
-                label={busy ? "등록 중이에요" : "추천 코드 등록"}
-                disabled={busy || !code.trim()}
-                onPress={register}
-              />
-            </View>
-          )}
-        </View>
-      )}
-    </Card>
-  );
-}
 export function MyScreen() {
   const deviceLock = useDeviceLock();
   const session = useSession();
   const toast = useToast();
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const lock = useRef(false);
-  const [error, setError] = useState<unknown>();
   // Turning it off cancels the scheduled reminder; the home screen reschedules when it is back on.
   const [remind, setRemind] = useSeedReminderSetting();
   // Same for the reminder to record; the service layout reschedules it.
@@ -217,26 +73,6 @@ export function MyScreen() {
   const [timeSheet, setTimeSheet] = useState(false);
   // 시트를 열 때마다 새로 만들어 저장하지 않은 선택이 남지 않게 한다
   const [timeSheetKey, setTimeSheetKey] = useState(0);
-  const logout = async () => {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    setConfirm(false);
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } catch {
-      toast("이 기기에서 로그아웃했어요. 다른 기기의 상태는 확인하지 못했어요");
-    } finally {
-      try {
-        await session.clear();
-        router.replace("/");
-      } catch (e) {
-        setError(e);
-      }
-      lock.current = false;
-      setBusy(false);
-    }
-  };
   return (
     <Screen>
       <Card style={styles.profile}>
@@ -245,12 +81,16 @@ export function MyScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <T size={17} weight="700">
-            내 계정
+            내 기기 가계부
           </T>
-          {session.user && <AccountLine user={session.user} />}
+          <T size={13} color={colors.textMuted} style={{ marginTop: 4 }}>
+            가입 없이 이 기기에만 저장돼요. 휴대폰을 바꾸거나 앱을 지우기 전에 백업해 주세요.
+          </T>
         </View>
       </Card>
-      <ReferralCard />
+      <Card style={styles.group}>
+        <Row first label="백업·복원" caption="암호를 건 파일로 기록 전체를 저장하고 되살려요" onPress={() => router.push("/backup")} />
+      </Card>
       {Platform.OS === "android" && (
         <Card style={styles.group}>
           <Row first label="앱 잠금"
@@ -386,15 +226,8 @@ export function MyScreen() {
           문의: {SUPPORT_EMAIL}
         </T>
       </View>
-      {session.user?.onboarded && <MemberCheck key={session.user.id} />}
-      <ErrorNotice error={error} />
       <Button
-        label="로그아웃"
-        disabled={busy}
-        onPress={() => setConfirm(true)}
-      />
-      <Button
-        label="계정 삭제"
+        label="모든 기록 지우기"
         style={styles.deleteAccount}
         onPress={() => router.push("/account/delete")}
       />
@@ -407,14 +240,6 @@ export function MyScreen() {
           onChange={setEntryTime}
         />
       )}
-      <ConfirmModal
-        visible={confirm}
-        title="로그아웃할까요?"
-        message="로그아웃하면 다시 로그인해야 기록을 볼 수 있어요. 연결되어 있으면 다른 기기에서도 로그아웃돼요"
-        confirmLabel="로그아웃"
-        onCancel={() => setConfirm(false)}
-        onConfirm={logout}
-      />
     </Screen>
   );
 }
@@ -429,8 +254,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   group: { padding: 0, overflow: "hidden" },
-  referral: { gap: 8, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 20 },
-  // 로그아웃 버튼(파랑 박스·흰 글자)과 같은 크기의 짙은 회색 박스
+  // 짙은 회색 박스(지우기는 되돌릴 수 없어서 눈에 띄지 않게)
   deleteAccount: { backgroundColor: "#4B5563" },
   groupHead: {
     flexDirection: "row",
