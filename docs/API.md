@@ -5,9 +5,17 @@
 
 3.0부터 외부 웹 연동 API와 서비스 키 인증을 제공하지 않는다.
 
+**3.0 기기 원장.** 3.0 앱은 서버를 부르지 않는다. `frontend/src/service/api/client.ts`의 `api(path, …)`가 같은 경로를 기기 원장 `frontend/src/local/router.ts`로 보내고, 원장은 이 문서·계약과 같은 모양으로 답한다(오류도 `{ code, message, fields? }`). 아래 서버 설명은 2.x 운영 서버와 기기 계산의 원본으로 남긴다([결정](decisions/2026-12-16-serverless-v3.md)). 3.0에서 달라지는 것:
+
+- 인증·토큰 없음: `/auth/*`, 소셜 로그인, `/referrals*`, `/client-errors`, 웹 연동 경로는 앱이 부르지 않는다. `GET /me`는 기기 사용자 하나를 돌려주고, 처음 부를 때 시작 선물 500코인을 준다.
+- `DELETE /me`: 기기의 모든 기록을 지운다(다시 시작하면 새 사용자).
+- 쉬는 경로: `POST /chat/messages`, `POST /transactions/statement-import`는 `UPDATING` 오류로 답하고 화면은 "업데이트 중이에요" 안내만 띄운다.
+- 기기 전용 `POST /coins/ad-reward` `{ requestId }` → `CoinWallet`(광고 SDK 보상 이벤트 뒤 10코인, 하루 3번, 같은 `requestId`는 한 번). 서버의 AdMob SSV 콜백을 대신한다. 계약 파일에는 없다(기기 안에서만 쓰는 경로).
+- `Idempotency-Key`는 기기 원장도 같은 규칙으로 지킨다. 요청 하나는 한 번에 저장하고 실패하면 되돌린다.
+
 ## 공통
 
-- Base URL: `${EXPO_PUBLIC_API_URL}/api/v1` (예: `https://api.example.com/api/v1`, 로컬 `http://localhost:8080/api/v1`)
+- Base URL(2.x 서버): `${EXPO_PUBLIC_API_URL}/api/v1` (예: `https://api.example.com/api/v1`, 로컬 `http://localhost:8080/api/v1`)
 - 요청·응답은 JSON(UTF-8). 인증이 필요한 요청은 `Authorization: Bearer <accessToken>`.
 - **금액은 원 단위 정수**(`long`). 소수·문자열 금액 금지. 거래 금액은 항상 양수이고 부호는 `type`으로 구분한다.
 - 날짜 `YYYY-MM-DD`, 일시 ISO-8601 offset 포함(`2026-10-13T12:32:00+09:00`). 서버의 "오늘"은 `Asia/Seoul` 기준.

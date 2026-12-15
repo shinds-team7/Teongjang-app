@@ -165,6 +165,8 @@
 
 - [ ] #454 Android 기기 즐겨찾기·반복 거래·한도. #453 새 빌드에 포함하고 재실행·중복 수신 확인.
 
+- [ ] #PRNUM 3.0 서버 없는 앱(기기 원장·암호화 백업·가입 제거·AI 메이트/PDF 업데이트 중 안내). **새 Android 빌드 필요**(3.0.0, `useSQLCipher`·runtimeVersion 변경이라 2.x 설치본에 원격 업데이트로 가지 않음). 순서: 내부/비공개 테스트 트랙 빌드 → 실기기에서 첫 시작·기록·재시작·백업 저장·다른 기기 복원·모든 기록 지우기·카드 알림 자동 기록·광고 보상 확인 → 프로덕션. 그다음 2.x 서버 종료 30일 전 공지(약관 제6조) → 종료일에 서버 DB 삭제. AdMob 콘솔 SSV 콜백 URL은 서버 종료 때 비운다. iOS는 SQLCipher 빌드 확인 후. 위 #445~#454 시제품 항목은 이 PR이 대체한다.
+
 ## 5. 참고(자주 바뀌지 않는 정보)
 
 ### 5-1. 따로 챙길 것(저장소에 없음)
@@ -193,7 +195,7 @@ npx tsc --noEmit && npx expo lint && npm run test:unit
 npx playwright test     # 로컬 백엔드(8080)와 웹(8081)을 먼저 띄운 뒤 실행
 ```
 
-- **로컬 E2E용 웹 빌드는 로컬 API로, 캐시를 지우고 만든다**: `EXPO_PUBLIC_API_URL=http://localhost:8080 EXPO_NO_DOTENV=1 npx expo export -p web -c`. 운영 주소가 박힌 번들로 E2E를 돌리면 운영에 테스트 계정이 생긴다(10-21·10-29에 발생). E2E는 시작 전에 앱 요청 주소가 로컬이 아니면 중단한다.
+- **3.0부터 E2E는 API 서버가 필요 없다**: `npx expo export -p web --clear` → `npx serve -s dist -l 8081` → `npx playwright test`. 아래는 2.x 기록이다. **로컬 E2E용 웹 빌드는 로컬 API로, 캐시를 지우고 만든다**: `EXPO_PUBLIC_API_URL=http://localhost:8080 EXPO_NO_DOTENV=1 npx expo export -p web -c`. 운영 주소가 박힌 번들로 E2E를 돌리면 운영에 테스트 계정이 생긴다(10-21·10-29에 발생). E2E는 시작 전에 앱 요청 주소가 로컬이 아니면 중단한다.
 - 로컬 `backend/build/localdb`의 H2 파일은 마이그레이션 번호가 바뀌면 체크섬이 어긋난다. 이때는 `--spring.datasource.url=jdbc:h2:mem:e2e;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1`로 메모리 DB를 쓴다.
 - 운영 웹 빌드는 `frontend/.env.production`, 앱 빌드·원격 업데이트는 EAS 환경변수(`preview`·`production`의 `EXPO_PUBLIC_API_URL`)를 쓴다. 확인은 `npx eas-cli@latest env:list --environment production`.
 - API CORS는 서버 `.env`의 `CORS_ORIGINS`로 정한다. 웹 주소를 더할 때는 `OAUTH_ALLOWED_REDIRECT_URIS`에도 `…/oauth/callback`을 더하고 `/opt/flexable`에서 `docker compose up -d`로 컨테이너를 다시 만든다(`restart`는 `.env`를 다시 읽지 않는다).
