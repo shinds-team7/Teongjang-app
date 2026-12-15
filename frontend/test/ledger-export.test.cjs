@@ -34,3 +34,42 @@ test("member export rejects every mismatch, duplicate, unsafe amount and incompa
     assert.throws(() => api.verifyMemberTotals(copy));
   }
 });
+
+test("staging checks Seoul month boundaries, category references, cancellation and corruption", async () => {
+  const { DatabaseSync } = require("node:sqlite");
+  const source = fs.readFileSync(require.resolve("../src/service/memberStaging.ts"), "utf8");
+  const js = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const staging = {};
+  require("node:vm").compileFunction(js, ["exports", "require"])(staging, () => api);
+  const data = structuredClone(sample);
+  data.dailyBudgets = [];
+  data.transactions.forEach((row, index) => {
+    row.categoryId = row.id;
+    data.categories.push({ id: row.id, type: row.type });
+    row.occurredAt = index ? "2026-12-31T15:00:00Z" : "2026-12-31T14:59:59Z";
+  });
+  async function check(value, current, corrupt = false) {
+    const db = new DatabaseSync(":memory:");
+    try {
+      const result = await staging.stageMember({
+        execAsync: sql => db.exec(sql),
+        withTransactionAsync: task => task(),
+        runAsync: (sql, ...args) => db.prepare(sql).run(...args),
+        getAllAsync(sql) {
+          const rows = db.prepare(sql).all();
+          if (corrupt && sql.includes("SUM")) rows[0].amount++;
+          return rows;
+        },
+      }, value, current);
+      assert.deepEqual(db.prepare("SELECT month FROM staged ORDER BY id").all().map(r => r.month), ["2026-12", "2027-01"]);
+      return result;
+    } finally { db.close(); }
+  }
+  assert.deepEqual(await check(data, () => true), data.totals);
+  await assert.rejects(check(data, () => true, true), /Monthly totals/);
+  await assert.rejects(check({ ...data, categories: [] }, () => true), /Unknown category/);
+  let steps = 0;
+  await assert.rejects(check(data, () => ++steps < 4), /Session changed/);
+});

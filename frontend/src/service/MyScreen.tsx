@@ -1,3 +1,4 @@
+import MemberCheck from "./MemberCheck";
 import { useDeviceLock } from "./DeviceLock";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
@@ -385,6 +386,7 @@ export function MyScreen() {
           문의: {SUPPORT_EMAIL}
         </T>
       </View>
+      {session.user?.onboarded && <MemberCheck key={session.user.id} />}
       <ErrorNotice error={error} />
       <Button
         label="로그아웃"
