@@ -1,6 +1,6 @@
 import { guessCategoryName } from "../receiptImport/guessCategory";
 import { normalizeTitle } from "../receiptImport/review";
-import { isPaymentMessage, isWallet, paymentSourceName, parsePaymentNotice } from "./sources";
+import { isAdNotice, isPaymentMessage, isWallet, paymentSourceName, parsePaymentNotice } from "./sources";
 import type { PaymentNotice } from "./native";
 
 export type PaymentBody = {
@@ -120,7 +120,7 @@ export async function importPaymentNotices(
   for (const notice of notices) {
     if (!deps.current()) break;
     // Clear explicitly labelled ads left in the queue by older native builds.
-    if (!notice.prepared && /[(（]\s*광고\s*[)）]/.test(notice.title + "\n" + notice.body)) {
+    if (!notice.prepared && (isAdNotice(notice) || /[(（]\s*광고\s*[)）]/.test(notice.title + "\n" + notice.body))) {
       await deps.acknowledge(notice.id);
       continue;
     }
