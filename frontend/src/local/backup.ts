@@ -1,0 +1,95 @@
+// Encrypted backup file of the whole on-device ledger.
+// File = "TJL3" + salt(16) + nonce(12) + AES-256-GCM(JSON {v:1, rows}); key = PBKDF2-SHA256(password, salt, 600k).
+// The password never leaves the device and is not stored; a lost password means the file cannot be opened.
+import { gcm } from "@noble/ciphers/aes.js";
+import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { C } from "./ledger";
+import type { Change } from "./store";
+
+const HEADER = utf8ToBytes("TJL3");
+export const BACKUP_LIMIT = 32 * 1024 * 1024;
+const COLLECTIONS = new Set<string>([...Object.values(C), "seq"]);
+const ROW_LIMIT = 500_000;
+
+export class BackupError extends Error {
+  constructor(public reason: "password" | "file" | "size") {
+    super(reason);
+  }
+}
+
+/** Rows a backup may hold: known collections, short string ids, plain JSON values. */
+export function validateRows(rows: unknown): Change[] {
+  if (!Array.isArray(rows) || rows.length > ROW_LIMIT) throw new BackupError("file");
+  const seen = new Set<string>();
+  return rows.map((r) => {
+    if (!r || typeof r !== "object") throw new BackupError("file");
+    const { col, id, value } = r as Record<string, unknown>;
+    if (typeof col !== "string" || !COLLECTIONS.has(col) || typeof id !== "string" || !id || id.length > 200)
+      throw new BackupError("file");
+    if (value === null || value === undefined || (typeof value !== "object" && typeof value !== "number"))
+      throw new BackupError("file");
+    const key = col + "\u0000" + id;
+    if (seen.has(key)) throw new BackupError("file");
+    seen.add(key);
+    return { col, id, value };
+  });
+}
+
+export function checkPassword(password: string) {
+  return password.trim().length >= 10 && password.length <= 128;
+}
+
+async function derive(password: string, salt: Uint8Array) {
+  if (!checkPassword(password)) throw new BackupError("password");
+  return pbkdf2Async(sha256, utf8ToBytes(password), salt, { c: 600_000, dkLen: 32, asyncTick: 10 });
+}
+
+export async function sealBackup(rows: Change[], password: string, random: (n: number) => Promise<Uint8Array>) {
+  const plain = utf8ToBytes(JSON.stringify({ v: 1, rows: validateRows(rows) }));
+  if (plain.length + 48 > BACKUP_LIMIT) throw new BackupError("size");
+  const salt = await random(16);
+  const nonce = await random(12);
+  const key = await derive(password, salt);
+  try {
+    return concatBytes(HEADER, salt, nonce, gcm(key, nonce, HEADER).encrypt(plain));
+  } finally {
+    key.fill(0);
+    plain.fill(0);
+  }
+}
+
+export async function unsealBackup(file: Uint8Array, password: string): Promise<Change[]> {
+  if (file.length > BACKUP_LIMIT) throw new BackupError("size");
+  if (file.length < 50 || !HEADER.every((v, i) => file[i] === v)) throw new BackupError("file");
+  const key = await derive(password, file.slice(4, 20));
+  let plain: Uint8Array;
+  try {
+    plain = gcm(key, file.slice(20, 32), HEADER).decrypt(file.slice(32));
+  } catch {
+    // A wrong password and a damaged file look the same to AES-GCM.
+    throw new BackupError("password");
+  } finally {
+    key.fill(0);
+  }
+  try {
+    let data: unknown;
+    try {
+      data = JSON.parse(new TextDecoder().decode(plain));
+    } catch {
+      throw new BackupError("file");
+    }
+    if (!data || typeof data !== "object" || (data as { v?: unknown }).v !== 1) throw new BackupError("file");
+    const rows = validateRows((data as { rows?: unknown }).rows);
+    if (!rows.some((r) => r.col === C.single && r.id === "profile")) throw new BackupError("file");
+    return rows;
+  } finally {
+    plain.fill(0);
+  }
+}
+
+/** How many transactions a backup holds (shown before replacing). */
+export function countTransactions(rows: Change[]) {
+  return rows.filter((r) => r.col === C.transactions).length;
+}

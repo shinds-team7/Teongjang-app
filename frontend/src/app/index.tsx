@@ -27,6 +27,7 @@ export default function Start() {
         </T>
         <View style={{ alignSelf: "stretch", gap: 10, marginTop: 30 }}>
           <Button label="시작하기" onPress={() => router.push("/onboarding")} />
+          <Button label="백업 파일로 복원하기" variant="ghost" onPress={() => router.push("/backup")} />
           <T size={12} color={colors.textMuted} style={{ textAlign: "center", lineHeight: 18, marginTop: 6 }}>
             시작하면 이용약관과 개인정보처리방침에 동의하는 것으로 봐요.{"\n"}만 14세 이상만 이용할 수 있어요.
           </T>

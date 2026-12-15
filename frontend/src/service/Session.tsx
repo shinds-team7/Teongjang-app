@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { importRows, type Change } from "@/local";
 import { api, bumpSession, sessionGeneration } from "./api/client";
 import { writeStorage } from "./storage";
 import type { User } from "./types";
@@ -26,6 +27,8 @@ type Session = {
   revision: number;
   /** Deletes every record on this device and starts over. */
   clear: () => Promise<void>;
+  /** Replaces every record with rows from a verified backup file. */
+  restore: (rows: Change[]) => Promise<void>;
   refreshUser: () => Promise<void>;
   retry: () => void;
   invalidate: () => void;
@@ -81,6 +84,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser(value);
     bump((x) => x + 1);
   }, []);
+  const restore = useCallback(async (rows: Change[]) => {
+    bumpSession();
+    clearPending();
+    await importRows(rows);
+    const value = await api<User>("/me");
+    userId.current = value.id;
+    setUser(value);
+    bump((x) => x + 1);
+  }, []);
   return (
     <Ctx.Provider
       value={{
@@ -89,6 +101,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         error,
         revision,
         clear,
+        restore,
         refreshUser,
         retry: () => {
           setReady(false);
