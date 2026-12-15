@@ -9,9 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { importRows, type Change } from "@/local";
+import { importRows, ledgerIsEmpty, type Change } from "@/local";
+import { Platform } from "react-native";
 import { api, bumpSession, sessionGeneration } from "./api/client";
 import { writeStorage } from "./storage";
+import { forgetLegacyToken, moveLegacyAccount, type LegacyResult } from "./legacyMigration";
+import { WEB_APP_ENABLED } from "./WebPublicOnly";
 import type { User } from "./types";
 import { clearBudgetNotification } from "./budgetNotification";
 import { hideWidget } from "./widgetNative";
@@ -24,6 +27,8 @@ type Session = {
   user: User | null;
   ready: boolean;
   error: unknown;
+  /** The one-time 2.x account move at start ("failed": the old server could not be read; tried again on retry). */
+  legacy: LegacyResult;
   revision: number;
   /** Deletes every record on this device and starts over. */
   clear: () => Promise<void>;
@@ -40,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<unknown>();
   const [revision, bump] = useState(0);
   const [attempt, retryAttempt] = useState(0);
+  const [legacy, setLegacy] = useState<LegacyResult>("none");
   const userId = useRef<number | null>(null);
   const refreshUser = useCallback(async () => {
     const started = sessionGeneration();
@@ -51,8 +57,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let alive = true;
     (async () => {
-      // 2.x kept a login token here; 3.0 has no account, so drop it once (it is no longer used anywhere).
-      await writeStorage("flexable.service.token", null).catch(() => {});
+      // The public website (no web app) never opens a ledger in the browser.
+      if (Platform.OS === "web" && !WEB_APP_ENABLED) {
+        if (alive) setReady(true);
+        return;
+      }
+      // 2.x kept a login token here. On the phone, 3.0 uses it once to move that account into this device.
+      if (Platform.OS === "web") await forgetLegacyToken();
+      else {
+        const result = await moveLegacyAccount({
+          ledgerIsEmpty,
+          replace: importRows,
+        }).catch((): LegacyResult => "failed");
+        if (alive) setLegacy(result);
+      }
       try {
         const value = await api<User>("/me");
         if (!alive) return;
@@ -101,6 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         user,
         ready,
         error,
+        legacy,
         revision,
         clear,
         restore,

@@ -64,7 +64,7 @@ npm run check:api                          # 프론트 타입이 docs/contracts/
 npx tsc --noEmit
 npx expo lint
 npm run test:unit                          # 단위 테스트(test/*.test.cjs, 기기 계산의 정책 예시 포함)
-npx expo export -p web                     # 웹 빌드
+EXPO_PUBLIC_WEB_APP=1 npx expo export -p web   # E2E용 웹 빌드(앱 화면 전체). 배포 웹은 공개 페이지만
 npx playwright test                        # 웹 빌드(dist)를 8081에 띄운 뒤(npx serve -s dist -l 8081)
 
 # 백엔드 (backend/)
@@ -76,5 +76,5 @@ npx playwright test                        # 웹 빌드(dist)를 8081에 띄운 
 ## 하지 않는 것
 
 - 운영 DB 접속·수정, 서버 `.env`·JWT 비밀키 변경
-- 배포 명령 실행(EAS production 게시·빌드 제출, `deploy.sh`) — 사람이 직접 한다
+- 운영자 요청 없는 프로덕션 출시(Play 프로덕션 트랙 승격, production 채널 원격 업데이트 게시, 서버 `deploy.sh`). EAS 빌드와 Play 테스트 트랙(내부·비공개) 제출은 AI도 실행한다(2026-12-16 운영자 결정)
 - `frontend/ios/`, `frontend/android/` 직접 편집(자동 생성 폴더)

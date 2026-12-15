@@ -110,7 +110,8 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx expo export -p web
+          # 배포 웹은 공개 페이지만 연다. E2E는 앱 화면 전체를 웹으로 켠 빌드로 돌린다.
+          EXPO_PUBLIC_WEB_APP=1 npx expo export -p web
       - name: Playwright 브라우저 설치
         working-directory: frontend
         run: npx playwright install --with-deps chromium

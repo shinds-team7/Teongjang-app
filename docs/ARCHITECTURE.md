@@ -33,9 +33,9 @@ docs/                     API 계약, 기능 기준표, 운영 인수인계, Pla
 
 | 바뀐 것 | 반영 방법 |
 |---|---|
-| 웹 | `main`에 머지하면 Vercel이 자동 배포 |
+| 웹(공개 페이지만: 개인정보처리방침·약관·고객지원·기록 삭제 안내·`app-version.json`) | `main`에 머지하면 Vercel이 자동 배포 |
 | 앱 JS·이미지 | EAS 원격 업데이트(새 설치 없이 반영) |
 | 앱 네이티브(패키지, `app.json` 권한·아이콘·플러그인, SDK) | `app.json` `version`을 올리고 새 빌드 → Play 업로드 |
 | 백엔드 | 3.0 앱은 쓰지 않는다. 2.x 운영 서버가 남아 있는 동안만 `backend/deploy/deploy.sh` |
 
-절차와 주의점은 [HANDOFF.md](HANDOFF.md) §4·§5. 배포 명령은 사람이 직접 실행한다.
+절차와 주의점은 [HANDOFF.md](HANDOFF.md) §4·§5. EAS 빌드와 Play 테스트 트랙 제출은 AI도 실행하고, 프로덕션 출시는 운영자가 요청할 때만 한다.

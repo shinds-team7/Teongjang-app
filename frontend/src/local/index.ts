@@ -20,5 +20,11 @@ export function importRows(rows: Change[]) {
   return store.replaceAll(rows);
 }
 
+/** True while nothing was set up or recorded on this device (a fresh install or after wiping). */
+export async function ledgerIsEmpty() {
+  const rows = await store.snapshot();
+  return !rows.some((r) => (r.col === "single" && r.id === "settings") || r.col === "transactions" || r.col === "plans");
+}
+
 export { LocalError } from "./errors";
 export type { Change } from "./store";
