@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from "react";
+import { Alert, View } from "react-native";
+import { router } from "expo-router";
+import { Button, Card, Screen, T } from "@/components/ui";
+import { colors } from "@/theme";
+import { Field } from "./ui";
+import { useDeviceLock } from "./DeviceLock";
+import { quickEntry } from "./quickEntry";
+import { readMonth, removeRecord, saveRecord, type RecordRow } from "./deviceRecords.android";
+
+const today = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+const money = (n: number) => n.toLocaleString("ko-KR") + "원";
+
+export default function DeviceLedger({ onMember }: { onMember: () => void }) {
+  const [month, setMonth] = useState(() => today().slice(0, 7));
+  const [rows, setRows] = useState<RecordRow[]>();
+  const [line, setLine] = useState("");
+  const [kind, setKind] = useState<RecordRow["kind"]>("EXPENSE");
+  const [editing, setEditing] = useState<RecordRow>();
+  const [error, setError] = useState("");
+  const [revision, reload] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const lock = useDeviceLock();
+  const entry = quickEntry(line, today(), editing?.date);
+  useEffect(() => {
+    let live = true;
+    readMonth(month).then(data => { if (live) setRows(data); })
+      .catch(() => { if (live) setError("기기 기록을 열 수 없어요. 앱을 삭제하지 말고 다시 시도해 주세요."); });
+    return () => { live = false; };
+  }, [month, revision]);
+
+  function refresh() {
+    setRows(undefined);
+    setError("");
+    reload(n => n + 1);
+  }
+  function reset() {
+    setEditing(undefined);
+    setLine("");
+    setKind("EXPENSE");
+  }
+  async function write(action: () => Promise<void>, target = month) {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    try {
+      await action();
+      reset();
+      setMonth(target);
+      refresh();
+    } catch {
+      setError("저장하지 못했어요. 기기 저장 공간을 확인해 주세요.");
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+  function move(delta: number) {
+    const date = new Date(month + "-01T00:00:00Z");
+    date.setUTCMonth(date.getUTCMonth() + delta);
+    refresh();
+    setMonth(date.toISOString().slice(0, 7));
+  }
+  const total = (type: RecordRow["kind"]) =>
+    (rows ?? []).reduce((n, r) => n + (r.kind === type ? r.amount : 0), 0);
+  return (
+    <Screen>
+      <T weight="800" size={26}>내 기기 가계부</T>
+      <T color={colors.textMuted}>이 기기에만 저장돼요. 앱을 삭제하면 기록도 사라져요. 기존 회원 기록과 합쳐지지 않아요.</T>
+      <Card>
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {(["EXPENSE", "INCOME"] as const).map(type =>
+              <Button key={type} label={type === "EXPENSE" ? "지출" : "수입"}
+                variant={kind === type ? "primary" : "neutral"} disabled={busy}
+                onPress={() => setKind(type)} style={{ flex: 1 }} />)}
+          </View>
+          <Field label={editing ? "기록 수정" : "한 줄로 기록하기"} placeholder="어제 점심 8500"
+            value={line} onChangeText={setLine} editable={!busy} maxLength={64} />
+          <T>{entry && !entry.planned ? [entry.date, entry.title, money(entry.amount)].join(" · ")
+            : entry?.planned ? "오늘까지의 거래를 적어 주세요." : "항목과 금액 사이에 한 칸을 띄워 주세요."}</T>
+          <Button label={editing ? "수정 완료" : "기기에 저장"} disabled={busy || !rows || !entry || entry.planned}
+            onPress={() => {
+              const parsed = quickEntry(line, today(), editing?.date);
+              if (!parsed || parsed.planned) return;
+              const { date, title, amount } = parsed;
+              void write(() => saveRecord({ date, title, amount, kind }, editing?.id), date.slice(0, 7));
+            }} />
+          {editing && <Button label="수정 취소" variant="ghost" onPress={reset} disabled={busy} />}
+        </View>
+      </Card>
+      {!!error && <><T accessibilityRole="alert">{error}</T><Button label="다시 읽기" onPress={refresh} /></>}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Button label="이전 달" variant="ghost" disabled={busy || !!editing} onPress={() => move(-1)} />
+        <T weight="800">{month}</T>
+        <Button label="다음 달" variant="ghost" disabled={busy || !!editing || month >= today().slice(0, 7)} onPress={() => move(1)} />
+      </View>
+      {rows && <T weight="700">수입 {money(total("INCOME"))} · 지출 {money(total("EXPENSE"))}</T>}
+      {rows?.length === 0 && <T>이 달에는 기록이 없어요.</T>}
+      {rows?.map(row => <Card key={row.id}>
+        <T color={colors.textMuted}>{row.date} · {row.kind === "INCOME" ? "수입" : "지출"}</T>
+        <T weight="700" size={18}>{row.title}  {money(row.amount)}</T>
+        <View style={{ flexDirection: "row" }}>
+          <Button label="수정" variant="ghost" disabled={busy || !!line} onPress={() => {
+            setEditing(row); setKind(row.kind); setLine(row.title + " " + row.amount);
+          }} />
+          <Button label="삭제" variant="ghost" disabled={busy || !!line} onPress={() =>
+            Alert.alert("기록을 삭제할까요?", row.title + " " + money(row.amount), [
+              { text: "취소", style: "cancel" },
+              { text: "삭제", style: "destructive", onPress: () => void write(() => removeRecord(row.id)) },
+            ])} />
+        </View>
+      </Card>)}
+      <Button label={lock.enabled ? "앱 잠금 해제" : "앱 잠금 설정"} variant="neutral" disabled={lock.busy} onPress={() => void lock.toggle()} />
+      <Button label="기존 회원 기록 열기" variant="neutral" onPress={onMember} disabled={busy} />
+      <Button label="개인정보처리방침" variant="ghost" onPress={() => router.push("/privacy")} />
+      <Button label="이용약관" variant="ghost" onPress={() => router.push("/terms")} />
+    </Screen>
+  );
+}

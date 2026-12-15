@@ -1,0 +1,63 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { DatabaseSync } = require("node:sqlite");
+const ts = require("typescript");
+const fs = require("node:fs");
+
+// SQLite runs real DDL and CRUD. Cipher availability and OS keychain are simulated.
+function setup(cipher = true, pages = 0) {
+  const db = new DatabaseSync(":memory:");
+  const calls = [];
+  const native = {
+    async getFirstAsync(sql) {
+      if (sql === "PRAGMA cipher_version") return cipher ? { cipher_version: "4" } : null;
+      if (sql === "PRAGMA page_count") return { page_count: pages };
+      throw Error("unexpected query");
+    },
+    async execAsync(sql) {
+      if (sql.startsWith("PRAGMA key")) { calls.push("key"); return; }
+      calls.push("schema");
+      db.exec(sql);
+    },
+    async runAsync(sql, ...args) { return db.prepare(sql).run(...args); },
+    async getAllAsync(sql, ...args) { return db.prepare(sql).all(...args); },
+    async closeAsync() { db.close(); },
+  };
+  const modules = {
+    "expo-sqlite": { openDatabaseAsync: async () => native },
+    "expo-crypto": { getRandomBytesAsync: async n => new Uint8Array(n) },
+    "expo-secure-store": {
+      getItemAsync: async () => null,
+      setItemAsync: async () => calls.push("store"),
+    },
+  };
+  const api = {};
+  const source = fs.readFileSync(require.resolve("../src/service/deviceRecords.android.ts"), "utf8");
+  const js = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  require("node:vm").runInNewContext(js, { exports: api, require: name => modules[name] });
+  return { api, calls };
+}
+
+test("no writes without cipher or when an existing ledger lost its key", async () => {
+  for (const { api, calls } of [setup(false), setup(true, 1)]) {
+    await assert.rejects(api.readMonth("2026-12"));
+    assert.deepEqual(calls, []);
+  }
+});
+test("one initialization, month boundaries, amount checks and CRUD", async () => {
+  const { api, calls } = setup();
+  const record = { date: "2026-12-31", title: "Sam's", amount: 7000, kind: "EXPENSE" };
+  await Promise.all([api.readMonth("2026-12"), api.saveRecord(record)]);
+  assert.deepEqual(calls, ["store", "key", "schema"]);
+  await assert.rejects(api.saveRecord({ ...record, amount: 0 }));
+  const [row] = await api.readMonth("2026-12");
+  assert.equal(row.title, record.title);
+  await api.saveRecord({ ...record, date: "2027-01-01", kind: "INCOME" }, row.id);
+  assert.equal((await api.readMonth("2026-12")).length, 0);
+  assert.equal((await api.readMonth("2027-01"))[0].kind, "INCOME");
+  await api.removeRecord(row.id);
+  assert.equal((await api.readMonth("2027-01")).length, 0);
+  await assert.rejects(api.saveRecord(record, row.id));
+});

@@ -1,6 +1,8 @@
 import { Redirect, router } from "expo-router";
 import { Image, Linking, Platform, Pressable, ScrollView, View } from "react-native";
-import { T } from "@/components/ui";
+import DeviceLedger from "@/service/DeviceLedger";
+import { useState } from "react";
+import { Button, T } from "@/components/ui";
 import { EmailButton, GoogleButton, KakaoButton } from "@/service/OAuthButtons";
 import { useSession } from "@/service/Session";
 import { useSocialLogin } from "@/service/useSocialLogin";
@@ -10,8 +12,11 @@ import { colors } from "@/theme";
 const DEMO_URL = "https://flexable-web-delta.vercel.app/m";
 export default function Start() {
   const s = useSession();
+  const [member, setMember] = useState(false);
   const { busy, start: social } = useSocialLogin();
   if (!s.ready) return <Loading />;
+  if (Platform.OS === "android" && !member && !s.user && !s.error)
+    return <DeviceLedger onMember={() => setMember(true)} />;
   if (s.error) return <ErrorNotice error={s.error} retry={s.retry} />;
   if (s.user)
     return <Redirect href={s.user.onboarded ? "/home" : "/onboarding"} />;
@@ -43,6 +48,7 @@ export default function Start() {
         <View style={{ alignSelf: "stretch", gap: 10, marginTop: 30 }}>
           {Platform.OS !== "ios" && (
             <>
+              {member && <Button label="기기 가계부로 돌아가기" variant="neutral" onPress={() => setMember(false)} />}
               <KakaoButton
                 busy={busy === "kakao"}
                 disabled={busy !== null}

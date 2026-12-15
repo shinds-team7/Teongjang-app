@@ -25,6 +25,7 @@
       }
     },
     "android": {
+      "allowBackup": false,
       "package": "com.flexable.app",
       "adaptiveIcon": {
         "backgroundColor": "#0046FF",
@@ -51,6 +52,7 @@
     },
     "scheme": "flexable",
     "plugins": [
+      ["expo-sqlite", { "android": { "useSQLCipher": true } }],
       "./plugins/withIosLocalFeatures",
       "expo-router",
       "expo-font",

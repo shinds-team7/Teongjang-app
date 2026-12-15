@@ -1,0 +1,59 @@
+import { getRandomBytesAsync } from "expo-crypto";
+import * as SecureStore from "expo-secure-store";
+import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
+
+const keyName = "flexable.ledger.key.v1";
+let opening: Promise<SQLiteDatabase> | undefined;
+
+async function open() {
+  const db = await openDatabaseAsync("device-ledger.db", { useNewConnection: true });
+  try {
+    const cipher = await db.getFirstAsync<{ cipher_version: string }>("PRAGMA cipher_version");
+    if (!cipher?.cipher_version) throw new Error("Encryption unavailable");
+    let key = await SecureStore.getItemAsync(keyName);
+    if (!key) {
+      // Never replace a missing key for an existing encrypted database.
+      const state = await db.getFirstAsync<{ page_count: number }>("PRAGMA page_count");
+      if (state?.page_count !== 0) throw new Error("Key missing");
+      key = Array.from(await getRandomBytesAsync(32), b => b.toString(16).padStart(2, "0")).join("");
+      await SecureStore.setItemAsync(keyName, key);
+    }
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error("Invalid key");
+    await db.execAsync("PRAGMA key = '" + key + "';");
+    await db.execAsync(`CREATE TABLE IF NOT EXISTS records (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,
+      title TEXT NOT NULL,
+      amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 999999999999),
+      kind TEXT NOT NULL CHECK(kind IN ('EXPENSE','INCOME'))
+    );
+    CREATE INDEX IF NOT EXISTS records_by_day ON records(date,id);`);
+    return db;
+  } catch (error) {
+    await db.closeAsync();
+    throw error;
+  }
+}
+
+function database() {
+  return opening ??= open().catch(error => { opening = undefined; throw error; });
+}
+
+export type RecordRow = { id: number; date: string; title: string; amount: number; kind: "EXPENSE" | "INCOME" };
+
+export async function readMonth(month: string) {
+  return (await database()).getAllAsync<RecordRow>(
+    "SELECT * FROM records WHERE date BETWEEN ? AND ? ORDER BY date DESC,id DESC", month + "-01", month + "-31");
+}
+
+export async function saveRecord(row: Omit<RecordRow, "id">, id?: number) {
+  const db = await database();
+  const args = [row.date, row.title, row.amount, row.kind];
+  if (id == null) await db.runAsync("INSERT INTO records(date,title,amount,kind) VALUES (?,?,?,?)", ...args);
+  else if (!(await db.runAsync("UPDATE records SET date=?,title=?,amount=?,kind=? WHERE id=?", ...args, id)).changes)
+    throw new Error("Missing record");
+}
+
+export async function removeRecord(id: number) {
+  await (await database()).runAsync("DELETE FROM records WHERE id=?", id);
+}
