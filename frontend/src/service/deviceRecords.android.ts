@@ -57,3 +57,25 @@ export async function saveRecord(row: Omit<RecordRow, "id">, id?: number) {
 export async function removeRecord(id: number) {
   await (await database()).runAsync("DELETE FROM records WHERE id=?", id);
 }
+
+export async function allRecords() {
+  return (await database()).getAllAsync<RecordRow>("SELECT * FROM records ORDER BY id");
+}
+
+// Keep the keyed connection. The UI blocks edits for the duration of the restore.
+export async function restoreRecords(rows: RecordRow[]) {
+  const db = await database();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM records");
+    for (const row of rows) {
+      await db.runAsync("INSERT INTO records(id,date,title,amount,kind) VALUES (?,?,?,?,?)",
+        row.id, row.date, row.title, row.amount, row.kind);
+    }
+    const check = await db.getAllAsync<RecordRow>("SELECT * FROM records ORDER BY id");
+    const sorted = [...rows].sort((a, b) => a.id - b.id);
+    if (check.length !== sorted.length || check.some((r, i) => {
+      const e = sorted[i];
+      return r.id !== e.id || r.date !== e.date || r.title !== e.title || r.amount !== e.amount || r.kind !== e.kind;
+    })) throw new Error("Restore mismatch");
+  });
+}

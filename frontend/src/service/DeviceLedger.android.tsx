@@ -3,6 +3,7 @@ import { Alert, View } from "react-native";
 import { router } from "expo-router";
 import { Button, Card, Screen, T } from "@/components/ui";
 import { colors } from "@/theme";
+import BackupPanel from "./BackupPanel.android";
 import { Field } from "./ui";
 import { useDeviceLock } from "./DeviceLock";
 import { quickEntry } from "./quickEntry";
@@ -21,6 +22,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   const [revision, reload] = useState(0);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
+  const [backup, setBackup] = useState(false);
   const lock = useDeviceLock();
   const entry = quickEntry(line, today(), editing?.date);
   useEffect(() => {
@@ -64,10 +66,11 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
   }
   const total = (type: RecordRow["kind"]) =>
     (rows ?? []).reduce((n, r) => n + (r.kind === type ? r.amount : 0), 0);
+  if (backup) return <BackupPanel close={() => { refresh(); setBackup(false); }} />;
   return (
     <Screen>
       <T weight="800" size={26}>내 기기 가계부</T>
-      <T color={colors.textMuted}>이 기기에만 저장돼요. 앱을 삭제하면 기록도 사라져요. 기존 회원 기록과 합쳐지지 않아요.</T>
+      <T color={colors.textMuted}>이 기기에만 저장돼요. 앱을 삭제하기 전에 백업해 주세요. 기존 회원 기록과 합쳐지지 않아요.</T>
       <Card>
         <View style={{ gap: 12 }}>
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -112,6 +115,7 @@ export default function DeviceLedger({ onMember }: { onMember: () => void }) {
             ])} />
         </View>
       </Card>)}
+      <Button label="암호화 백업과 복원" variant="neutral" disabled={busy || !!line || !rows} onPress={() => setBackup(true)} />
       <Button label={lock.enabled ? "앱 잠금 해제" : "앱 잠금 설정"} variant="neutral" disabled={lock.busy} onPress={() => void lock.toggle()} />
       <Button label="기존 회원 기록 열기" variant="neutral" onPress={onMember} disabled={busy} />
       <Button label="개인정보처리방침" variant="ghost" onPress={() => router.push("/privacy")} />

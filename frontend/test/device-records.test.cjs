@@ -19,6 +19,11 @@ function setup(cipher = true, pages = 0) {
       calls.push("schema");
       db.exec(sql);
     },
+    async withTransactionAsync(task) {
+      db.exec("BEGIN");
+      try { await task(); db.exec("COMMIT"); }
+      catch (e) { db.exec("ROLLBACK"); throw e; }
+    },
     async runAsync(sql, ...args) { return db.prepare(sql).run(...args); },
     async getAllAsync(sql, ...args) { return db.prepare(sql).all(...args); },
     async closeAsync() { db.close(); },
@@ -60,4 +65,16 @@ test("one initialization, month boundaries, amount checks and CRUD", async () =>
   await api.removeRecord(row.id);
   assert.equal((await api.readMonth("2027-01")).length, 0);
   await assert.rejects(api.saveRecord(record, row.id));
+});
+
+test("restore replaces once and rolls back on partial insert failure", async () => {
+  const { api } = setup();
+  const one = { id: 1, date: "2026-12-01", title: "식사", amount: 100, kind: "EXPENSE" };
+  await api.restoreRecords([one]);
+  const two = { ...one, id: 2 };
+  await assert.rejects(api.restoreRecords([two, two]));
+  assert.deepEqual((await api.allRecords()).map(r => r.id), [1]);
+  await api.restoreRecords([two]);
+  await api.restoreRecords([two]);
+  assert.deepEqual((await api.allRecords()).map(r => r.id), [2]);
 });
