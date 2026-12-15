@@ -80,11 +80,26 @@ internal object PaymentStore {
     if (state.optString("owner") != owner) return mapOf("enabled" to false, "pending" to 0, "dropped" to 0)
     write(context, state)
     return mapOf("enabled" to state.optBoolean("enabled"), "sms" to state.has("smsAt"),
+      "include" to state.optString("include"), "exclude" to state.optString("exclude"),
       "wallets" to wallets.filter { state.has(it) }, "review" to state.optBoolean("review"),
       "pending" to state.getJSONArray("queue").length(), "dropped" to state.optInt("dropped"))
   }
 
   @Synchronized fun reviewing(context: Context) = read(context).optBoolean("review")
+
+  @Synchronized fun setKeywords(context: Context, owner: String, include: String, exclude: String) {
+    val state = prune(read(context))
+    check(state.optString("owner") == owner && state.optBoolean("enabled"))
+    require(include.length <= 120 && exclude.length <= 120)
+    write(context, state.put("include", include).put("exclude", exclude))
+  }
+
+  internal fun matches(text: String, include: String, exclude: String): Boolean {
+    fun words(value: String) = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    val allowed = words(include)
+    return words(exclude).none { text.contains(it, ignoreCase = true) } &&
+      (allowed.isEmpty() || allowed.any { text.contains(it, ignoreCase = true) })
+  }
 
   @Synchronized fun setReview(context: Context, owner: String, review: Boolean) {
     val state = prune(read(context))
@@ -122,6 +137,8 @@ internal object PaymentStore {
     // Revoking consent removes raw pending notifications. Keep only hashes to prevent re-import on reconnect.
     if (!enabled) {
       state.put("queue", JSONArray()).remove("smsAt")
+      state.remove("include")
+      state.remove("exclude")
       wallets.forEach { state.remove(it) }
     }
     if (enabled && !state.optBoolean("enabled")) state.put("enabledAt", System.currentTimeMillis())
@@ -137,6 +154,8 @@ internal object PaymentStore {
     // Do not even extract notification text until consent and the collection start time are checked.
     if (!state.optBoolean("enabled") || postedAt < state.optLong("enabledAt")) return false
     val row = content() ?: return false
+    if (!matches(row.optString("title") + "\n" + row.optString("body"),
+        state.optString("include"), state.optString("exclude"))) return false
     val queue = state.getJSONArray("queue")
     val id = row.getString("id")
     if (state.getJSONObject("done").has(id) || (0 until queue.length()).any { queue.getJSONObject(it).getString("id") == id }) return false

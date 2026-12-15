@@ -13,6 +13,8 @@ export type CollectionStatus = {
   enabled: boolean;
   sms?: boolean;
   wallets?: string[];
+  include?: string;
+  exclude?: string;
   review?: boolean;
   allowed: boolean;
   connected: boolean;
@@ -20,6 +22,8 @@ export type CollectionStatus = {
   dropped: number;
 };
 export type PaymentNative = {
+  sharedApproval?(id: string): Promise<string | null>;
+  setKeywords?(owner: string, include: string, exclude: string): Promise<void>;
   addListener(event: "onChange", listener: () => void): { remove(): void };
   status(owner: string): Promise<CollectionStatus>;
   configure(owner: string, enabled: boolean): Promise<void>;

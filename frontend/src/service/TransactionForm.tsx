@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { paymentNative } from "./paymentNotifications/native";
 import { View, Pressable, TextInput } from "react-native";
 import { parsePaymentMessage } from "./paymentNotifications/cards";
 import { quickEntry } from "./quickEntry";
@@ -29,7 +30,7 @@ import {
 } from "./ui";
 import type { Category, Kind, Transaction } from "./types";
 export function TransactionForm({ id }: { id?: string }) {
-  const { date, copy } = useLocalSearchParams<{ date?: string; copy?: string }>();
+  const { date, copy, approval } = useLocalSearchParams<{ date?: string; copy?: string; approval?: string }>();
   const source = id ?? (copy && /^[1-9]\d*$/.test(copy) ? copy : undefined);
   const initialDate =
     date && validDate(date) && date <= seoulDate() ? date : undefined;
@@ -43,7 +44,8 @@ export function TransactionForm({ id }: { id?: string }) {
   if (source && !loaded.data) return <Loading />;
   return (
     <Form
-      key={id ?? `new:${source ?? ""}:${initialDate ?? "today"}`}
+      key={id ?? `new:${source ?? ""}:${initialDate ?? "today"}:${approval ?? ""}`}
+      sharedId={source ? undefined : approval}
       existing={id ? loaded.data : undefined}
       copied={!id && source ? loaded.data : undefined}
       initialDate={initialDate}
@@ -51,10 +53,12 @@ export function TransactionForm({ id }: { id?: string }) {
   );
 }
 function Form({
+  sharedId,
   existing,
   copied,
   initialDate,
 }: {
+  sharedId?: string;
   existing?: Transaction;
   copied?: Transaction;
   initialDate?: string;
@@ -72,6 +76,20 @@ function Form({
   const [quick, setQuick] = useState(false);
   const [plan, setPlan] = useState<ReturnType<typeof quickEntry>>();
   const [message, setMessage] = useState("");
+  const shared = useRef<Promise<string | null> | null>(null);
+  useEffect(() => {
+    if (!sharedId || !paymentNative?.sharedApproval) return;
+    let alive = true;
+    const generation = sessionGeneration();
+    shared.current ??= paymentNative.sharedApproval(sharedId).catch(() => null);
+    void shared.current.then(text => {
+      if (!alive || sessionGeneration() !== generation) return;
+      setPaste(true);
+      if (text) setMessage(text);
+      else toast("공유 시간이 지났어요. 승인 문자를 다시 붙여넣어 주세요");
+    });
+    return () => { alive = false; };
+  }, [sharedId, toast]);
   const [approvalTime, setApprovalTime] = useState<string>();
   // The form no longer edits memos; an existing one is sent back unchanged.
   const memo = existing?.memo ?? "";

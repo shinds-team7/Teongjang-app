@@ -1,8 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application>
+    <activity android:name=".PaymentShareActivity" android:exported="true"
+        android:noHistory="true" android:excludeFromRecents="true"
+        android:label="텅장관리 결제 문자 확인" android:theme="@android:style/Theme.NoDisplay">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
     <service
       android:name=".PaymentNotificationListener"
-      android:label="신한카드 결제 자동 기록"
+      android:label="텅장관리 결제 알림 기록"
       android:exported="true"
       android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
       <intent-filter>

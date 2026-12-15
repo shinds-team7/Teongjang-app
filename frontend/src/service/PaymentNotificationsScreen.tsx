@@ -6,7 +6,7 @@ import { Button, Card, Screen, T } from "@/components/ui";
 import { SubHeader } from "@/components/SubHeader";
 import { colors } from "@/theme";
 import { useSession } from "./Session";
-import { ErrorNotice } from "./ui";
+import { ErrorNotice, Field } from "./ui";
 import {
   mutatePaymentCollection,
   paymentNative,
@@ -35,6 +35,7 @@ export function PaymentNotificationsScreen() {
   const status = data.owner === owner ? data.status : undefined;
   const problems = data.owner === owner ? data.problems : [];
   const [selected, setSelected] = useState<string[]>([]);
+  const [words, setWords] = useState<{ owner: string; include: string; exclude: string }>();
   const selectable = problems.filter(item => item.draft);
   const checked = selectable.filter(item => selected.includes(item.id));
   const act = async (fn: () => Promise<void>) => {
@@ -157,6 +158,23 @@ export function PaymentNotificationsScreen() {
                     onPress={() => act(() => paymentNative!.setWallet!(owner!, pkg, !on))} />;
                 })}
               </>}
+              {status?.enabled && owner && paymentNative?.setKeywords && <>
+                <Button variant="soft" label={words?.owner === owner ? "필터 편집 닫기" : "결제 알림 키워드 필터"}
+                  onPress={() => setWords(words?.owner === owner ? undefined : {
+                    owner, include: status.include ?? "", exclude: status.exclude ?? "",
+                  })} />
+                {words?.owner === owner && <>
+                  <T>새 알림에만 적용해요. 쉼표로 나누고, 모두 받으려면 비워 두세요. 제외 단어가 우선해요.</T>
+                  <Field label="하나라도 포함할 단어" value={words.include} maxLength={120}
+                    onChangeText={include => setWords({ ...words, include })} />
+                  <Field label="제외할 단어" value={words.exclude} maxLength={120}
+                    onChangeText={exclude => setWords({ ...words, exclude })} />
+                  <Button label="필터 저장" disabled={busy} onPress={() => act(async () => {
+                    await paymentNative!.setKeywords!(owner, words.include, words.exclude);
+                    setWords(undefined);
+                  })} />
+                </>}
+              </>}
               {status?.enabled ? (
                 <Button
                   variant="soft"
@@ -165,6 +183,7 @@ export function PaymentNotificationsScreen() {
                   onPress={() =>
                     act(async () => {
                       await paymentNative!.configure(owner!, false);
+                      setWords(undefined);
                       setAgreement({ owner, accepted: false });
                     })
                   }

@@ -40,6 +40,10 @@ class PaymentNotificationsModule : Module() {
       PaymentStore.setReview(context, owner, review)
       PaymentEvents.changed()
     }
+    AsyncFunction("setKeywords") { owner: String, include: String, exclude: String ->
+      PaymentStore.setKeywords(context, owner, include, exclude)
+      PaymentEvents.changed()
+    }
     AsyncFunction("setWallet") { owner: String, pkg: String, enabled: Boolean ->
       require(pkg in PaymentStore.wallets)
       PaymentStore.setOptionalSource(context, owner, pkg, enabled)
@@ -55,7 +59,8 @@ class PaymentNotificationsModule : Module() {
     AsyncFunction("pending") { owner: String -> PaymentStore.pending(context, owner) }
     AsyncFunction("prepare") { owner: String, id: String, body: String -> PaymentStore.prepare(context, owner, id, body) }
     AsyncFunction("acknowledge") { owner: String, id: String -> PaymentStore.acknowledge(context, owner, id) }
-    AsyncFunction("clear") { PaymentStore.clear(context); DevCaptureStore.clear(context); PaymentEvents.changed() }
+    AsyncFunction("sharedApproval") { id: String -> SharedApproval.take(id) }
+    AsyncFunction("clear") { SharedApproval.clear(); PaymentStore.clear(context); DevCaptureStore.clear(context); PaymentEvents.changed() }
     AsyncFunction("setSources") { packages: List<String> -> PaymentSources.set(context, packages) }
     AsyncFunction("devStatus") { DevCaptureStore.status(context) + mapOf("allowed" to allowed()) }
     AsyncFunction("setDevCapture") { enabled: Boolean ->
