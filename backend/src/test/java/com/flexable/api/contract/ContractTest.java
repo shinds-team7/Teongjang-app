@@ -139,6 +139,9 @@ class ContractTest {
 		String what = r.getRequest().getMethod() + " " + r.getRequest().getRequestURI();
 		assertThat(res.getStatus()).as("%s → %s", what, body).isEqualTo(expectedStatus);
 		SimpleResponse.Builder b = SimpleResponse.Builder.status(res.getStatus());
+		if (res.containsHeader("Cache-Control")) {
+			b.withHeader("Cache-Control", res.getHeader("Cache-Control"));
+		}
 		if (res.getContentType() != null) {
 			b.withContentType(res.getContentType());
 		}
@@ -220,6 +223,7 @@ class ContractTest {
 		app(json(post("/api/v1/auth/login"), "{}"), 400);
 
 		app(get("/api/v1/me"), 401);
+		app(post("/api/v1/me/ledger-export"), 401);
 		app(auth(get("/api/v1/me"), token), 200);
 		app(auth(post("/api/v1/auth/logout"), token), 204);
 
@@ -246,6 +250,7 @@ class ContractTest {
 
 		clock.seoulNoon("2026-10-01");
 		app(auth(get("/api/v1/budget/settings"), token), 404);
+		app(auth(post("/api/v1/me/ledger-export"), token), 404);
 		app(auth(get("/api/v1/budget/today"), token), 404);
 		app(auth(get("/api/v1/budget/seed-money"), token), 404);
 		app(auth(get("/api/v1/budget/day-weights"), token), 404);
@@ -253,6 +258,8 @@ class ContractTest {
 		app(auth(json(put("/api/v1/budget/settings"), "{\"balance\":1000,\"payday\":40,\"incomeAmount\":0}"), token), 400);
 		app(auth(json(put("/api/v1/budget/settings"), SETTINGS), token), 200);
 		app(auth(get("/api/v1/budget/settings"), token), 200);
+		var snapshot = app(auth(post("/api/v1/me/ledger-export"), token), 200);
+		assertThat(snapshot.getResponse().getHeader("Cache-Control")).isEqualTo("no-store");
 		app(auth(get("/api/v1/budget/today"), token), 200);
 		app(auth(get("/api/v1/budget/day-weights"), token), 200);
 		app(auth(json(put("/api/v1/budget/day-weights"), "{\"preset\":\"RECORD\"}"), token), 400);
@@ -298,6 +305,28 @@ class ContractTest {
 		String id = read(app(auth(get("/api/v1/me/web-links"), token), 200), "$[0].id");
 		app(auth(delete("/api/v1/me/web-links/" + id), token), 204);
 		app(auth(delete("/api/v1/me/web-links/" + id), token), 404);
+	}
+
+	@Test
+	void 이전은_본인의_거래만_반복해서_읽는다() throws Exception {
+		String owner = signup();
+		String other = signup();
+		for (String token : java.util.List.of(owner, other)) {
+			app(auth(json(put("/api/v1/budget/settings"), SETTINGS), token), 200);
+		}
+		String category = read(app(auth(get("/api/v1/categories").param("type", "EXPENSE"), owner), 200), "$[0].id");
+		String body = """
+				{"type":"EXPENSE","amount":8500,"categoryId":%s,"title":"김밥"}
+				""".formatted(category);
+		app(auth(json(post("/api/v1/transactions"), body), owner), 201);
+		for (int i = 0; i < 2; i++) {
+			var result = app(auth(post("/api/v1/me/ledger-export"), owner), 200);
+			assertThat(read(result, "$.totals.expense")).isEqualTo("8500");
+			assertThat(read(result, "$.totals.transactionCount")).isEqualTo("1");
+			assertThat(read(result, "$.transactions[0].title")).isEqualTo("김밥");
+		}
+		var empty = app(auth(post("/api/v1/me/ledger-export"), other), 200);
+		assertThat(read(empty, "$.totals.transactionCount")).isEqualTo("0");
 	}
 
 	@Test

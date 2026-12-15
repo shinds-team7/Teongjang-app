@@ -185,6 +185,10 @@ public class SeedMoneyService {
 	}
 
 	/** 반영한 돈(주기별)과 바로 옮긴 돈을 시간순으로 합친 목록. 같은 시각이면 날짜순. */
+	public List<SeedMoneyEntryItem> exportHistory(long userId) {
+		return rowsAscending(userId).stream().map(this::item).toList();
+	}
+
 	private List<Row> rowsAscending(long userId) {
 		List<Row> rows = new ArrayList<>();
 		for (SeedMoneyEntry e : entries.findByUserIdOrderByCycleEndAsc(userId)) {

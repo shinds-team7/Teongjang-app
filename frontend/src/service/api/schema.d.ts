@@ -352,6 +352,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/ledger-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 기존 회원이 기기 이전을 위해 본인 원장 전체를 한 시점에 내려받기
+         * @description 3.0 전환 제안. 기존 인증을 유지하고 본인이 이전을 시작할 때만 요청한다.
+         *     기준 시각은 서버에서 고정한다. 거래·정산·보상·이전 완료 상태를 변경하지 않는다.
+         *     전체 데이터와 검증 합계를 같은 읽기 스냅샷에서 생성한다. 부분 응답이나 잘린 목록을 성공으로 보내지 않는다.
+         *     앱은 응답을 로그나 공용 캐시에 보관하지 않는다. 이 응답을 평문 백업 파일로 쓰지 않는다.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description 예산 설정을 마친 본인의 이전용 원장. 이메일·인증정보·추천 코드·연동 키·알림 원문 제외 */
+                200: {
+                    headers: {
+                        "Cache-Control": "no-store";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LedgerExport"];
+                    };
+                };
+                401: components["responses"]["Error"];
+                404: components["responses"]["Error"];
+                429: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/budget/settings": {
         parameters: {
             query?: never;
@@ -2176,6 +2222,59 @@ export interface components {
              * @enum {string}
              */
             provider?: "kakao" | "google";
+        };
+        LedgerExport: {
+            /** @enum {integer} */
+            version: 1;
+            /**
+             * Format: uuid
+             * @description 이전 시도 식별용. 계정 인증 수단이 아니다.
+             */
+            snapshotId: string;
+            /** Format: date-time */
+            asOf: string;
+            settings: components["schemas"]["Settings"];
+            dayWeights: components["schemas"]["DayWeights"];
+            /** Format: date-time */
+            fixedPostingSince: string | null;
+            /** Format: date */
+            incomePostedOn: string | null;
+            /** @description 고정지출 자동 생성 이력. 삭제한 거래도 다시 자동 생성하지 않는다. */
+            postings: {
+                postingKey: string;
+                /** Format: int64 */
+                transactionId: number | null;
+                /** Format: date-time */
+                createdAt: string;
+            }[];
+            dailyBudgets: {
+                /** Format: date */
+                date: string;
+                /** Format: int64 */
+                dailyBudget: number;
+            }[];
+            /** @description 종류별 사용자 정렬 순서 */
+            categories: components["schemas"]["Category"][];
+            transactions: components["schemas"]["Transaction"][];
+            plans: components["schemas"]["ScheduledExpense"][];
+            /** @description 과거 정정·추가 이력을 포함한 전체 기록 */
+            savings: components["schemas"]["SeedEntry"][];
+            wallet: components["schemas"]["Wallet"];
+            outfits: components["schemas"]["OutfitList"];
+            rewards: components["schemas"]["LedgerEntry"][];
+            totals: {
+                transactionCount: number;
+                /** Format: int64 */
+                income: number;
+                /** Format: int64 */
+                expense: number;
+                planCount: number;
+                savingsCount: number;
+                /** Format: int64 */
+                savingsTotal: number;
+                rewardCount: number;
+                ownedOutfitCount: number;
+            };
         };
         StatementImport: {
             /**
