@@ -496,6 +496,20 @@ test("a labelled ad in the old queue is discarded without saving or blocking a g
   assert.equal(result.problems.length, 0);
 });
 
+test("pending approvals share one date lookup per pass and fetch fresh data on refresh", async () => {
+  const e = environment();
+  e.deps.review = true;
+  let reads = 0;
+  e.deps.existing = async () => { reads++; return []; };
+  const batch = Array.from({ length: 100 }, (_, i) => ({ ...notice(), id: String(i) }));
+  for (let pass = 1; pass <= 2; pass++) {
+    const { problems } = await importPaymentNotices(batch, e.deps);
+    assert.equal(reads, pass);
+    assert.equal(problems.length, 100);
+    assert.equal(problems.filter(p => p.draft).length, 1);
+  }
+});
+
 test("bulk approval only prepares checked drafts, never duplicate candidates", async () => {
   const s = settingsScreen();
   s.data.status.enabled = true;

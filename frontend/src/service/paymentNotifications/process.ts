@@ -89,11 +89,31 @@ async function refundCandidates(notice: PaymentNotice, deps: ImportDependencies)
   return { amount, matches };
 }
 
+// Each pass belongs to one session. Never reuse a result on a later refresh or after a logout.
+function forThisPass(deps: ImportDependencies): ImportDependencies {
+  const queries = new Map<string, Promise<Existing[]>>();
+  const lookup = (key: string, request: () => Promise<Existing[]>) => {
+    let result = queries.get(key);
+    if (!result) {
+      result = request();
+      queries.set(key, result);
+    }
+    return result;
+  };
+  const recent = deps.recentExpenses;
+  return {
+    ...deps,
+    existing: date => lookup(date, () => deps.existing(date)),
+    recentExpenses: recent && ((from, to) => lookup(from + "/" + to, () => recent(from, to))),
+  };
+}
+
 /** Persist the exact request BEFORE sending it. Retried requests keep the same body and idempotency key. */
 export async function importPaymentNotices(
   notices: PaymentNotice[],
-  deps: ImportDependencies,
+  dependencies: ImportDependencies,
 ) {
+  const deps = forThisPass(dependencies);
   const problems: PaymentProblem[] = [];
   const candidates: Existing[] = [];
   let saved = 0;
