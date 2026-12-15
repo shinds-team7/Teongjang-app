@@ -226,6 +226,7 @@ expo-updates를 빼면 위 두 항목(기기 ID, 비정상 종료 로그)과 개
   - **알림 접근(`BIND_NOTIFICATION_LISTENER_SERVICE`)을 쓴다(1.6.0, 신한카드 자동 기록).** 실행 중 권한이 아니라 사용자가 기능 화면의 동의 뒤 Android 설정 → 알림 접근에서 직접 켠다(`modules/payment-notifications`). 기본은 꺼짐, 신한 SOL페이 알림만 기기에서 처리하고 서버에는 거래 항목만 간다. Play에 따로 제출하는 선언서는 없고, 데이터 보안에서는 "금융 정보 → 구매 내역"(지출 기록)으로 신고한다. SMS·위치·연락처는 요청하지 않는다
   - 1.4.0 AAB의 최종 선언 권한 목록은 아직 App Bundle 탐색기로 확인한 기록이 없다. 아래 목록은 1.3.0 이전 기록이다(TODO: 1.4.0 목록으로 갱신)
   - versionCode 6부터 선언 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `com.android.vending.CHECK_LICENSE`, `com.flexable.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`(AndroidX 내부용). Expo 기본값·라이브러리가 넣던 저장소 읽기·쓰기, `SYSTEM_ALERT_WINDOW`, `USE_BIOMETRIC`·`USE_FINGERPRINT`, `VIBRATE`는 `app.json`의 `android.blockedPermissions`로 뺐다(이슈 #35). versionCode 5에는 남아 있다
+  - **`READ_MEDIA_IMAGES`는 3.0.0(29)부터 `blockedPermissions`로 뺀다(2026-12-16).** 앱 잠금의 화면 캡처 차단에 쓰는 `expo-screen-capture`가 스크린샷 감지용으로 넣는 권한인데, 앱은 캡처 차단(`preventScreenCaptureAsync`)만 쓰고 스크린샷 가져오기는 시스템 사진 선택 도구라 필요 없다. Play의 "사진 및 동영상 권한" 신고 양식을 낼 필요가 없다
   - 권한을 추가·제거하면 네이티브 변경이라 새 빌드가 필요하다. 확인은 Play Console → App Bundle 탐색기 → 버전 → 세부정보 → 권한
 
 ## 4. 심사용 계정
