@@ -214,7 +214,11 @@ test("a backup file restores every record after wiping, and a wrong password is 
   chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "백업 파일로 복원", exact: true }).click();
   await (await chooser).setFiles(file);
-  await expect(page.getByText(/거래 1건\)으로 지금 기기의 기록 전체를 바꿔요/)).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText("백업 파일의 기록으로 이 기기의 기록 전체를 바꿔요. 지금 기록은 사라져요.", { exact: true })).toBeVisible({ timeout: 60000 });
+  // The empty device is compared with the file (0 vs 1 transaction) and nothing newer would be lost.
+  await expect(page.getByText("0건", { exact: true })).toBeVisible();
+  await expect(page.getByText("1건", { exact: true })).toBeVisible();
+  await expect(page.getByText("지금 기기에 백업 파일에 없는 최근 기록이 있어요", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "바꾸고 복원", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
   await page.getByRole("tab", { name: "내역", exact: true }).click();

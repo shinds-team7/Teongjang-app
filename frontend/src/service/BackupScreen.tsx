@@ -4,11 +4,11 @@ import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
 import { Button, ConfirmModal, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { exportRows, type Change } from "@/local";
-import { BACKUP_LIMIT, BackupError, checkPassword, countTransactions, sealBackup, unsealBackup } from "@/local/backup";
+import { BACKUP_LIMIT, BackupError, backupSummary, checkPassword, countTransactions, restoreLosesRecent, sealBackup, unsealBackup, type BackupSummary } from "@/local/backup";
 import { useSession } from "./Session";
 import { backupReminder, reminderEnabled, backupDetails, enableAutomatic, disableAutomatic, retryAutomatic, changeAutomaticFolder, type BackupDetails } from "./backupSchedule";
 import { readStorage, writeStorage } from "./storage";
@@ -85,7 +85,7 @@ export function BackupScreen() {
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [pending, setPending] = useState<Change[]>();
+  const [pending, setPending] = useState<{ rows: Change[]; file: BackupSummary; current: BackupSummary }>();
   const lock = useRef(false);
   const run = async (action: () => Promise<void>, restoring: boolean) => {
     if (lock.current) return;
@@ -120,11 +120,12 @@ export function BackupScreen() {
     run(async () => {
       const bytes = await readPicked();
       if (!bytes) return;
-      setPending(await unsealBackup(bytes, password));
+      const rows = await unsealBackup(bytes, password);
+      setPending({ rows, file: backupSummary(rows), current: backupSummary(await exportRows()) });
     }, true);
   const restore = () =>
     run(async () => {
-      const rows = pending!;
+      const rows = pending!.rows;
       setPending(undefined);
       await session.restore(rows);
       setPassword("");
@@ -226,11 +227,53 @@ export function BackupScreen() {
       <ConfirmModal
         visible={!!pending}
         title="이 기기의 기록을 바꿀까요?"
-        message={`백업 파일의 기록(거래 ${pending ? countTransactions(pending).toLocaleString("ko-KR") : 0}건)으로 지금 기기의 기록 전체를 바꿔요. 지금 기록은 사라져요.`}
+        message={pending ? <RestoreCompare {...pending} busy={busy} backupFirst={() => run(async () => {
+          const rows = await exportRows();
+          const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+          await saveFile(`teongjang-backup-${date}-before-restore.tjl`, await sealBackup(rows, password, getRandomBytesAsync));
+          setMessage(`복원 전에 지금 기록(거래 ${countTransactions(rows).toLocaleString("ko-KR")}건)을 이 백업과 같은 암호로 저장했어요.`);
+        }, false)} /> : ""}
         confirmLabel="바꾸고 복원"
         onCancel={() => setPending(undefined)}
         onConfirm={restore}
       />
     </Page>
+  );
+}
+
+const dayText = (ms: number | null) => {
+  if (ms === null) return "없음";
+  const d = new Date(ms + 9 * 3600_000);
+  return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.`;
+};
+
+/** 복원 확인 창: 지금 기기와 백업 파일을 나란히 보여 주고, 지금 기록이 더 최신이면 경고한다 */
+function RestoreCompare({ file, current, busy, backupFirst }: {
+  file: BackupSummary; current: BackupSummary; busy: boolean; backupFirst: () => void;
+}) {
+  const loses = restoreLosesRecent(current, file);
+  const row = (label: string, now: string, backup: string) => (
+    <View style={{ flexDirection: "row", paddingVertical: 4 }}>
+      <T size={14} color={colors.textSub} style={{ flex: 1.2 }}>{label}</T>
+      <T size={14} style={{ flex: 1, textAlign: "right" }}>{now}</T>
+      <T size={14} weight="700" style={{ flex: 1, textAlign: "right" }}>{backup}</T>
+    </View>
+  );
+  return (
+    <View style={{ gap: 6 }}>
+      <T size={14} color={colors.textSub}>백업 파일의 기록으로 이 기기의 기록 전체를 바꿔요. 지금 기록은 사라져요.</T>
+      <View style={{ marginTop: 4 }}>
+        {row("", "지금 기기", "백업 파일")}
+        {row("거래", `${current.transactions.toLocaleString("ko-KR")}건`, `${file.transactions.toLocaleString("ko-KR")}건`)}
+        {row("마지막 거래", dayText(current.latest), dayText(file.latest))}
+        {row("분류", `${current.categories}개`, `${file.categories}개`)}
+      </View>
+      {loses && (
+        <View style={{ gap: 8, padding: 12, borderRadius: 12, backgroundColor: colors.warnSoft }}>
+          <T size={14} weight="700" color={colors.warn}>지금 기기에 백업 파일에 없는 최근 기록이 있어요</T>
+          <Button label="지금 기록 먼저 백업하기" variant="soft" disabled={busy} onPress={backupFirst} />
+        </View>
+      )}
+    </View>
   );
 }

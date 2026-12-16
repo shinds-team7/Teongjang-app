@@ -127,3 +127,28 @@ export async function unsealBackup(file: Uint8Array, password: string): Promise<
 export function countTransactions(rows: Change[]) {
   return rows.filter((r) => r.col === C.transactions).length;
 }
+
+export type BackupSummary = { transactions: number; categories: number; latest: number | null };
+
+/** 복원 전에 지금 기기와 백업 파일을 견주어 보여 줄 요약(거래 수, 분류 수, 가장 늦은 거래 시각 ms) */
+export function backupSummary(rows: Change[]): BackupSummary {
+  let latest: number | null = null;
+  let transactions = 0;
+  let categories = 0;
+  for (const r of rows) {
+    if (r.value === null) continue;
+    if (r.col === C.categories) categories++;
+    if (r.col !== C.transactions) continue;
+    transactions++;
+    const at = (r.value as { occurredAt?: unknown }).occurredAt;
+    if (typeof at === "number" && Number.isFinite(at) && (latest === null || at > latest)) latest = at;
+  }
+  return { transactions, categories, latest };
+}
+
+/** 지금 기기에 백업 파일보다 늦은 거래가 있거나 거래가 더 많으면 복원 때 잃는다 */
+export function restoreLosesRecent(current: BackupSummary, file: BackupSummary) {
+  if (!current.transactions) return false;
+  return current.transactions > file.transactions ||
+    (current.latest !== null && (file.latest === null || current.latest > file.latest));
+}
