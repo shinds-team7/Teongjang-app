@@ -791,13 +791,17 @@ test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows",
     occurredAt: "2026-12-14T16:00:00Z", amount: 9800 };
   const csv = exportLedger([tx,tx]);
   assert.ok(csv.includes("\u0027=SUM"));
-  const rows = importLedger(csv, "2026-12-15");
+  const rows = importLedger(csv, "2026-12-15").items;
   assert.equal(rows[0].date, "2026-12-15");
   assert.equal(rows[0].title, tx.title);
   assert.equal(rows[0].categoryName, "기타");
   assert.equal(rows[1].review.length, 1);
   assert.throws(() => importLedger(csv, "2026-12-14"));
-  assert.throws(() => importLedger(csv.replace("9800","-5"), "2026-12-15"));
+  // One bad amount skips only that row (line 2), the other still imports.
+  const partial = importLedger(csv.replace("9800","-5"), "2026-12-15");
+  assert.equal(partial.items.length, 1);
+  assert.equal(partial.skipped[0].line, 2);
+  assert.throws(() => importLedger(csv.replaceAll("9800","-5"), "2026-12-15"));
   assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
 });
 
