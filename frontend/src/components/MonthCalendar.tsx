@@ -2,19 +2,20 @@ import { memo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { T } from "./ui";
 import { colors } from "@/theme";
-import { DOW, won } from "@/utils/format";
+import { DOW, calendarAmount, won } from "@/utils/format";
 
 /** planned는 예정 지출 합계(실제 지출이 아니라 따로 표시) */
 export type DayTotals = { expense: number; income: number; planned?: number };
 
-/** 칸 안 금액 글자: 줄이지 않은 금액 + "원"(예: "-32,400원") */
+/** 칸 안 금액 글자: "원" 없이, 100만 원 이상은 만 원 단위(예: "-32,400", "+250만", calendarAmount) */
 export function dayAmountText(sign: "+" | "-" | "예정 ", n: number) {
-  return `${sign}${won(n)}원`;
+  return `${sign}${calendarAmount(n)}`;
 }
 
 /**
  * 금액이 길어질수록 글자를 줄인다(좁은 칸에 한 줄로). Android는 칸 폭에 맞춰 한 번 더 줄인다.
- * 360폭(칸 약 45px)에서 실제 글꼴로 잰 최대 크기: "-12,000원" 9.5, "-312,000원" 8.5, 백만 원대 7~7.5
+ * 360폭(칸 약 45px)에서 "원"이 있을 때 잰 최대 크기는 "-12,000원" 9.5, "-312,000원" 8.5였다. 지금은 "원"을 빼고
+ * 100만 원 이상을 "123.4만"처럼 줄여 가장 긴 글자가 "-999,999"·"+1,234.5만" 정도다
  */
 export function dayAmountSize(text: string) {
   const n = text.length;
@@ -79,7 +80,7 @@ export const MonthCalendar = memo(function MonthCalendar({
   const weeks = monthWeeks(year, month);
   const prefix = `${year}-${String(month).padStart(2, "0")}-`;
   return (
-    // 카드 안쪽 여백(20)을 12씩 덜 써서 360폭에서도 칸이 "-312,000원"을 자르지 않을 만큼 넓게 둔다
+    // 카드 안쪽 여백(20)을 12씩 덜 써서 360폭에서도 칸이 "-312,000"을 자르지 않을 만큼 넓게 둔다
     <View style={{ gap: 4, marginHorizontal: -12 }}>
       <View style={styles.row}>
         {DOW.map((d) => (
