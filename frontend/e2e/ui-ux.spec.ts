@@ -202,7 +202,7 @@ test("calendar shows full amounts with income above expense, and the month title
   await session(page);
   await page.goto("/transactions");
   const day = page.getByRole("button", { name: "10월 28일, 지출 312,000원", exact: true });
-  await expect(day.getByText("-312,000원", { exact: true })).toBeVisible();
+  await expect(day.getByText("-312,000", { exact: true })).toBeVisible();
   await page
     .getByRole("button", { name: "2026년 10월, 월 선택하기", exact: true })
     .click();
