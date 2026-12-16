@@ -51,7 +51,7 @@ class PaymentShareActivity : Activity() {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     } catch (_: RuntimeException) {
       SharedApproval.clear()
-      Toast.makeText(this, "앱에서 결제 문자를 붙여넣어 주세요", Toast.LENGTH_SHORT).show()
+      Toast.makeText(this, "결제 문자를 불러오지 못했어요. 다시 공유하거나 직접 입력해 주세요", Toast.LENGTH_SHORT).show()
     } finally {
       finish()
     }

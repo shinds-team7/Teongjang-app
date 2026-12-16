@@ -28,7 +28,7 @@ export function HistoryPicker() {
       if (generation !== sessionGeneration()) return;
       if (status !== PermissionsAndroid.RESULTS.GRANTED) {
         setSettings(status === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN);
-        return setNote("문자 읽기를 허용하지 않았어요. 결제 문자를 직접 공유하거나 붙여넣어도 돼요.");
+        return setNote("문자 읽기를 허용하지 않았어요. 문자 앱에서 결제 문자를 공유해도 돼요.");
       }
       const messages = await paymentNative!.readApprovalHistory!(Number(days));
       if (generation !== sessionGeneration()) return;
