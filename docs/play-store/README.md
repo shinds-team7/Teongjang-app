@@ -226,6 +226,7 @@ expo-updates를 빼면 위 두 항목(기기 ID, 비정상 종료 로그)과 개
   - **Android 결제 내역 가져오기** 새 카드·문자·은행 알림은 알림 접근과 앱 내 동의가 모두 필요하다. 과거 수신 문자 가져오기는 별도 동의 후 READ_SMS만 요청한다. Play의 SMS 기반 자금 관리 예외 심사 대상이다. 스토어 설명에 실제 기능과 기기 내 처리를 명시하고 권한 선언·시연 자료·개인정보처리방침·데이터 보안을 확인한다. 승인 여부 미확인. 기기에서만 처리하며 원문을 서버에 전송하지 않는다.
   - 1.4.0 AAB의 최종 선언 권한 목록은 아직 App Bundle 탐색기로 확인한 기록이 없다. 아래 목록은 1.3.0 이전 기록이다(TODO: 1.4.0 목록으로 갱신)
   - versionCode 6부터 선언 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `com.android.vending.CHECK_LICENSE`, `com.flexable.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`(AndroidX 내부용). Expo 기본값·라이브러리가 넣던 저장소 읽기·쓰기, `SYSTEM_ALERT_WINDOW`, `USE_BIOMETRIC`·`USE_FINGERPRINT`, `VIBRATE`는 `app.json`의 `android.blockedPermissions`로 뺐다(이슈 #35). versionCode 5에는 남아 있다
+  - **`READ_MEDIA_IMAGES`는 3.0.0(29)부터 `blockedPermissions`로 뺀다(2026-12-16).** 앱 잠금의 화면 캡처 차단에 쓰는 `expo-screen-capture`가 스크린샷 감지용으로 넣는 권한인데, 앱은 캡처 차단(`preventScreenCaptureAsync`)만 쓰고 스크린샷 가져오기는 시스템 사진 선택 도구라 필요 없다. Play의 "사진 및 동영상 권한" 신고 양식을 낼 필요가 없다
   - 권한을 추가·제거하면 네이티브 변경이라 새 빌드가 필요하다. 확인은 Play Console → App Bundle 탐색기 → 버전 → 세부정보 → 권한
 
 ## 4. 심사용 계정
