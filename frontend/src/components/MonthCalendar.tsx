@@ -12,10 +12,13 @@ export function dayAmountText(sign: "+" | "-" | "예정 ", n: number) {
   return `${sign}${won(n)}원`;
 }
 
-/** 금액이 길어질수록 글자를 줄인다(좁은 칸에 한 줄로). Android는 칸 폭에 맞춰 한 번 더 줄인다 */
+/**
+ * 금액이 길어질수록 글자를 줄인다(좁은 칸에 한 줄로). Android는 칸 폭에 맞춰 한 번 더 줄인다.
+ * 360폭(칸 약 45px)에서 실제 글꼴로 잰 최대 크기: "-12,000원" 9.5, "-312,000원" 8.5, 백만 원대 7~7.5
+ */
 export function dayAmountSize(text: string) {
   const n = text.length;
-  return n <= 6 ? 10 : n <= 8 ? 9 : n <= 10 ? 8 : 7;
+  return n <= 6 ? 10 : n <= 8 ? 9.5 : n <= 9 ? 8.5 : 7;
 }
 
 function Amount({ text, color }: { text: string; color?: string }) {
