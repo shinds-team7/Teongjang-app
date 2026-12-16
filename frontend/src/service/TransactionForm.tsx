@@ -2,14 +2,11 @@ import { randomUUID } from "expo-crypto";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { paymentNative } from "./paymentNotifications/native";
-import { View, TextInput } from "react-native";
+import { View } from "react-native";
 import { parsePaymentMessage } from "./paymentNotifications/cards";
 import { store } from "@/local";
 import { merchantCategory } from "@/local/insights";
-import { quickEntry } from "./quickEntry";
 import { guessCategoryName } from "./receiptImport/guessCategory";
-import { ScheduledDraft } from "./ScheduledExpensesScreen";
-import { EntryShortcuts, type EntryMode } from "./EntryShortcuts";
 import { Button, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
@@ -75,26 +72,7 @@ function Form({
     initial?.categoryId ?? null,
   );
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [mode, setMode] = useState<EntryMode>();
-  const paste = mode === "paste";
-  const quick = mode === "quick";
   const [incomeTitle, setIncomeTitle] = useState("");
-  const [plan, setPlan] = useState<ReturnType<typeof quickEntry>>();
-  const [message, setMessage] = useState("");
-  const shared = useRef<Promise<string | null> | null>(null);
-  useEffect(() => {
-    if (!sharedId || !paymentNative?.sharedApproval) return;
-    let alive = true;
-    const generation = sessionGeneration();
-    shared.current ??= paymentNative.sharedApproval(sharedId).catch(() => null);
-    void shared.current.then(text => {
-      if (!alive || sessionGeneration() !== generation) return;
-      setMode("paste");
-      if (text) setMessage(text);
-      else toast("공유 시간이 지났어요. 승인 문자를 다시 붙여넣어 주세요");
-    });
-    return () => { alive = false; };
-  }, [sharedId, toast]);
   const [approvalTime, setApprovalTime] = useState<string>();
   // The form no longer edits memos; an existing one is sent back unchanged.
   const memo = existing?.memo ?? "";
@@ -104,6 +82,37 @@ function Form({
       ? toSeoulInput(existing.occurredAt).slice(0, 10)
       : (initialDate ?? seoulDate()),
   );
+  // Android에서 승인 문자를 이 앱으로 공유하면 바로 읽어 금액·가맹점·날짜·분류를 채운다(붙여넣기 칸은 없다).
+  const shared = useRef<Promise<string | null> | null>(null);
+  useEffect(() => {
+    if (!sharedId || !paymentNative?.sharedApproval) return;
+    let alive = true;
+    const generation = sessionGeneration();
+    shared.current ??= paymentNative.sharedApproval(sharedId).catch(() => null);
+    void shared.current.then(async text => {
+      if (!alive || sessionGeneration() !== generation) return;
+      if (!text) return toast("공유 시간이 지났어요. 승인 문자를 다시 공유해 주세요", undefined, "top");
+      const result = parsePaymentMessage(text, Date.now());
+      if (!result.approval) return toast(result.reason, undefined, "top");
+      const { amount, title, occurredAt } = result.approval;
+      try {
+        const choices = await api<Category[]>("/categories?type=EXPENSE");
+        const remembered = await store.run(s => merchantCategory(s, title));
+        if (!alive || sessionGeneration() !== generation) return;
+        setCategoryId(choices.find(c => c.id === remembered)?.id ??
+          choices.find(c => c.name === guessCategoryName(title, "EXPENSE"))?.id ?? null);
+      } catch {
+        // 분류는 직접 고르면 된다
+      }
+      if (!alive || sessionGeneration() !== generation) return;
+      setAmount(String(amount));
+      setTitle(title);
+      setApprovalTime(occurredAt);
+      setDate(occurredAt.slice(0, 10));
+      toast("기존 내역과 중복되지 않는지 확인해 주세요", undefined, "top");
+    });
+    return () => { alive = false; };
+  }, [sharedId, toast]);
   const [sheet, setSheet] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -118,16 +127,13 @@ function Form({
   const leaving = useRef(false);
   const [discard, setDiscard] = useState<() => void>();
   const initialDay = existing ? toSeoulInput(existing.occurredAt).slice(0, 10) : (initialDate ?? seoulDate());
-  // 한 줄 입력이 예정 지출로 넘어가면(plan) 그 화면이 따로 저장하므로 묻지 않는다.
-  const dirty = plan
-    ? false
-    : existing
+  const dirty = existing
     ? amount !== String(existing.amount) ||
       title !== existing.title ||
       categoryId !== existing.categoryId ||
       type !== existing.type ||
       date !== initialDay
-    : !!amount || !!title.trim() || !!message.trim();
+    : !!amount || !!title.trim();
   const dirtyRef = useRef(dirty);
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -257,7 +263,6 @@ function Form({
     }
   };
   const expense = type === "EXPENSE";
-  if (plan) return <ScheduledDraft draft={plan} cancel={() => setPlan(undefined)} />;
   return (
     <Page
       title={existing ? "거래 상세" : "거래 기록"}
@@ -295,63 +300,10 @@ function Form({
           onChange={(next) => {
             setType(next);
             setIncomeTitle("");
-            setMode(undefined);
-            setMessage("");
             setApprovalTime(undefined);
             setCategoryId(null);
           }}
         />
-        {!existing && type === "EXPENSE" && !amount && !title && (
-          <View style={{ gap: 8 }}>
-            <EntryShortcuts mode={mode} onToggle={(next) => {
-              setMessage("");
-              setMode(mode === next ? undefined : next);
-            }} />
-            {quick && <>
-              <Field label="한 줄 입력 · 지출 또는 수입" placeholder="어제 택시 8500 또는 월급 250만원" value={message}
-                onChangeText={setMessage} maxLength={80} />
-              <Button variant="soft" label="입력 내용 확인" disabled={!message.trim() || categories.loading}
-                onPress={async () => {
-                  const draft = quickEntry(message, seoulDate(), date);
-                  if (!draft) return toast("내용과 금액을 띄어 써 주세요. 수입은 오늘까지 기록할 수 있어요.", undefined, "top");
-                  if (draft.planned) return setPlan(draft);
-                  const generation = sessionGeneration();
-                  try {
-                    const choices = draft.income ? await api<Category[]>("/categories?type=INCOME") : list;
-                    const remembered = draft.income ? undefined : await store.run(s => merchantCategory(s, draft.title));
-                    if (generation !== sessionGeneration()) return;
-                    if (draft.income) { setType("INCOME"); setIncomeTitle(draft.title); }
-                    setCategoryId(choices.find(c => c.id === remembered)?.id ?? choices.find(c => c.name === draft.category)?.id ?? null);
-                  } catch (e) { setError(e); return; }
-                  setDate(draft.date);
-                  setTitle(draft.title);
-                  setAmount(String(draft.amount));
-                  setApprovalTime(undefined);
-                  setMessage("");
-                  setMode(undefined);
-                }} />
-            </>}
-            {paste && <>
-              <TextInput multiline autoCorrect={false} value={message}
-                onChangeText={setMessage} accessibilityLabel="결제 문자"
-                placeholder="카드 승인 문자 한 건을 붙여넣으세요"
-                style={{ padding: 12, minHeight: 90, backgroundColor: "#f4f5f7", color: "#222", borderRadius: 12 }} />
-              <Button label="금액과 가맹점 불러오기" disabled={!message.trim()} onPress={() => {
-                const result = parsePaymentMessage(message, Date.now());
-                if (!result.approval) return toast(result.reason, undefined, "top");
-                const { amount, title, occurredAt } = result.approval;
-                setCategoryId(list.find(c => c.name === guessCategoryName(title, "EXPENSE"))?.id ?? null);
-                setAmount(String(amount));
-                setTitle(title);
-                setApprovalTime(occurredAt);
-                setDate(occurredAt.slice(0, 10));
-                setMessage("");
-                setMode(undefined);
-                toast("기존 내역과 중복되지 않는지 확인해 주세요", undefined, "top");
-              }} />
-            </>}
-          </View>
-        )}
         <Field
           editable={!busy && !uncertain}
           label="금액"
@@ -382,14 +334,7 @@ function Form({
           selected={categoryId}
           onSelect={setCategoryId}
           disabled={busy || uncertain}
-          trailing={
-            <Button
-              label="+ 추가"
-              variant="soft"
-              style={{ width: "30%" }}
-              onPress={() => setSheet(true)}
-            />
-          }
+          onAdd={() => setSheet(true)}
         />
         {/* 수입은 제목 칸 없이 카테고리 이름으로 기록한다(고칠 때는 기존 제목 유지) */}
         {expense && (

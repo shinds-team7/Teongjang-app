@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, View } from "react-native";
 import { T } from "@/components/ui";
 import { colors, radius } from "@/theme";
@@ -7,20 +7,21 @@ import { CategoryIcon } from "./ui";
 
 /**
  * 카테고리 고르기(아이콘 칸). 목록과 순서는 서버 `GET /categories?type=` 그대로다(사용자가 정한 순서, policies §7).
- * 거래 등록과 예정 지출 등록이 같이 쓴다. trailing은 목록 끝에 붙는 칸(거래 등록의 [+ 추가])이다.
+ * 거래 등록과 예정 지출 등록이 같이 쓴다. onAdd를 주면 목록 끝에 카테고리 칸과 같은 모양의 [+ 추가] 칸을 둔다
+ * (파란 버튼이면 저장 버튼처럼 보여서 점선 칸으로 낮췄다).
  */
 export function CategoryPicker({
   list,
   selected,
   onSelect,
   disabled,
-  trailing,
+  onAdd,
 }: {
   list: Category[];
   selected: number | null;
   onSelect: (id: number) => void;
   disabled?: boolean;
-  trailing?: ReactNode;
+  onAdd?: () => void;
 }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -50,7 +51,30 @@ export function CategoryPicker({
           </T>
         </Pressable>
       ))}
-      {trailing}
+      {onAdd && (
+        <Pressable
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityLabel="+ 추가"
+          onPress={onAdd}
+          style={({ pressed }) => ({
+            width: "30%",
+            padding: 12,
+            gap: 6,
+            alignItems: "center",
+            borderRadius: radius.soft,
+            borderWidth: 1,
+            borderStyle: "dashed",
+            borderColor: colors.borderInput,
+            backgroundColor: pressed ? colors.sunken : "#fff",
+          })}
+        >
+          <Ionicons name="add" size={22} color={colors.textSub} />
+          <T size={13} color={colors.textSub} style={{ textAlign: "center" }}>
+            추가
+          </T>
+        </Pressable>
+      )}
     </View>
   );
 }

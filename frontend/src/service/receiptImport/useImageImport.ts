@@ -13,9 +13,9 @@ import { setPending } from "./store";
 export { imageImportSupported };
 /**
  * 스크린샷 1장을 골라 거래 후보를 읽고 검토 화면으로 보낸다. 실패하면 사용자에게 보여 줄 문장을 error에 둔다.
- * replace: 지금 화면(빈 입력 화면)을 검토 화면으로 바꿔, 검토를 마치면 그 전 화면으로 돌아가게 한다.
+ * 3.0에서는 여는 버튼이 없다(홈 배치 예정).
  */
-export function useImageImport({ replace = false }: { replace?: boolean } = {}) {
+export function useImageImport() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [diagnostic, setDiagnostic] =
@@ -53,8 +53,7 @@ export function useImageImport({ replace = false }: { replace?: boolean } = {}) 
         return;
       }
       setPending(items);
-      if (replace) router.replace("/transactions/import");
-      else router.push("/transactions/import");
+      router.push("/transactions/import");
       leaving = true;
     } catch (e) {
       // Play services downloads the OCR model after install. Until it lands, ask to retry instead of "this device can't".

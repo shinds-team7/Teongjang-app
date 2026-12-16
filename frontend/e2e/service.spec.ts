@@ -73,13 +73,10 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
 
   const record = page.getByRole("button", { name: "거래 추가", exact: true });
   await record.click();
-  // + opens the entry screen directly; the shortcut row sits above the amount.
+  // + opens the plain entry screen directly: no one-line, pasted text, screenshot or voice shortcuts (3.0).
   await expect(page).toHaveURL(/\/transactions\/new$/);
-  await expect(page.getByRole("button", { name: "결제내역 스크린샷 등록", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "한 줄 입력", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "문자 붙여넣기", exact: true })).toBeVisible();
-  // Voice entry lives only in the AI 메이트 composer, not on this screen.
-  await expect(page.getByRole("button", { name: /음성/ })).toHaveCount(0);
+  for (const name of [/한 줄 입력/, /붙여넣기/, /스크린샷/, /음성/])
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
   await page.getByLabel("금액", { exact: true }).fill("1000000000000");
   await page.getByRole("button", { name: SAVE }).click();
   await expect(page.getByText("금액은 1원 이상, 1조 미만으로 입력해 주세요", { exact: true })).toBeVisible();

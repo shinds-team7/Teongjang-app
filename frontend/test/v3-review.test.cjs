@@ -88,6 +88,54 @@ test("automatic backup is opt-in, verifies bytes, respects seven days and forget
   assert.ok(!kv.has(key));
 });
 
+test("a failed automatic backup keeps retrying every six hours and records when the folder is gone", async () => {
+  const kv = new Map();
+  let fail = false, missing = false, writes = 0, notices = 0;
+  const mod = loadTs("service/backupSchedule.ts", {
+    "react-native": { Platform:{ OS:"android" } },
+    "expo-notifications": { cancelScheduledNotificationAsync: async () => {}, scheduleNotificationAsync: async () => { notices++; } },
+    "expo-file-system": { Directory: class {
+      static async pickDirectoryAsync() { return { uri:"other-folder" }; }
+      get exists() { return !missing; }
+      createFile() { if (fail) throw new Error("denied"); return { write() { writes++; }, bytes: async () => new Uint8Array([1]) }; }
+    } },
+    "expo-crypto": {}, "@/local": { exportRows: async () => [] },
+    "@/local/backup": { sealBackup: async () => new Uint8Array([1]) },
+    "./localNotifications": { notificationsAllowed: async () => true, ensureChannel: async () => {} },
+    "./storage": { readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v) },
+  });
+  const key = "flexable.autoBackup";
+  const patch = v => kv.set(key, JSON.stringify({ ...JSON.parse(kv.get(key)), ...v }));
+  await mod.enableAutomatic("test password");
+  const firstSuccess = (await mod.backupDetails()).lastSuccess;
+  assert.ok(firstSuccess > 0);
+  fail = true; missing = true;
+  patch({ time:0 });
+  await mod.runBackupIfDue();
+  let d = await mod.backupDetails();
+  assert.equal(d.status, "failed");
+  assert.equal(d.failures, 1);
+  assert.equal(d.folderMissing, true);
+  assert.equal(notices, 1);
+  await mod.runBackupIfDue();                 // within six hours: no new attempt
+  assert.equal((await mod.backupDetails()).failures, 1);
+  patch({ failedAt: Date.now() - 6 * 3600000 });
+  await mod.runBackupIfDue();                 // retried, still failing, no second notice
+  assert.equal((await mod.backupDetails()).failures, 2);
+  assert.equal(notices, 1);
+  fail = false; missing = false;
+  await mod.changeAutomaticFolder();
+  d = await mod.backupDetails();
+  assert.equal(d.status, "on");
+  assert.equal(d.failures, 0);
+  assert.equal(JSON.parse(kv.get(key)).uri, "other-folder");
+  assert.equal(JSON.parse(kv.get(key)).password, "test password");
+  kv.set(key, JSON.stringify({ uri:"old", password:"p", time:0, failed:true }));   // settings saved by the previous version
+  assert.equal(await mod.backupStatus(), "failed");
+  await mod.runBackupIfDue();                 // old "failed" without failedAt is retried right away
+  assert.equal(await mod.backupStatus(), "on");
+});
+
 test("card app and text on either side of midnight are reviewed, not auto-saved", async () => {
   const { importPaymentNotices } = loadTs("service/paymentNotifications/process.ts");
   const notice = { id:"a".repeat(64), packageName:"kr.co.samsungcard.mpocket", title:"",

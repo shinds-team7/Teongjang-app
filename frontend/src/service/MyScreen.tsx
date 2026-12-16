@@ -1,7 +1,7 @@
 import { useDeviceLock } from "./DeviceLock";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   Button,
@@ -29,6 +29,7 @@ import {
 import { devToolsAvailable } from "./DevNotificationsScreen";
 import { markHomeGuidePending } from "./HomeGuide";
 import { useSession } from "./Session";
+import { backupStatus } from "./backupSchedule";
 /**
  * 앱 버전. 개발자 빌드(preview·development 채널)에서만 3초 안에 7번 누르면 숨은 개발자용 알림 원문 확인으로 간다.
  * 운영 앱에서는 눌러도 아무 일도 없다.
@@ -75,6 +76,16 @@ export function MyScreen() {
   const [timeSheetKey, setTimeSheetKey] = useState(0);
   // 예산 없이 기록만 하는 동안에는 예산에 딸린 항목(위젯·알림창 예산·수입일 알림·홈 가이드)을 숨긴다
   const onboarded = !!session.user?.onboarded;
+  // 자동 백업이 실패 중이면 백업 메뉴 설명에 바로 보이게 한다(마이에 올 때마다 다시 읽는다)
+  const [backupFailed, setBackupFailed] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+      let active = true;
+      void backupStatus().then(v => { if (active) setBackupFailed(v === "failed"); }).catch(() => {});
+      return () => { active = false; };
+    }, []),
+  );
   return (
     <Screen>
       <Card style={styles.profile}>
@@ -91,7 +102,9 @@ export function MyScreen() {
         </View>
       </Card>
       <Card style={styles.group}>
-        <Row first label="백업·복원" caption="암호를 건 파일로 기록 전체를 저장하고 되살려요" onPress={() => router.push("/backup")} />
+        <Row first label="백업·복원"
+          caption={backupFailed ? "자동 백업을 저장하지 못했어요. 눌러서 확인해 주세요" : "암호를 건 파일로 기록 전체를 저장하고 되살려요"}
+          onPress={() => router.push("/backup")} />
         {/* 결제 알림 자동 기록과 지난 문자 가져오기는 같은 화면에 있다 */}
         {Platform.OS === "android" && (
           <Row

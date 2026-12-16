@@ -6,10 +6,9 @@ test("record income before setting a budget and keep it through quick setup", as
   await page.getByRole("button", { name: "바로 기록하기" }).click();
   await expect(page).toHaveURL(/\/transactions$/);
   await page.goto("/transactions/new");
-  await page.getByRole("button", { name: "한 줄 입력", exact: true }).click();
-  await page.getByLabel("한 줄 입력 · 지출 또는 수입").fill("월급 250만원");
-  await page.getByRole("button", { name: "입력 내용 확인" }).click();
-  await expect(page.getByLabel("금액", { exact: true })).toHaveValue("2,500,000");
+  await page.getByRole("tab", { name: "수입", exact: true }).click();
+  await page.getByLabel("금액", { exact: true }).fill("2500000");
+  await page.getByRole("radio", { name: "급여", exact: true }).click();
   await page.getByRole("button", { name: "기록하기", exact: true }).click();
   await expect.poll(async () => (await rows(page, "transactions")).length).toBe(1);
   await page.goto("/");
