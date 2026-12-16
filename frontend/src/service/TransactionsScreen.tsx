@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
-import { Card, Screen, Segment, Sheet, T } from "@/components/ui";
+import { Button, Card, Screen, Segment, Sheet, T } from "@/components/ui";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { CsvActions } from "./CsvActions";
 import {
@@ -287,9 +287,19 @@ const TransactionList = memo(function TransactionList({
   return (
     <Card style={{ paddingVertical: 8 }}>
       {groups.length === 0 && (
-        <T style={{ paddingVertical: 24, textAlign: "center" }}>
-          거래내역이 없어요
-        </T>
+        <View style={{ paddingVertical: 20, gap: 12, alignItems: "center" }}>
+          <T style={{ textAlign: "center" }}>거래내역이 없어요</T>
+          {/* 처음 쓰는 사람이 아래 + 버튼을 찾지 않아도 바로 기록하게 한다 */}
+          {filter === "ALL" && (
+            <Button
+              label="거래 기록하기"
+              variant="soft"
+              icon="add"
+              style={{ alignSelf: "stretch" }}
+              onPress={() => router.push("/transactions/new")}
+            />
+          )}
+        </View>
       )}
       {groups.map(([date, list], i) => (
         <View

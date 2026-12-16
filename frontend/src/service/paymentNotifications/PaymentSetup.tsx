@@ -11,7 +11,7 @@ import {
   usePaymentImportState,
 } from "./usePaymentImport";
 
-const promptKey = (owner: string) => `flexable.paymentSetup.seen.${owner}`;
+const promptKey = (owner: string) => `flexable.paymentSetup.device.seen.${owner}`;
 
 /** The Android grant and the account holder's consent are both required. */
 export function PaymentSetup({

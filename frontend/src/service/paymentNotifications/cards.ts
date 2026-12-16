@@ -76,6 +76,8 @@ export function parseCardNotice(
 
   // 일시: "MM/DD HH:mm"이 하나 있으면 그것, 없으면(현대카드 예시처럼) 알림을 받은 시각(분 단위).
   const dates = [...text.matchAll(DATE_TIME)];
+  if (!dates.length && /\d{1,2}[/.]\d{1,2}\s+\d{1,2}:\d{2}/.test(text))
+    return reject("결제 일시를 확인해 주세요");
   if (dates.length > 1) return reject("결제 일시를 정확히 읽지 못했어요");
   let occurredAt: string | null;
   if (dates.length === 1) {
@@ -90,6 +92,14 @@ export function parseCardNotice(
   if (!occurredAt) return reject("알림의 결제 일시를 확인해 주세요");
 
   // 가맹점: 카드사 머리·이름·번호·금액·일시·누적을 지우고 남은 글자가 정확히 한 덩어리여야 한다.
+  // Explicitly labelled fields used by several issuers. Reject multiple merchants.
+  const named = [...text.matchAll(/(?:^|\n)\s*[-•]?\s*(?:가맹점명?|이용처|결제처|상호명?)\s*[:：]\s*([^\n]+)/g)];
+  if (named.length) {
+    const title = named[0][1].trim();
+    if (named.length !== 1 || !title || title.length > 40 || /\d{4}|님|[*@]|승인|누적|잔액|사용자/.test(title))
+      return reject("가맹점 이름을 확인해 주세요");
+    return { approval: { title, amount, occurredAt } };
+  }
   const merchants = text
     .split("\n")
     .map((line) => {

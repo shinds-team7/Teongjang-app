@@ -459,6 +459,7 @@ function settingsScreen(platform = "android", present = true) {
     "./Session": { useSession: () => ({ user: { id: 42 } }) },
     "./ui": { ErrorNotice: "ErrorNotice" },
     "./api/client": { sessionGeneration: () => 1 },
+    "./paymentNotifications/HistoryPicker": { HistoryPicker: () => null },
     "./paymentNotifications/mask": { maskedNoticeJson: () => "{}" },
     "./paymentNotifications/sources": load("paymentNotifications/sources.ts"),
     "./paymentNotifications/native": {
@@ -774,6 +775,16 @@ test("report comparison uses equal days over leap years and year boundaries", ()
   assert.equal(reportRange("2027-01-02","2027-01-01"), undefined);
 });
 
+test("monthly report compares with the same days of last month, clamped to its last day", () => {
+  const { monthReportRange } = load("periodReport.ts");
+  assert.deepEqual(plain(monthReportRange("2026-12-16")), {
+    start:"2026-12-01", end:"2026-12-16", previousStart:"2026-11-01", previousEnd:"2026-11-16"
+  });
+  assert.equal(monthReportRange("2027-03-31").previousEnd, "2027-02-28");
+  assert.equal(monthReportRange("2024-03-30").previousEnd, "2024-02-29");
+  assert.equal(monthReportRange("2027-01-05").previousStart, "2026-12-01");
+});
+
 test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows", () => {
   const { importLedger, exportLedger } = load("ledgerCsv.ts");
   const tx = { title: '=SUM(1,2)"한글"', category: {name: "기타"}, type: "EXPENSE",
@@ -790,3 +801,19 @@ test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows",
   assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
 });
 
+
+test("a later card push checks a saved SMS even when merchant labels differ", async () => {
+  const e = environment();
+  const sms = { ...notice(), packageName: "com.google.android.apps.messaging",
+    postedAt: Date.parse("2026-12-15T12:31:00+09:00"),
+    body: "삼성카드승인\n12/15 12:30\n5,000원\n가상카페" };
+  assert.equal((await importPaymentNotices([sms], e.deps)).saved, 1);
+  e.existing = [e.calls.find(c => c[0] === "save")[2]];
+  const push = { ...sms, id: "b".repeat(64), packageName: "kr.co.samsungcard.mpocket",
+    title: "", body: sms.body.replace("12:30", "12:31").replace("가상카페", "결제대행사") };
+  const result = await importPaymentNotices([push], e.deps);
+  assert.equal(result.saved, 0);
+  assert.ok(result.problems[0].duplicate);
+  assert.equal((await importPaymentNotices([{ ...push, body: push.body.replace("12:31", "12:34"),
+    postedAt: sms.postedAt + 240000 }], e.deps)).saved, 1);
+});

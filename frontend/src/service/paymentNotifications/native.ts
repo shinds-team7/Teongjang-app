@@ -23,6 +23,7 @@ export type CollectionStatus = {
   dropped: number;
 };
 export type PaymentNative = {
+  readApprovalHistory?(days: number): Promise<{ id: string; postedAt: number; body: string }[]>;
   sharedApproval?(id: string): Promise<string | null>;
   setKeywords?(owner: string, include: string, exclude: string): Promise<void>;
   addListener(event: "onChange", listener: () => void): { remove(): void };

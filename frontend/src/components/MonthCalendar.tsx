@@ -76,7 +76,8 @@ export const MonthCalendar = memo(function MonthCalendar({
   const weeks = monthWeeks(year, month);
   const prefix = `${year}-${String(month).padStart(2, "0")}-`;
   return (
-    <View style={{ gap: 4 }}>
+    // 카드 안쪽 여백(20)을 12씩 덜 써서 360폭에서도 칸이 "-312,000원"을 자르지 않을 만큼 넓게 둔다
+    <View style={{ gap: 4, marginHorizontal: -12 }}>
       <View style={styles.row}>
         {DOW.map((d) => (
           <T
@@ -159,7 +160,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     minHeight: 52,
     paddingVertical: 2,
-    paddingHorizontal: 1,
     minWidth: 0,
   },
   date: {

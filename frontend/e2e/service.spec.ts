@@ -73,8 +73,13 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
 
   const record = page.getByRole("button", { name: "거래 추가", exact: true });
   await record.click();
+  // + opens the entry screen directly; the shortcut row sits above the amount.
+  await expect(page).toHaveURL(/\/transactions\/new$/);
   await expect(page.getByRole("button", { name: "결제내역 스크린샷 등록", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "직접 입력", exact: true }).click();
+  await expect(page.getByRole("button", { name: "한 줄 입력", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "문자 붙여넣기", exact: true })).toBeVisible();
+  // Voice entry lives only in the AI 메이트 composer, not on this screen.
+  await expect(page.getByRole("button", { name: /음성/ })).toHaveCount(0);
   await page.getByLabel("금액", { exact: true }).fill("1000000000000");
   await page.getByRole("button", { name: SAVE }).click();
   await expect(page.getByText("금액은 1원 이상, 1조 미만으로 입력해 주세요", { exact: true })).toBeVisible();
@@ -94,7 +99,6 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
   await expect(page.getByRole("button", { name: "+ 거래 추가", exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "홈", exact: true }).click();
   await page.getByRole("button", { name: "거래 추가", exact: true }).click();
-  await page.getByRole("button", { name: "직접 입력", exact: true }).click();
   await expect(page.getByRole("tab", { name: "지출", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "수입", exact: true }).click();
   await page.getByLabel("금액", { exact: true }).fill("50000");
@@ -157,7 +161,7 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
   await wipe.click();
   await page.getByRole("button", { name: "모두 지우기", exact: true }).click();
   await expect(page).toHaveURL(/8081\/$/);
-  await expect(page.getByRole("button", { name: "시작하기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "고정지출·저축까지 설정하기", exact: true })).toBeVisible();
   expect(await rows(page, "transactions")).toHaveLength(0);
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
@@ -174,7 +178,6 @@ test("a backup file restores every record after wiping, and a wrong password is 
   await page.getByRole("button", { name: "홈으로", exact: true }).click();
   await closeGift(page);
   await page.getByRole("button", { name: "거래 추가", exact: true }).click();
-  await page.getByRole("button", { name: "직접 입력", exact: true }).click();
   await page.getByLabel("금액", { exact: true }).fill("4500");
   await page.getByRole("radio", { name: "카페", exact: true }).click();
   await page.getByLabel("어디에 썼나요?", { exact: true }).fill("백업 커피");
@@ -203,7 +206,7 @@ test("a backup file restores every record after wiping, and a wrong password is 
   await page.getByLabel("확인을 위해 '삭제'를 입력해 주세요", { exact: true }).fill("삭제");
   await page.getByRole("button", { name: "모든 기록 지우기", exact: true }).click();
   await page.getByRole("button", { name: "모두 지우기", exact: true }).click();
-  await expect(page.getByRole("button", { name: "시작하기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "고정지출·저축까지 설정하기", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "백업 파일로 복원하기", exact: true }).click();
   await page.getByLabel("백업 암호 (10자 이상)", { exact: true }).fill("wrong password");
   let chooser = page.waitForEvent("filechooser");
@@ -251,7 +254,7 @@ test("start screen: no sign-up, policy links at the bottom, and the public delet
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "시작하기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "고정지출·저축까지 설정하기", exact: true })).toBeVisible();
   for (const name of ["카카오 로그인", "Google 계정으로 로그인", "이메일로 로그인"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(page.getByText(/기록은 이 기기에만 저장돼요/)).toBeVisible();
@@ -410,7 +413,6 @@ test("re-entering the balance in settings does not subtract earlier spending aga
   await expect(page).toHaveURL(/\/home$/);
   await closeGift(page);
   await page.getByRole("button", { name: "거래 추가", exact: true }).click();
-  await page.getByRole("button", { name: "직접 입력", exact: true }).click();
   await page.getByLabel("금액", { exact: true }).fill("100000");
   await page.getByRole("radio", { name: "생활", exact: true }).click();
   await page.getByLabel("어디에 썼나요?", { exact: true }).fill("장보기");

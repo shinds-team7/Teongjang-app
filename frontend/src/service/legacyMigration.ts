@@ -28,16 +28,16 @@ export type LegacyResult =
   | "failed";
 
 export async function readLegacyToken() {
-  return readStorage(LEGACY_TOKEN_KEY).catch(() => null);
+  return readStorage(LEGACY_TOKEN_KEY);
 }
 
 export async function forgetLegacyToken() {
   await writeStorage(LEGACY_TOKEN_KEY, null).catch(() => {});
 }
 
-/** Reads the whole 2.x account. Throws Expired on 401/403, Error on anything else. */
+/** Only the initial identity check can establish that the token no longer works. */
 export async function readLegacyAccount(token: string, now: number, fetcher: Fetch = fetch as unknown as Fetch): Promise<LegacySnapshot> {
-  const get = async (path: string, optional = false): Promise<unknown> => {
+  const get = async (path: string): Promise<unknown> => {
     const controller = typeof AbortController === "undefined" ? undefined : new AbortController();
     const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : undefined;
     try {
@@ -45,8 +45,7 @@ export async function readLegacyAccount(token: string, now: number, fetcher: Fet
         headers: { Authorization: "Bearer " + token, Accept: "application/json" },
         signal: controller?.signal,
       });
-      if (res.status === 401 || res.status === 403) throw new Expired();
-      if (optional && (res.status === 404 || res.status === 400)) return null;
+      if (path === "/me" && (res.status === 401 || res.status === 403)) throw new Expired();
       if (res.status < 200 || res.status >= 300) throw new Error("legacy " + path + " " + res.status);
       return await res.json();
     } finally {
@@ -54,17 +53,23 @@ export async function readLegacyAccount(token: string, now: number, fetcher: Fet
     }
   };
   const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Obj) : null);
+  const required = (value: unknown) => {
+    const result = obj(value);
+    if (!result) throw new Error("Invalid legacy response");
+    return result;
+  };
   const items = (v: unknown): Obj[] => {
-    const arr = Array.isArray(v) ? v : Array.isArray(obj(v)?.items) ? (obj(v)!.items as unknown[]) : [];
-    return arr.filter((x): x is Obj => !!obj(x));
+    const arr = Array.isArray(v) ? v : Array.isArray(obj(v)?.items) ? (obj(v)!.items as unknown[]) : null;
+    if (!arr) throw new Error("Missing legacy list");
+    return arr.map(required);
   };
 
-  const me = obj(await get("/me"));
-  if (!me) throw new Error("legacy /me");
+  const me = required(await get("/me"));
+  if (typeof me.onboarded !== "boolean") throw new Error("legacy /me");
   // Asking for today first lets the server record due fixed expenses and paydays before we copy them.
-  if (me.onboarded === true) await get("/budget/today", true).catch((e) => { if (e instanceof Expired) throw e; });
-  const settings = me.onboarded === true ? obj(await get("/budget/settings", true)) : null;
-  const dayWeights = settings ? obj(await get("/budget/day-weights", true)) : null;
+  if (me.onboarded === true) required(await get("/budget/today"));
+  const settings = me.onboarded === true ? required(await get("/budget/settings")) : null;
+  const dayWeights = settings ? required(await get("/budget/day-weights")) : null;
   const categories = items(await get("/categories"));
 
   const today = dateOf(now);
@@ -79,20 +84,23 @@ export async function readLegacyAccount(token: string, now: number, fetcher: Fet
     [addDays(today, -365), today],
     [addDays(today, 1), addDays(today, 366)],
   ])
-    plans.push(...items(await get(`/scheduled-expenses?from=${from}&to=${to}`, true)));
+    plans.push(...items(await get(`/scheduled-expenses?from=${from}&to=${to}`)));
 
-  const seed = settings ? obj(await get("/budget/seed-money", true)) : null;
-  const wallet = obj(await get("/coins", true));
+  const seed = settings ? required(await get("/budget/seed-money")) : null;
+  const wallet = required(await get("/coins"));
   const coinLedger: Obj[] = [];
   let before: unknown = null;
   for (let page = 0; page < 200; page++) {
-    const res = obj(await get(`/coins/ledger?limit=100${before === null ? "" : `&before=${before}`}`, true));
-    if (!res) break;
+    const res = required(await get(`/coins/ledger?limit=100${before === null ? "" : `&before=${before}`}`));
     coinLedger.push(...items(res));
-    before = res.nextBefore;
-    if (typeof before !== "number") break;
+    const next = res.nextBefore;
+    if (next == null) break;
+    if (typeof next !== "number" || !Number.isSafeInteger(next) || next <= 0 ||
+        (typeof before === "number" && next >= before) || page === 199)
+      throw new Error("Incomplete legacy coin history");
+    before = next;
   }
-  const outfits = obj(await get("/outfits", true));
+  const outfits = required(await get("/outfits"));
   return { me, settings, dayWeights, categories, transactions, plans, seed, wallet, coinLedger, outfits };
 }
 
@@ -106,7 +114,8 @@ export async function moveLegacyAccount(opts: {
   now?: () => number;
   fetcher?: Fetch;
 }): Promise<LegacyResult> {
-  const token = await readLegacyToken();
+  let token;
+  try { token = await readLegacyToken(); } catch { return "failed"; }
   if (!token) return "none";
   if (!(await opts.ledgerIsEmpty())) {
     // Records were already made on this device (or restored); never overwrite them.

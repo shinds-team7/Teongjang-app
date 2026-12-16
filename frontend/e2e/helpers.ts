@@ -35,7 +35,7 @@ export async function routeApi(page: Page) {
 /** A fresh device: the start screen, then 시작하기 into the first onboarding step. */
 export async function start(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "시작하기", exact: true }).click();
+  await page.getByRole("button", { name: "고정지출·저축까지 설정하기", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding\/balance$/);
 }
 

@@ -21,9 +21,28 @@ export function importRows(rows: Change[]) {
 }
 
 /** True while nothing was set up or recorded on this device (a fresh install or after wiping). */
-export async function ledgerIsEmpty() {
-  const rows = await store.snapshot();
-  return !rows.some((r) => (r.col === "single" && r.id === "settings") || r.col === "transactions" || r.col === "plans");
+function emptyForMigration(s: Store) {
+  return !s.get<{ recordsOnly?: boolean }>("single", "profile")?.recordsOnly && !s.get("single", "settings") && !s.all("transactions").length && !s.all("plans").length;
+}
+
+export function recordsOnly() {
+  return store.run(s => !!s.get<{ recordsOnly?: boolean }>("single", "profile")?.recordsOnly);
+}
+export function beginRecords() {
+  return store.run(s => {
+    const profile = s.get<object>("single", "profile");
+    if (!profile) throw new Error("No profile");
+    s.put("single", "profile", { ...profile, recordsOnly: true });
+  });
+}
+
+export function ledgerIsEmpty() {
+  return store.run(emptyForMigration);
+}
+
+/** Recheck inside the same serialized write, after the network requests have finished. */
+export function importLegacyRows(rows: Change[]) {
+  return store.replaceAll(rows, emptyForMigration);
 }
 
 export { LocalError } from "./errors";

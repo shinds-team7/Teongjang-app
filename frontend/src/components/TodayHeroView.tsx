@@ -6,18 +6,21 @@ import { DOW, won } from "@/utils/format";
 import { styles } from "./HomeStyles";
 export type HeroSummary = {
   todayAvailable: number;
-  daysLeft: number;
+  todaySpent: number;
+  dailyBudget: number;
 };
 export function TodayHeroView({
   today,
   summary: s,
   onDetails,
+  onTransactions,
   onOverHelp,
   footerCaption,
 }: {
   today: Date;
   summary: HeroSummary;
   onDetails: () => void;
+  onTransactions: () => void;
   onOverHelp?: () => void;
   footerCaption: string;
 }) {
@@ -56,6 +59,21 @@ export function TodayHeroView({
           원
         </T>
       </T>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="오늘 지출과 거래내역 보기"
+        accessibilityValue={{ text: "오늘 지출 " + won(s.todaySpent) + "원, 하루 예산 " + won(s.dailyBudget) + "원" }}
+        onPress={onTransactions}
+        style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}
+      >
+        <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 12 }}>
+          <T size={13} weight="700" color={colors.onBrand} num>오늘 지출 {won(s.todaySpent)}원</T>
+          <T size={13} color={sub} num>하루 예산 {won(s.dailyBudget)}원</T>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={colors.onBrand} />
+      </Pressable>
+      <T size={11} color={sub} style={{ marginBottom: 6 }}>입력한 잔액과 기록 기준 추정</T>
 
       {empty && (
         <View

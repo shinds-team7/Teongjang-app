@@ -50,7 +50,9 @@ class PaymentNotificationListener : NotificationListenerService() {
       val collected = PaymentStore.enqueue(this, notification.postTime, notification.packageName) {
         val title = if (sms) "" else item.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().take(300)
         val text = item.extras.getCharSequence(Notification.EXTRA_TEXT)
-        val body = (if (sms) text else item.extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: text)?.toString().orEmpty().take(2000)
+        val expanded = item.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.takeIf { it.isNotBlank() }
+        val lines = item.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n")?.takeIf { it.isNotBlank() }
+        val body = (if (sms) text?.toString() else expanded ?: lines ?: text?.toString()).orEmpty().take(2000)
         if (wallet) {
           val combined = "$title\n$body"
           if (!Regex("결제|승인|취소").containsMatchIn(combined) ||

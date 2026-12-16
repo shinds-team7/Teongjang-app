@@ -78,15 +78,26 @@ export function legacyRows(snap: LegacySnapshot, now: number): Change[] {
   const today = dateOf(now);
   const createdAt = instant(snap.me.createdAt, now);
   const st = snap.settings;
+  // A successful move permanently removes the only credential. Reject incomplete financial data.
+  if (st) {
+    if (![st.balance, st.payday, st.cardUnpaid, st.seedBase].every(Number.isSafeInteger) ||
+        !Array.isArray(st.fixedExpenses) || !Array.isArray(st.protectedItems) ||
+        !Array.isArray(snap.dayWeights?.weights) || snap.dayWeights.weights.length !== 7 ||
+        !Number.isSafeInteger(snap.seed?.saved) || !Array.isArray(snap.seed?.entries))
+      throw new Error("Incomplete legacy budget");
+    parseInstant(st.balanceAt);
+  }
+  if (!Number.isSafeInteger(snap.wallet?.balance) || !Array.isArray(snap.outfits?.items))
+    throw new Error("Incomplete legacy wallet");
 
-  put(C.single, "profile", { createdAt, onboarded: !!st && snap.me.onboarded === true } satisfies Profile);
+  put(C.single, "profile", { createdAt, legacyPeakLevel: num(snap.outfits.peakLevel), onboarded: !!st && snap.me.onboarded === true } satisfies Profile);
 
   // Categories keep their ids so transactions and plans still point at them.
   const categoryIds = new Set<number>();
   snap.categories.forEach((c, i) => {
     const id = num(c.id);
     const type = c.type === "INCOME" ? "INCOME" : "EXPENSE";
-    if (id <= 0 || categoryIds.has(id)) return;
+    if (id <= 0 || categoryIds.has(id)) throw new Error("Invalid legacy category");
     categoryIds.add(id);
     put(C.categories, id, {
       id,
@@ -137,9 +148,11 @@ export function legacyRows(snap: LegacySnapshot, now: number): Change[] {
   for (const t of snap.transactions) {
     const id = num(t.id);
     const categoryId = num(t.categoryId, num((t.category as Obj | null)?.id));
-    if (id <= 0 || seenTx.has(id) || !known(categoryId)) continue;
+    if (id <= 0 || seenTx.has(id) || !known(categoryId) || !Number.isSafeInteger(t.amount) ||
+        num(t.amount) <= 0 || (t.type !== "INCOME" && t.type !== "EXPENSE"))
+      throw new Error("Invalid legacy transaction");
     seenTx.add(id);
-    const at = instant(t.occurredAt, now);
+    const at = parseInstant(t.occurredAt);
     const created = instant(t.createdAt, at);
     put(C.transactions, id, {
       id,
@@ -160,7 +173,8 @@ export function legacyRows(snap: LegacySnapshot, now: number): Change[] {
   for (const p of snap.plans) {
     const id = num(p.id);
     const categoryId = num(p.categoryId, num((p.category as Obj | null)?.id));
-    if (id <= 0 || seenPlan.has(id) || !known(categoryId) || !isDate(p.date)) continue;
+    if (id <= 0 || seenPlan.has(id) || !known(categoryId) || !isDate(p.date) ||
+        !Number.isSafeInteger(p.amount) || num(p.amount) <= 0) throw new Error("Invalid legacy plan");
     seenPlan.add(id);
     const created = instant(p.createdAt, now);
     put(C.plans, id, {
@@ -207,7 +221,7 @@ export function legacyRows(snap: LegacySnapshot, now: number): Change[] {
   for (const l of snap.coinLedger) {
     const id = num(l.id);
     const reason = l.reason as CoinReason;
-    if (id <= 0 || seenCoin.has(id) || !REASONS.includes(reason)) continue;
+    if (id <= 0 || seenCoin.has(id) || !REASONS.includes(reason)) throw new Error("Invalid legacy coin");
     seenCoin.add(id);
     const at = instant(l.createdAt, now);
     const refKey =
@@ -215,6 +229,7 @@ export function legacyRows(snap: LegacySnapshot, now: number): Change[] {
         ? "once"
         : reason === "BUDGET_BONUS" && isDate(l.refDate)
           ? l.refDate
+          : reason === "ATTENDANCE" ? dateOf(at)
           : reason === "PURCHASE" && typeof l.outfitId === "string"
             ? l.outfitId
             : "legacy-" + id;

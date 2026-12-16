@@ -70,6 +70,7 @@ class PaymentNotificationsModule : Module() {
     AsyncFunction("pending") { owner: String -> PaymentStore.pending(context, owner) }
     AsyncFunction("prepare") { owner: String, id: String, body: String -> PaymentStore.prepare(context, owner, id, body) }
     AsyncFunction("acknowledge") { owner: String, id: String -> PaymentStore.acknowledge(context, owner, id) }
+    AsyncFunction("readApprovalHistory") { days: Int -> ApprovalHistory.read(context, days) }
     AsyncFunction("sharedApproval") { id: String -> SharedApproval.take(id) }
     AsyncFunction("clear") { SharedApproval.clear(); PaymentStore.clear(context); DevCaptureStore.clear(context); PaymentEvents.changed() }
     AsyncFunction("setSources") { packages: List<String> -> PaymentSources.set(context, packages) }

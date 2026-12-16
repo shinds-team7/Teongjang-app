@@ -14,6 +14,11 @@ export function quickEntry(line: string, today: string, defaultDate = today) {
     : ("일월화수목금토".indexOf(when[0]) - base.getUTCDay() + 7) % 7;
   base.setUTCDate(base.getUTCDate() + delta);
   const date = when ? base.toISOString().slice(0, 10) : defaultDate;
+  const income = guessCategoryName(title, "INCOME");
+  if (/^(월급|급여|보너스|상여금?|용돈|알바비|배당금?|이자|수입)(?:$|\s)/.test(title)) {
+    if (date > today) return;
+    return { title, amount, date, category: income, planned: false, income: true };
+  }
   const category = /^(아침|점심|저녁)( 식사)?$/.test(title) ? "식비" : guessCategoryName(title, "EXPENSE");
   return { title, amount, date, category, planned: date > today };
 }

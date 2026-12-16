@@ -16,6 +16,15 @@ const { createRouter } = loadTs("local/router.ts");
 const random = async (n) => new Uint8Array(crypto.randomBytes(n));
 const PASSWORD = "test only password";
 
+test("restore refuses missing category references and ids that could overwrite a restored transaction", async () => {
+  const { store } = await ledgerWithData();
+  const rows = await store.snapshot();
+  backup.validateRestore(rows);
+  for (const [col, id] of [["categories", "1"], ["seq", "transactions"], ["single", "profile"]]) {
+    assert.throws(() => backup.validateRestore(rows.filter(r => r.col !== col || r.id !== id)), e => e.reason === "file");
+  }
+});
+
 async function ledgerWithData() {
   const store = new Store(new MemoryPersistence());
   const r = createRouter(store, () => Date.parse("2026-12-10T03:00:00Z"));

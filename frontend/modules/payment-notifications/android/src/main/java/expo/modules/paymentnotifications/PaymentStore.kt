@@ -78,7 +78,7 @@ internal object PaymentStore {
 
   @Synchronized fun status(context: Context, owner: String): Map<String, Any> {
     val state = prune(read(context))
-    if (state.optString("owner") != owner) return mapOf("enabled" to false, "pending" to 0, "dropped" to 0)
+    if (!state.optBoolean("deviceConsent") || state.optString("owner") != owner) return mapOf("enabled" to false, "pending" to 0, "dropped" to 0)
     write(context, state)
     return mapOf("enabled" to state.optBoolean("enabled"), "sms" to state.has("smsAt"),
       "include" to state.optString("include"), "exclude" to state.optString("exclude"),
@@ -112,7 +112,20 @@ internal object PaymentStore {
     setOptionalSource(context, owner, "smsAt", enabled)
   }
 
-  val wallets = setOf("viva.republica.toss", "com.kakaopay.app", "com.kakaobank.channel")
+  val wallets = setOf("viva.republica.toss", "com.kakaopay.app", "com.kakaobank.channel",
+    "com.kbstar.kbbank",
+    "com.shinhan.sbanking",
+    "com.hanabank.oqf",
+    "com.wooribank.smart.npib",
+    "nh.smart.banking",
+    "com.ibk.android.ionebank",
+    "com.kbankwith.smartbank",
+    "com.scbank.ma30",
+    "kr.co.dgb.dgbm",
+    "kr.co.busanbank.mbp",
+    "com.hanaskcard.paycla",
+    "com.wooricard.smartapp",
+    "kvp.jjy.MispAndroid320")
 
   @Synchronized fun setOptionalSource(context: Context, owner: String, key: String, enabled: Boolean) {
     require(key == "smsAt" || key in wallets)
@@ -134,7 +147,7 @@ internal object PaymentStore {
 
   @Synchronized fun configure(context: Context, owner: String, enabled: Boolean) {
     val old = read(context)
-    val state = if (old.optString("owner") == owner) prune(old) else JSONObject().put("owner", owner)
+    val state = if (old.optBoolean("deviceConsent") && old.optString("owner") == owner) prune(old) else JSONObject().put("owner", owner)
     // Revoking consent removes raw pending notifications. Keep only hashes to prevent re-import on reconnect.
     if (!enabled) {
       state.put("queue", JSONArray()).remove("smsAt")
@@ -144,13 +157,14 @@ internal object PaymentStore {
       state.remove("lastCollectedAt")
     }
     if (enabled && !state.optBoolean("enabled")) state.put("enabledAt", System.currentTimeMillis())
-    write(context, state.put("enabled", enabled))
+    write(context, state.put("enabled", enabled).put("deviceConsent", enabled))
   }
 
   @Synchronized fun clear(context: Context) { file(context).delete() }
 
   @Synchronized fun enqueue(context: Context, postedAt: Long, source: String = "", content: () -> JSONObject?): Boolean {
     val state = prune(read(context))
+    if (!state.optBoolean("deviceConsent")) return false
     if (isSms(source) && postedAt < state.optLong("smsAt", Long.MAX_VALUE)) return false
     if (source in wallets && postedAt < state.optLong(source, Long.MAX_VALUE)) return false
     // Do not even extract notification text until consent and the collection start time are checked.

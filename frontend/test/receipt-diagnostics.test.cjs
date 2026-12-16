@@ -133,11 +133,12 @@ test("the failure sheet shares only masked diagnostics and only after an explici
   const modules = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "expo-router": { router: { push() {} } },
-    "./voiceInput": { voiceInputAvailable: () => false },
-    "./UpdatingNotice": { useUpdatingNotice: () => ({ open() {}, modal: null }) },
+    "@/theme": { colors: {}, radius: {} },
     "react-native": {
       Platform: { OS: "android" },
       View: "View",
+      Pressable: "Pressable",
+      StyleSheet: { create: (styles) => styles },
       Share: {
         share: (value) => {
           shared.push(value);
@@ -160,7 +161,7 @@ test("the failure sheet shares only masked diagnostics and only after an explici
   vm.runInNewContext(
     ts.transpileModule(
       fs.readFileSync(
-        require.resolve("../src/service/AddTransactionSheet.tsx"),
+        require.resolve("../src/service/EntryShortcuts.tsx"),
         "utf8",
       ),
       {
@@ -173,7 +174,7 @@ test("the failure sheet shares only masked diagnostics and only after an explici
     ).outputText,
     { exports, require: (name) => modules[name] },
   );
-  const tree = exports.AddTransactionSheet({ visible: false, onClose() {} });
+  const tree = exports.EntryShortcuts({ onToggle() {} });
   const nodes = [];
   function visit(node) {
     if (!node || typeof node !== "object") return;
@@ -193,7 +194,7 @@ test("the failure sheet shares only masked diagnostics and only after an explici
 
   modules["react-native"].Platform.OS = "ios";
   nodes.length = 0;
-  visit(exports.AddTransactionSheet({ visible: true, onClose() {} }));
-  assert.ok(nodes.some((node) => node.props?.label === "직접 입력"));
-  assert.ok(!nodes.some((node) => node.props?.label === "결제내역 스크린샷 등록"));
+  visit(exports.EntryShortcuts({ onToggle() {} }));
+  assert.ok(nodes.some((node) => node.props?.label === "한 줄 입력"));
+  assert.ok(!nodes.some((node) => node.props?.accessibilityLabel === "결제내역 스크린샷 등록"));
 });
