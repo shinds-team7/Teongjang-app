@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useCallback, useRef, useState } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
-import { Pressable, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { Donut } from "@/components/Donut";
 import { Button, Card, Screen, Segment, Sheet, T } from "@/components/ui";
 import {
@@ -15,7 +15,10 @@ import {
 } from "./ui";
 import type { Analysis, Today } from "./types";
 import { colors } from "@/theme";
-import { reportRange } from "./periodReport";
+import { store } from "@/local";
+import { periodInsights } from "@/local/insights";
+import { useSession } from "./Session";
+import { monthReportRange, reportRange } from "./periodReport";
 const SPANS = [
   [3, "3개월"],
   [6, "6개월"],
@@ -47,15 +50,28 @@ export function AnalysisScreen() {
       setSelection(undefined);
     }, []),
   );
-  const today = useResource<Today>("/budget/today");
+  const { user, revision } = useSession();
+  const today = useResource<Today>(user?.onboarded ? "/budget/today" : null);
   const date = today.data?.date ?? seoulDate();
-  const range = report && today.data ? reportRange(
-    report === "cycle" ? today.data.cycleStart : date.slice(0, 8) + "01", date,
-  ) : undefined;
+  // 월은 지난달 같은 기간, 수입일 기준은 바로 앞의 같은 일수와 비교한다(비교는 하나만 보여 준다)
+  const cycle = report === "cycle" && !!today.data;
+  const range = !report ? undefined
+    : cycle && today.data ? reportRange(today.data.cycleStart, date)
+    : monthReportRange(date);
   const current = useResource<Analysis>(range
     ? `/analysis/summary?from=${range.start}&to=${range.end}` : null);
   const previous = useResource<Analysis>(range
     ? `/analysis/summary?from=${range.previousStart}&to=${range.previousEnd}` : null);
+  const [info, setDetails] = useState<{ start: string; end: string; data: ReturnType<typeof periodInsights> }>();
+  const start = range?.start, end = range?.end;
+  const details = info && info.start === start && info.end === end ? info.data : undefined;
+  useEffect(() => {
+    let alive = true;
+    if (start && end) void store.run(s => periodInsights(s, start, end)).then(v => {
+      if (alive) setDetails({ start, end, data: v });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [start, end, revision]);
   const summary = current.data;
   const difference = summary && previous.data
     ? summary.expenseTotal - previous.data.expenseTotal : undefined;
@@ -126,33 +142,49 @@ export function AnalysisScreen() {
         }}
       />
       <ErrorNotice error={today.error} retry={today.retry} />
-      <Button label="이번 달·수입일 리포트" variant="soft" disabled={!today.data}
+      <Button label={user?.onboarded ? "이번 달·수입일 리포트" : "이번 달 리포트"} variant="soft"
         onPress={() => setReport("month")} />
       <Sheet visible={!!report} title="생활비 리포트" onClose={() => setReport(undefined)}>
-        <Segment items={[{ key: "month", label: "이달 1일부터" }, { key: "cycle", label: "수입일부터" }]}
-          value={report ?? "month"} onChange={value => setReport(value === "cycle" ? "cycle" : "month")} />
+        <ScrollView contentContainerStyle={{ gap: 10 }}>
+        {today.data && <Segment items={[{ key: "month", label: "이달 1일부터" }, { key: "cycle", label: "수입일부터" }]}
+          value={report ?? "month"} onChange={value => setReport(value === "cycle" ? "cycle" : "month")} />}
         <ErrorNotice error={current.error} retry={current.retry} />
         <ErrorNotice error={previous.error} retry={previous.retry} />
         {current.loading && <Loading />}
         {range && !current.loading && summary && summary.from === range.start && (
           <View style={{ gap: 12, paddingVertical: 16 }}>
             <T weight="700">{range.start} ~ {range.end}</T>
+            <ReportHeading>수입·지출</ReportHeading>
             <T>수입 {money(summary.incomeTotal)}원</T>
             <T weight="800" size={20}>지출 {money(summary.expenseTotal)}원 · {summary.expenseCount}건</T>
             {difference !== undefined && previous.data?.from === range.previousStart && (
-              <T>직전 같은 일수({range.previousStart} ~ {range.previousEnd})보다{" "}
+              <T>{cycle ? "직전 같은 일수" : "지난달 같은 기간"}({range.previousStart.slice(5)} ~ {range.previousEnd.slice(5)}) 지출 {money(previous.data.expenseTotal)}원보다{" "}
                 {difference === 0 ? "지출이 같아요" : `${money(Math.abs(difference))}원 ${difference > 0 ? "더 썼어요" : "덜 썼어요"}`}</T>
             )}
-            {summary.byCategory.slice(0, 3).map(c => (
-              <T key={c.categoryId}>{c.name} · {money(c.amount)}원</T>
-            ))}
-            <T size={13} color={colors.textSub}>수입·지출 기록이 없는 날 {summary.daily.filter(x => !x.income && !x.expense).length}일</T>
+            {summary.byCategory.length > 0 && <>
+              <ReportHeading>많이 쓴 분류</ReportHeading>
+              {summary.byCategory.slice(0, 3).map(c => (
+                <T key={c.categoryId}>{c.name} · {money(c.amount)}원</T>
+              ))}
+              {!!details?.top && <T>지출 합계가 가장 큰 요일 · {details.top}</T>}
+            </>}
+            {details && <>
+              <ReportHeading>기록·예산</ReportHeading>
+              {user?.onboarded ? <>
+                <T>예산 이내 {details.kept}일 · 초과 {details.over}일 · 기록 없음 {details.missing}일</T>
+                {details.unset > 0 && <T>예산 설정 전 기록 {details.unset}일</T>}
+                <T size={13} color={colors.textSub}>예산 이내·초과는 기록이 있는 날만 세요. 오늘은 현재까지의 지출 기준이에요.</T>
+                <T>새로 모은 돈 {money(details.savings)}원 · 총액 정정 제외</T>
+                <T>어제까지 캐릭터 점수 변화 {details.growth > 0 ? "+" : ""}{details.growth}점</T>
+              </> : <T>기록이 없는 날 {details.missing}일</T>}
+            </>}
             <Button label="거래내역 보기" onPress={() => {
               setReport(undefined);
               router.push("/transactions");
             }} />
           </View>
         )}
+        </ScrollView>
       </Sheet>
       <ErrorNotice error={result.error} retry={result.retry} />
       {result.loading && !s && <Loading />}
@@ -458,4 +490,12 @@ export function AnalysisScreen() {
 function shortDay(date: string) {
   const [, month, day] = date.split("-");
   return `${Number(month)}/${Number(day)}`;
+}
+
+function ReportHeading({ children }: { children: string }) {
+  return (
+    <T size={13} weight="700" color={colors.textSub} accessibilityRole="header" style={{ marginTop: 6 }}>
+      {children}
+    </T>
+  );
 }

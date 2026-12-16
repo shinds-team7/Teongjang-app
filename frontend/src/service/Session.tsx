@@ -9,8 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { importRows, ledgerIsEmpty, type Change } from "@/local";
-import { Platform } from "react-native";
+import { recordsOnly, beginRecords, importLegacyRows, importRows, ledgerIsEmpty, type Change } from "@/local";
+import { clearBackupSchedule, runBackupIfDue } from "./backupSchedule";
+import { AppState, Platform } from "react-native";
 import { api, bumpSession, sessionGeneration } from "./api/client";
 import { writeStorage } from "./storage";
 import { forgetLegacyToken, moveLegacyAccount, type LegacyResult } from "./legacyMigration";
@@ -26,6 +27,8 @@ import { clearPaymentNotifications } from "./paymentNotifications/native";
 type Session = {
   user: User | null;
   ready: boolean;
+  recording: boolean;
+  startRecording: () => Promise<void>;
   error: unknown;
   /** The one-time 2.x account move at start ("failed": the old server could not be read; tried again on retry). */
   legacy: LegacyResult;
@@ -41,6 +44,7 @@ type Session = {
 const Ctx = createContext<Session | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [recording, setRecording] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<unknown>();
   const [revision, bump] = useState(0);
@@ -67,13 +71,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else {
         const result = await moveLegacyAccount({
           ledgerIsEmpty,
-          replace: importRows,
+          replace: importLegacyRows,
         }).catch((): LegacyResult => "failed");
         if (alive) setLegacy(result);
       }
       try {
         const value = await api<User>("/me");
+        const started = await recordsOnly();
         if (!alive) return;
+        setRecording(started);
         userId.current = value.id;
         setUser(value);
         setError(undefined);
@@ -87,11 +93,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       alive = false;
     };
   }, [attempt]);
+  useEffect(() => {
+    if (!ready || !user || Platform.OS !== "android") return;
+    const check = () => void runBackupIfDue().catch(() => {});
+    check();
+    const listener = AppState.addEventListener("change", state => { if (state === "active") check(); });
+    return () => listener.remove();
+  }, [ready, user]);
   const clear = useCallback(async () => {
     const id = userId.current;
     bumpSession();
     clearPending();
     await clearPaymentNotifications();
+    await clearBackupSchedule();
     if (id !== null) await writeStorage(`flexable.service.draft.${id}`, null);
     await cancelSeedReminder().catch(() => {});
     await cancelEntryReminder();
@@ -99,6 +113,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await hideWidget();
     if (id !== null) await clearInbox(id).catch(() => {});
     await api("/me", { method: "DELETE" });
+    setRecording(false);
+    await writeStorage("flexable.lastBackup", null).catch(() => {});
     const value = await api<User>("/me");
     userId.current = value.id;
     setUser(value);
@@ -107,7 +123,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const restore = useCallback(async (rows: Change[]) => {
     bumpSession();
     clearPending();
+    await clearPaymentNotifications();
+    await clearBackupSchedule();
     await importRows(rows);
+    setRecording(await recordsOnly());
+    await writeStorage("flexable.lastBackup", null).catch(() => {});
     const value = await api<User>("/me");
     userId.current = value.id;
     setUser(value);
@@ -118,6 +138,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         ready,
+        recording,
+        startRecording: async () => {
+          await beginRecords();
+          await forgetLegacyToken();
+          setRecording(true);
+        },
         error,
         legacy,
         revision,

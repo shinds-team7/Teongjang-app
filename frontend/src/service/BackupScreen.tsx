@@ -2,13 +2,15 @@ import { getRandomBytesAsync } from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { Button, ConfirmModal, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { exportRows, type Change } from "@/local";
 import { BACKUP_LIMIT, BackupError, checkPassword, countTransactions, sealBackup, unsealBackup } from "@/local/backup";
 import { useSession } from "./Session";
+import { backupReminder, reminderEnabled, backupStatus, enableAutomatic, disableAutomatic } from "./backupSchedule";
+import { readStorage, writeStorage } from "./storage";
 import { Field, Page } from "./ui";
 
 function failure(e: unknown, restoring: boolean) {
@@ -62,6 +64,20 @@ async function readPicked(): Promise<Uint8Array | null> {
 export function BackupScreen() {
   const session = useSession();
   const toast = useToast();
+  const [reminder, setReminder] = useState(false);
+  const [automatic, setAutomatic] = useState("off");
+  const [lastBackup, setLastBackup] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (Platform.OS === "android") {
+      void reminderEnabled().then(v => { if (active) setReminder(v); }).catch(() => {});
+      void backupStatus().then(v => { if (active) setAutomatic(v); }).catch(() => {});
+    }
+    void readStorage("flexable.lastBackup").then(value => {
+      if (active && value && Number.isFinite(Date.parse(value))) setLastBackup(current => current ?? value);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -88,6 +104,11 @@ export function BackupScreen() {
       const bytes = await sealBackup(rows, password, getRandomBytesAsync);
       const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
       await saveFile(`teongjang-backup-${date}.tjl`, bytes);
+      if (Platform.OS === "android") {
+        const savedAt = new Date().toISOString();
+        setLastBackup(savedAt);
+        await writeStorage("flexable.lastBackup", savedAt).catch(() => {});
+      }
       setPassword("");
       setAgain("");
       setMessage(`거래 ${countTransactions(rows).toLocaleString("ko-KR")}건과 설정을 백업했어요. 새 기기에서 같은 암호로 복원할 수 있어요.`);
@@ -110,9 +131,12 @@ export function BackupScreen() {
   const valid = checkPassword(password);
   return (
     <Page title="백업·복원">
+      {Platform.OS === "android" && (
+        <T>{lastBackup ? "이 기기에서 마지막으로 백업한 시각 " + new Date(lastBackup).toLocaleString("ko-KR") : "이 기기에서 만든 백업 기록이 없어요."}</T>
+      )}
       <T>
         텅장관리 기록은 이 기기에만 저장돼요. 휴대폰을 바꾸거나 앱을 지우기 전에 백업 파일을 만들어 안전한 곳(클라우드 드라이브 등)에 보관해 주세요.
-        파일은 내가 정한 암호로 잠겨요. 암호를 잊으면 누구도 열 수 없어요.
+        파일은 내가 정한 암호로 잠겨요. 복원할 때 암호를 다시 입력해야 해요.
       </T>
       <Field
         label="백업 암호 (10자 이상)"
@@ -143,6 +167,27 @@ export function BackupScreen() {
       <T size={13} accessibilityLiveRegion="polite">
         {message}
       </T>
+      {Platform.OS === "android" && <>
+        <Button variant="soft" disabled={busy} label={reminder ? "주간 백업 알림 끄기" : "주간 백업 알림 켜기"}
+          onPress={() => run(async () => {
+            const enabled = await backupReminder(!reminder);
+            setReminder(enabled);
+            if (!reminder && !enabled) setMessage("알림 권한을 허용해 주세요.");
+          }, false)} />
+        <T weight="700">선택한 폴더에 주간 자동 백업</T>
+        <T>처음 한 번 저장하고 7일이 지난 뒤 앱을 열 때 새 파일을 만들어요. 자동 백업을 켜면 암호와 폴더 위치를 기기 보안 저장소에 보관해요. 끄면 설정은 지워지며 기존 파일은 남아요.</T>
+        <T>휴대폰을 잃어버려도 복구하려면 다른 기기에서도 열 수 있는 폴더를 선택하고 암호를 따로 기억해 주세요.</T>
+        {automatic === "failed" && <T>저장에 실패해 자동 백업을 멈췄어요. 끈 뒤 저장 가능한 폴더를 다시 선택해 주세요.</T>}
+        {automatic === "off" ? <Button label="동의하고 암호 저장 · 백업 폴더 선택" variant="soft"
+          disabled={busy || !valid || password !== again} onPress={() => run(async () => {
+            await enableAutomatic(password);
+            setAutomatic("on");
+            setLastBackup(await readStorage("flexable.lastBackup"));
+            setPassword(""); setAgain("");
+            setMessage("첫 파일을 확인했어요. 주간 자동 백업이 켜졌어요.");
+          }, false)} /> : <Button variant="soft" label="자동 백업 끄고 저장된 암호 삭제" disabled={busy}
+            onPress={() => run(async () => { await disableAutomatic(); setAutomatic("off"); }, false)} />}
+      </>}
       <ConfirmModal
         visible={!!pending}
         title="이 기기의 기록을 바꿀까요?"

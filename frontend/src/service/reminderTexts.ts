@@ -5,5 +5,6 @@ export const SEED_REMINDER = {
 };
 export const ENTRY_REMINDER = {
   title: "하루 동안 기록이 없었어요",
-  body: "쓴 돈을 기록하면 오늘 쓸 수 있는 돈이 더 정확해져요",
+  // 예산 없이 기록만 하는 사용자도 받으므로 예산 말을 넣지 않는다
+  body: "쓴 돈을 바로 기록해 두면 지출 흐름을 정확하게 볼 수 있어요",
 };

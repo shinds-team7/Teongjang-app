@@ -6,6 +6,7 @@ import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { C } from "./ledger";
+import { isDate } from "./time";
 import type { Change } from "./store";
 
 const HEADER = utf8ToBytes("TJL3");
@@ -35,6 +36,39 @@ export function validateRows(rows: unknown): Change[] {
     seen.add(key);
     return { col, id, value };
   });
+}
+
+/** Check the relationships that keep restored records readable and new ids from overwriting old ones. */
+export function validateRestore(rows: Change[]) {
+  const sequences = new Map(rows.filter(r => r.col === "seq").map(r => [r.id, r.value]));
+  const categories = new Set(rows.filter(r => r.col === C.categories).map(r => r.id));
+  const profile = rows.find(r => r.col === C.single && r.id === "profile")?.value;
+  const configured = rows.some(r => r.col === C.single && r.id === "settings");
+  if (!profile || typeof profile !== "object" || !("onboarded" in profile) || profile.onboarded !== configured)
+    throw new BackupError("file");
+  for (const { col, id, value } of rows) {
+    if (col === "seq") {
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new BackupError("file");
+      continue;
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new BackupError("file");
+    const row = value as Record<string, unknown>;
+    if (col === C.single) {
+      if (id === "settings" && (!Number.isSafeInteger(row.balance) || !Number.isSafeInteger(row.balanceAt) ||
+          !Number.isSafeInteger(row.payday) || !Array.isArray(row.dayWeights) || row.dayWeights.length !== 7))
+        throw new BackupError("file");
+      continue;
+    }
+    if (col === C.dailyBudgets || col === C.outfits) continue;
+    const last = sequences.get(col);
+    if (typeof last !== "number" || typeof row.id !== "number" || !Number.isSafeInteger(row.id) ||
+        row.id <= 0 || String(row.id) !== id || last < row.id) throw new BackupError("file");
+    if (col === C.transactions || col === C.plans) {
+      if (!categories.has(String(row.categoryId)) || !Number.isSafeInteger(row.amount) ||
+          (col === C.plans ? !isDate(row.date) : !Number.isSafeInteger(row.occurredAt)))
+        throw new BackupError("file");
+    }
+  }
 }
 
 export function checkPassword(password: string) {
@@ -82,7 +116,7 @@ export async function unsealBackup(file: Uint8Array, password: string): Promise<
     }
     if (!data || typeof data !== "object" || (data as { v?: unknown }).v !== 1) throw new BackupError("file");
     const rows = validateRows((data as { rows?: unknown }).rows);
-    if (!rows.some((r) => r.col === C.single && r.id === "profile")) throw new BackupError("file");
+    validateRestore(rows);
     return rows;
   } finally {
     plain.fill(0);

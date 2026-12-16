@@ -1,12 +1,15 @@
 import { randomUUID } from "expo-crypto";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { paymentNative } from "./paymentNotifications/native";
-import { View, Pressable, TextInput } from "react-native";
+import { View, TextInput } from "react-native";
 import { parsePaymentMessage } from "./paymentNotifications/cards";
+import { store } from "@/local";
+import { merchantCategory } from "@/local/insights";
 import { quickEntry } from "./quickEntry";
 import { guessCategoryName } from "./receiptImport/guessCategory";
 import { ScheduledDraft } from "./ScheduledExpensesScreen";
+import { EntryShortcuts, type EntryMode } from "./EntryShortcuts";
 import { Button, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
@@ -72,8 +75,10 @@ function Form({
     initial?.categoryId ?? null,
   );
   const [title, setTitle] = useState(initial?.title ?? "");
-  const [paste, setPaste] = useState(false);
-  const [quick, setQuick] = useState(false);
+  const [mode, setMode] = useState<EntryMode>();
+  const paste = mode === "paste";
+  const quick = mode === "quick";
+  const [incomeTitle, setIncomeTitle] = useState("");
   const [plan, setPlan] = useState<ReturnType<typeof quickEntry>>();
   const [message, setMessage] = useState("");
   const shared = useRef<Promise<string | null> | null>(null);
@@ -84,7 +89,7 @@ function Form({
     shared.current ??= paymentNative.sharedApproval(sharedId).catch(() => null);
     void shared.current.then(text => {
       if (!alive || sessionGeneration() !== generation) return;
-      setPaste(true);
+      setMode("paste");
       if (text) setMessage(text);
       else toast("공유 시간이 지났어요. 승인 문자를 다시 붙여넣어 주세요");
     });
@@ -108,6 +113,37 @@ function Form({
   const key = useRef<string | null>(null);
   const pending = useRef<unknown>(null);
   const [uncertain, setUncertain] = useState(false);
+  // 입력하던 내용이 있으면 뒤로 가기 전에 묻는다. 저장·삭제로 떠날 때는 leaving으로 건너뛴다.
+  const navigation = useNavigation();
+  const leaving = useRef(false);
+  const [discard, setDiscard] = useState<() => void>();
+  const initialDay = existing ? toSeoulInput(existing.occurredAt).slice(0, 10) : (initialDate ?? seoulDate());
+  // 한 줄 입력이 예정 지출로 넘어가면(plan) 그 화면이 따로 저장하므로 묻지 않는다.
+  const dirty = plan
+    ? false
+    : existing
+    ? amount !== String(existing.amount) ||
+      title !== existing.title ||
+      categoryId !== existing.categoryId ||
+      type !== existing.type ||
+      date !== initialDay
+    : !!amount || !!title.trim() || !!message.trim();
+  const dirtyRef = useRef(dirty);
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
+  useEffect(
+    () =>
+      navigation.addListener("beforeRemove", (e) => {
+        if (leaving.current || !dirtyRef.current) return;
+        e.preventDefault();
+        setDiscard(() => () => {
+          leaving.current = true;
+          navigation.dispatch(e.data.action);
+        });
+      }),
+    [navigation],
+  );
   const categories = useResource<Category[]>(`/categories?type=${type}`);
   const [added, setAdded] = useState<Category[]>([]);
   const list = [
@@ -125,6 +161,7 @@ function Form({
   const done = (message: string, undo?: () => void) => {
     session.invalidate();
     toast(message, undo, "top");
+    leaving.current = true;
     goBack("/transactions");
   };
   const save = async () => {
@@ -164,7 +201,7 @@ function Form({
           ? title.trim()
           : existing?.type === "INCOME"
             ? existing.title
-            : "") ||
+            : incomeTitle) ||
         list.find((c) => c.id === categoryId)?.name ||
         (type === "INCOME" ? "수입" : "지출"),
       memo,
@@ -223,7 +260,7 @@ function Form({
   if (plan) return <ScheduledDraft draft={plan} cancel={() => setPlan(undefined)} />;
   return (
     <Page
-      title={existing ? "거래 상세" : "거래 직접 기록"}
+      title={existing ? "거래 상세" : "거래 기록"}
       footer={
         <Button
           label={
@@ -257,8 +294,8 @@ function Form({
           value={type}
           onChange={(next) => {
             setType(next);
-            setPaste(false);
-            setQuick(false);
+            setIncomeTitle("");
+            setMode(undefined);
             setMessage("");
             setApprovalTime(undefined);
             setCategoryId(null);
@@ -266,37 +303,34 @@ function Form({
         />
         {!existing && type === "EXPENSE" && !amount && !title && (
           <View style={{ gap: 8 }}>
-            <Pressable accessibilityRole="button" onPress={() => {
+            <EntryShortcuts mode={mode} onToggle={(next) => {
               setMessage("");
-              setPaste(false);
-              setQuick(!quick);
-            }}>
-              <T>{quick ? "한 줄 입력 닫기" : "한 줄 입력"}</T>
-            </Pressable>
+              setMode(mode === next ? undefined : next);
+            }} />
             {quick && <>
-              <Field label="한 줄 지출" placeholder="어제 택시 8500" value={message}
+              <Field label="한 줄 입력 · 지출 또는 수입" placeholder="어제 택시 8500 또는 월급 250만원" value={message}
                 onChangeText={setMessage} maxLength={80} />
               <Button variant="soft" label="입력 내용 확인" disabled={!message.trim() || categories.loading}
-                onPress={() => {
+                onPress={async () => {
                   const draft = quickEntry(message, seoulDate(), date);
-                  if (!draft) return toast("내용과 금액을 띄어 써 주세요. 예) 점심 12000", undefined, "top");
+                  if (!draft) return toast("내용과 금액을 띄어 써 주세요. 수입은 오늘까지 기록할 수 있어요.", undefined, "top");
                   if (draft.planned) return setPlan(draft);
-                  setCategoryId(list.find(c => c.name === draft.category)?.id ?? null);
+                  const generation = sessionGeneration();
+                  try {
+                    const choices = draft.income ? await api<Category[]>("/categories?type=INCOME") : list;
+                    const remembered = draft.income ? undefined : await store.run(s => merchantCategory(s, draft.title));
+                    if (generation !== sessionGeneration()) return;
+                    if (draft.income) { setType("INCOME"); setIncomeTitle(draft.title); }
+                    setCategoryId(choices.find(c => c.id === remembered)?.id ?? choices.find(c => c.name === draft.category)?.id ?? null);
+                  } catch (e) { setError(e); return; }
                   setDate(draft.date);
                   setTitle(draft.title);
                   setAmount(String(draft.amount));
                   setApprovalTime(undefined);
                   setMessage("");
-                  setQuick(false);
+                  setMode(undefined);
                 }} />
             </>}
-            <Pressable accessibilityRole="button" onPress={() => {
-              setMessage("");
-              setQuick(false);
-              setPaste(!paste);
-            }}>
-              <T>{paste ? "닫기" : "결제 문자 붙여넣기"}</T>
-            </Pressable>
             {paste && <>
               <TextInput multiline autoCorrect={false} value={message}
                 onChangeText={setMessage} accessibilityLabel="결제 문자"
@@ -312,7 +346,7 @@ function Form({
                 setApprovalTime(occurredAt);
                 setDate(occurredAt.slice(0, 10));
                 setMessage("");
-                setPaste(false);
+                setMode(undefined);
                 toast("기존 내역과 중복되지 않는지 확인해 주세요", undefined, "top");
               }} />
             </>}
@@ -414,6 +448,18 @@ function Form({
         confirmLabel="삭제"
         onCancel={() => setConfirm(false)}
         onConfirm={remove}
+      />
+      <ConfirmModal
+        visible={!!discard}
+        title="입력한 내용을 버릴까요?"
+        message="저장하지 않고 나가면 지금 입력한 내용이 사라져요"
+        confirmLabel="나가기"
+        onCancel={() => setDiscard(undefined)}
+        onConfirm={() => {
+          const go = discard;
+          setDiscard(undefined);
+          go?.();
+        }}
       />
     </Page>
   );

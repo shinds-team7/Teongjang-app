@@ -1,0 +1,112 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { loadTs } = require("./helpers/load-ts.cjs");
+const { inspectCsv, importLedger } = loadTs("service/ledgerCsv.ts");
+const { approvalHistory } = loadTs("service/paymentNotifications/history.ts");
+const { periodInsights, merchantCategory } = loadTs("local/insights.ts");
+const { Store, MemoryPersistence } = loadTs("local/store.ts");
+const { quickEntry } = loadTs("service/quickEntry.ts");
+
+test("bank CSV maps both layouts without silently guessing a direction", () => {
+  const source = '거래 내역\n거래일시,적요,출금금액(원),입금금액(원),잔액\n2026.12.01 11:30:03,커피,"3,500",,4000\n20261202,급여,-,20000,24000';
+  const rows = importLedger(source, "2026-12-10");
+  assert.equal(rows[0].type, "EXPENSE");
+  assert.equal(rows[0].amount, 3500);
+  assert.equal(rows[1].type, "INCOME");
+  assert.equal(rows[1].date, "2026-12-02");
+  assert.throws(() => importLedger(source.replace(",-,", ",10,"), "2026-12-10"));
+  const manual = "시점,상점,거래유형,원화\n2026/12/05,점심,출금,12000";
+  const fields = { ...inspectCsv(manual).mapping, date: 0, title: 1, amount: 3 };
+  assert.equal(importLedger(manual, "2026-12-10", fields)[0].amount, 12000);
+  assert.throws(() => importLedger(manual, "2026-12-10", { ...fields, title: 0 }));
+});
+
+test("approval history retains only transaction fields and rejects sensitive, duplicate and reversed texts", () => {
+  const body = "[Web발신]\n삼성카드승인\n12/15 12:30\n승인금액: 5,000원\n가맹점: 가상카페";
+  const item = { body, postedAt: Date.parse("2026-12-15T12:31:00+09:00"), id: "a".repeat(64) };
+  const rows = approvalHistory([item, item, { ...item, id:"b".repeat(64), body: body + " 취소" },
+    { ...item, id:"c".repeat(64), body: body + " 인증번호" }]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].title, "가상카페");
+  assert.equal(rows[0].approvedAt, "2026-12-15T12:30:00+09:00");
+  assert.ok(!JSON.stringify(rows).includes("Web발신"));
+});
+
+test("salary is income, future income is never converted to a scheduled expense", () => {
+  assert.equal(quickEntry("월급 250만원", "2026-12-16").income, true);
+  assert.equal(quickEntry("월급 250만원", "2026-12-16").amount, 2500000);
+  assert.equal(quickEntry("내일 월급 250만원", "2026-12-16"), undefined);
+  assert.equal(quickEntry("월급날 점심 10000", "2026-12-16").income, undefined);
+});
+
+test("monthly report distinguishes missing days, excludes adjustments and remembers a corrected merchant", async () => {
+  const store = new Store(new MemoryPersistence());
+  const at = d => Date.parse("2026-12-0" + d + "T10:00:00+09:00");
+  await store.run(s => {
+    s.put("dailyBudgets", "2026-12-01", { date: "2026-12-01", dailyBudget: 10000 });
+    for (const d of [1,2]) s.put("transactions", d, { title:"가상 카페", type:"EXPENSE", categoryId:d,
+      amount:d * 7000, occurredAt:at(d), updatedAt:at(d) });
+    s.put("seedAdditions", 1, { amount:5000, createdAt:at(1), adjustment:false });
+    s.put("seedAdditions", 2, { amount:100000, createdAt:at(2), adjustment:true });
+    const view = periodInsights(s, "2026-12-01", "2026-12-03");
+    assert.equal(view.kept, 1);
+    assert.equal(view.over, 1);
+    assert.equal(view.missing, 1);
+    assert.equal(view.savings, 5000);
+    assert.equal(view.top, "수요일");
+    assert.equal(merchantCategory(s, "가상카페"), 2);
+    assert.equal(merchantCategory(s, "가상카페 본점"), undefined);
+  });
+});
+
+test("automatic backup is opt-in, verifies bytes, respects seven days and forgets settings", async () => {
+  const kv = new Map();
+  let writes = 0;
+  const mod = loadTs("service/backupSchedule.ts", {
+    "react-native": { Platform:{ OS:"android" } },
+    "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
+    "expo-file-system": { Directory: class {
+      static async pickDirectoryAsync() { return { uri:"test-folder" }; }
+      createFile() { return { write() { writes++; }, bytes: async () => new Uint8Array([1]) }; }
+    } },
+    "expo-crypto": {}, "@/local": { exportRows: async () => [] },
+    "@/local/backup": { sealBackup: async () => new Uint8Array([1]) },
+    "./localNotifications": {}, "./storage": {
+      readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
+    },
+  });
+  await mod.runBackupIfDue();
+  assert.equal(writes, 0);
+  await mod.enableAutomatic("test password");
+  await mod.runBackupIfDue();
+  assert.equal(writes, 1);
+  const key = "flexable.autoBackup";
+  kv.set(key, JSON.stringify({ ...JSON.parse(kv.get(key)), time:0 }));
+  await Promise.all([mod.runBackupIfDue(), mod.runBackupIfDue()]);
+  assert.equal(writes, 2);
+  await mod.clearBackupSchedule();
+  assert.ok(!kv.has(key));
+});
+
+test("card app and text on either side of midnight are reviewed, not auto-saved", async () => {
+  const { importPaymentNotices } = loadTs("service/paymentNotifications/process.ts");
+  const notice = { id:"a".repeat(64), packageName:"kr.co.samsungcard.mpocket", title:"",
+    postedAt:Date.parse("2026-12-16T00:01:00+09:00"), prepared:"",
+    body:"삼성카드승인\n12/16 00:01\n5,000원\n가상카페" };
+  const result = await importPaymentNotices([notice], {
+    current: () => true, category: async () => 1, rejected: new Map(),
+    existing: async day => day === "2026-12-15" ? [{ type:"EXPENSE", title:"가상카페 지점", amount:5000,
+      occurredAt:"2026-12-15T23:59:00+09:00", memo:"결제 문자에서 가져옴" }] : [],
+    prepare: () => assert.fail("duplicate"), save: () => assert.fail("duplicate"),
+  });
+  assert.equal(result.saved, 0);
+  assert.ok(result.problems[0].duplicate);
+});
+
+test("native optional payment sources and review-only list stay in sync", () => {
+  const { WALLETS } = loadTs("service/paymentNotifications/sources.ts");
+  const kotlin = require("node:fs").readFileSync(require("node:path").join(__dirname,
+    "../modules/payment-notifications/android/src/main/java/expo/modules/paymentnotifications/PaymentStore.kt"), "utf8");
+  const names = [...kotlin.match(/val wallets = setOf\(([^)]+)\)/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(names.sort(), Object.keys(WALLETS).sort());
+});

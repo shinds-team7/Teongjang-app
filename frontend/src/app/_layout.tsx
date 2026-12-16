@@ -76,12 +76,14 @@ export default function RootLayout() {
                 <ErrorScreenTracker />
                 <BudgetDraftProvider>
                   {Platform.OS === "android" && minimumShown && <ForceUpdate />}
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: { backgroundColor: colors.bg },
-                    }}
-                  />
+                  <View style={{ flex: 1, display: webClosed ? "none" : "flex" }}>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: colors.bg },
+                      }}
+                    />
+                  </View>
                   {webClosed && (
                     <View style={StyleSheet.absoluteFill}>
                       <WebAppOnly />

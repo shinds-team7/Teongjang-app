@@ -51,7 +51,7 @@ export type TxType = "EXPENSE" | "INCOME";
 export const MAX_AMOUNT = 999_999_999_999;
 
 // ---- stored rows ----
-export type Profile = { createdAt: number; onboarded: boolean };
+export type Profile = { createdAt: number; onboarded: boolean; recordsOnly?: boolean; legacyPeakLevel?: number };
 export type Settings = {
   balance: number;
   balanceAt: number;
@@ -1545,7 +1545,7 @@ export class Ledger {
   // ---- outfits ----
 
   private peakLevel() {
-    return characterLevel(this.character().peak);
+    return Math.max(this.profile().legacyPeakLevel ?? 0, characterLevel(this.character().peak));
   }
 
   private outfitList(): S["OutfitList"] {

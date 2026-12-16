@@ -1,12 +1,10 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useUpdatingNotice } from "./UpdatingNotice";
 import { router, usePathname } from "expo-router";
-import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { AppHeaderView, BottomTabBar } from "@/components/AppHeaderView";
 import { colors, pressTransition } from "@/theme";
-import { AddTransactionSheet } from "./AddTransactionSheet";
 import { useInbox } from "./inbox";
 import { useGuideTarget } from "@/components/guideTargets";
 import { useServerExtensions } from "./serverExtensions";
@@ -141,27 +139,23 @@ export function ServiceTabBar() {
     <BottomTabBar tabs={tabs} pathname={pathname} middle={<RecordButton />} />
   );
 }
-/** Sits between 내역 and 분석 on every tab, so recording is one tap from anywhere. It opens the choice of image upload or manual entry. */
+/** Sits between 내역 and 분석 on every tab, so recording is one tap from anywhere. It opens the entry screen, whose top row offers one-line, pasted text and screenshot entry. */
 function RecordButton() {
-  const [open, setOpen] = useState(false);
   const guide = useGuideTarget("record");
   return (
-    <>
-      <Pressable
-        ref={guide}
-        accessibilityRole="button"
-        accessibilityLabel="거래 추가"
-        onPress={() => setOpen(true)}
-        style={({ pressed }) => [
-          styles.record,
-          pressTransition,
-          pressed && styles.recordPressed,
-        ]}
-      >
-        <Ionicons name="add" size={30} color="#fff" />
-      </Pressable>
-      <AddTransactionSheet visible={open} onClose={() => setOpen(false)} />
-    </>
+    <Pressable
+      ref={guide}
+      accessibilityRole="button"
+      accessibilityLabel="거래 추가"
+      onPress={() => router.push("/transactions/new")}
+      style={({ pressed }) => [
+        styles.record,
+        pressTransition,
+        pressed && styles.recordPressed,
+      ]}
+    >
+      <Ionicons name="add" size={30} color="#fff" />
+    </Pressable>
   );
 }
 const styles = StyleSheet.create({

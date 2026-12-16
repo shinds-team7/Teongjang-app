@@ -1,0 +1,64 @@
+import { test, expect } from "@playwright/test";
+import { rows } from "./helpers";
+
+test("record income before setting a budget and keep it through quick setup", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "바로 기록하기" }).click();
+  await expect(page).toHaveURL(/\/transactions$/);
+  await page.goto("/transactions/new");
+  await page.getByRole("button", { name: "한 줄 입력", exact: true }).click();
+  await page.getByLabel("한 줄 입력 · 지출 또는 수입").fill("월급 250만원");
+  await page.getByRole("button", { name: "입력 내용 확인" }).click();
+  await expect(page.getByLabel("금액", { exact: true })).toHaveValue("2,500,000");
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect.poll(async () => (await rows(page, "transactions")).length).toBe(1);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/transactions$/);
+  await page.goto("/analysis");
+  await page.getByRole("button", { name: "이번 달 리포트" }).click();
+  await expect(page.getByRole("dialog").getByText("수입 2,500,000원", { exact: true })).toBeVisible();
+  await page.goto("/home");
+  await page.getByLabel("지금 쓸 수 있는 생활비").fill("850000");
+  await page.getByLabel("매월 수입일").fill("25");
+  await page.getByRole("button", { name: "하루 예산 확인하기" }).click();
+  await page.getByRole("button", { name: "확인", exact: true }).click({ timeout: 12000 });
+  await expect(page.getByRole("button", { name: "계산 근거 보기" })).toBeVisible();
+  expect(await rows(page, "transactions")).toMatchObject([{ type: "INCOME", amount: 2500000 }]);
+  const spending = page.getByRole("button", { name: "오늘 지출과 거래내역 보기" });
+  await expect(spending).toContainText("오늘 지출 0원");
+  await expect(spending).toContainText("하루 예산");
+  await spending.click();
+  await expect(page).toHaveURL(/transactions/);
+});
+
+test("+ opens the entry screen and asks before throwing away typed input", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "바로 기록하기" }).click();
+  await expect(page).toHaveURL(/\/transactions$/);
+  // The empty list offers its own way in, besides the + in the tab bar.
+  await page.getByRole("button", { name: "거래 기록하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/transactions\/new$/);
+  await page.getByRole("button", { name: "뒤로 가기" }).click();
+  await page.getByRole("button", { name: "거래 추가", exact: true }).click();
+  await expect(page).toHaveURL(/\/transactions\/new$/);
+  // Nothing typed yet: back leaves without a question.
+  await page.getByRole("button", { name: "뒤로 가기" }).click();
+  await expect(page).toHaveURL(/\/transactions$/);
+  await page.getByRole("button", { name: "거래 추가", exact: true }).click();
+  await page.getByLabel("금액", { exact: true }).fill("4500");
+  await page.getByRole("button", { name: "뒤로 가기" }).click();
+  await expect(page.getByText("입력한 내용을 버릴까요?")).toBeVisible();
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(page.getByLabel("금액", { exact: true })).toHaveValue("4,500");
+  await page.getByRole("button", { name: "뒤로 가기" }).click();
+  await page.getByRole("button", { name: "나가기", exact: true }).click();
+  await expect(page).toHaveURL(/\/transactions$/);
+  expect(await rows(page, "transactions")).toHaveLength(0);
+  // Without a budget, My offers to start one and hides the budget-only guide.
+  await page.getByRole("tab", { name: "마이", exact: true }).click();
+  await expect(page.getByRole("button", { name: "예산 설정 바꾸기", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^사용 가이드 다시 보기/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^예산 설정하기/ }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByLabel("지금 쓸 수 있는 생활비")).toBeVisible();
+});

@@ -13,6 +13,7 @@ export type PaymentBody = {
 };
 type Existing = {
   id?: number;
+  memo?: string | null;
   type: string;
   title: string;
   amount: number;
@@ -76,7 +77,8 @@ async function refundCandidates(notice: PaymentNotice, deps: ImportDependencies)
   if (!deps.recentExpenses) return;
   const text = notice.title + "\n" + notice.body;
   if (!/취소|환불/.test(text) || /거절|실패|해외|예정|인증|광고/.test(text)) return;
-  const amounts = [...text.matchAll(/([\d,]+)\s*원/g)];
+  const amounts = [...text.matchAll(/([\d,]+)\s*원/g)].filter(m =>
+    !/(누적|한도|잔액)(금액|액)?\s*[:：]?\s*$/.test(text.slice(0, m.index)));
   if (amounts.length !== 1) return;
   const amount = Number(amounts[0][1].replace(/,/g, ""));
   if (!Number.isSafeInteger(amount) || amount <= 0) return;
@@ -143,7 +145,7 @@ export async function importPaymentNotices(
         problems.push({
           ...(refund && { refund }),
           id: notice.id,
-          reason: parsed.reason,
+          reason: paymentSourceName(notice) + " · " + parsed.reason,
           postedAt: notice.postedAt,
           notice: isPaymentMessage(notice) || isWallet(notice) ? undefined : notice,
         });
@@ -160,7 +162,14 @@ export async function importPaymentNotices(
         });
         continue;
       }
-      const existing = await deps.existing(approval.occurredAt.slice(0, 10));
+      const date = approval.occurredAt.slice(0, 10);
+      const existing = [...await deps.existing(date)];
+      // A push and its SMS can straddle midnight in Seoul.
+      const time = Date.parse(approval.occurredAt);
+      for (const delta of [-179999, 179999]) {
+        const neighbor = new Date(time + delta + 9 * 3600000).toISOString().slice(0, 10);
+        if (neighbor !== date && deps.current()) existing.push(...await deps.existing(neighbor));
+      }
       if (!deps.current()) break;
       const draft: PaymentBody = {
         ...approval,
@@ -173,8 +182,8 @@ export async function importPaymentNotices(
             item.type === "EXPENSE" &&
             item.amount === approval.amount &&
             (normalizeTitle(item.title) === normalizeTitle(approval.title) ||
-              isPaymentMessage(notice) || candidates.includes(item) ||
-              item.title.replace(/\s/g, "") === approval.title.replace(/\s/g, "")) &&
+              isPaymentMessage(notice) || item.memo?.endsWith(" 결제 알림에서 자동 기록") ||
+              item.memo === "결제 문자에서 가져옴" || candidates.includes(item)) &&
             Math.abs(
               Date.parse(item.occurredAt) - Date.parse(approval.occurredAt),
             ) < 180000,

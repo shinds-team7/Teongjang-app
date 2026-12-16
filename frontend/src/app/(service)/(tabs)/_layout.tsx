@@ -5,7 +5,7 @@ import { Guard } from "@/service/ui";
 import { colors } from "@/theme";
 export default function Layout() {
   return (
-    <Guard budget>
+    <Guard>
       <View style={{ flex: 1 }}>
         <ServiceHeader />
         <Tabs

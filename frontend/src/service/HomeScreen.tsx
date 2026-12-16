@@ -122,9 +122,11 @@ export function HomeScreen() {
         today={new Date(s.date + "T12:00:00")}
         summary={{
           todayAvailable: s.todayAvailable,
-          daysLeft: s.daysLeft,
+          todaySpent: s.todaySpent,
+          dailyBudget: s.dailyBudget,
         }}
         footerCaption={`마지막 확인 ${result.confirmedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }) ?? ""}`}
+        onTransactions={() => router.push("/transactions")}
         onDetails={() => setBasis(true)}
         onOverHelp={() => setBasis(true)}
       />
@@ -192,14 +194,6 @@ export function HomeScreen() {
             >
               {hero}
             </CharacterStage>
-            <Card style={{ gap: 6 }} onPress={() => router.push("/transactions")}
-              accessibilityLabel="오늘 지출과 거래내역 보기">
-              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
-                <T weight="700">오늘 지출</T>
-                <T weight="800" num>{money(s.todaySpent)}원</T>
-              </View>
-              <T size={12} color={colors.textMuted}>입력한 잔액과 기록 기준 추정 · 내역 보기 ›</T>
-            </Card>
             <View style={styles.pair}>
               <Card
                 style={[styles.half, s.weekAvailable < 0 && styles.navy]}

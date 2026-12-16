@@ -14,6 +14,15 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class PaymentStoreTest {
+  @Test fun historyRejectsUnrelatedAndSensitiveTexts() {
+    val purchase = "[Web발신]\n삼성카드승인 04/27 10:05 5,000원 가상커피"
+    org.junit.Assert.assertTrue(ApprovalHistory.candidate(purchase))
+    listOf("인증번호", "거절", "취소", "광고", "환불", "비밀번호", "승인번호", "https://").forEach {
+      assertFalse(ApprovalHistory.candidate(purchase + it))
+    }
+    assertFalse(ApprovalHistory.candidate("친구가 보낸 메시지 " + purchase))
+  }
+
   private val context get() = RuntimeEnvironment.getApplication()
 
   @After fun clear() { PaymentStore.clear(context) }

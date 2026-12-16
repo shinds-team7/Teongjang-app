@@ -96,7 +96,7 @@ async function lastEntry(signup: string) {
  * 로그아웃 때의 취소는 세션이 한다.
  */
 export function useEntryReminder() {
-  const { user, revision } = useSession();
+  const { user, revision, recording } = useSession();
   const [on] = useEntryReminderSetting();
   const [time] = useEntryReminderTime();
   const [resumed, resume] = useState(0);
@@ -107,11 +107,12 @@ export function useEntryReminder() {
     return () => sub.remove();
   }, []);
   const userId = user?.id;
-  const onboarded = user?.onboarded;
+  // 예산을 설정했거나 예산 없이 기록을 시작한 사용자. 시작 화면에 머문 사람에게는 예약하지 않는다
+  const started = !!user?.onboarded || recording;
   const signup = user?.createdAt;
   useEffect(() => {
     if (!userId || !signup) return;
-    if (!on || !onboarded) {
+    if (!on || !started) {
       cancelEntryReminder();
       return;
     }
@@ -120,7 +121,7 @@ export function useEntryReminder() {
     lastEntry(signup)
       .then((last) => scheduleEntryReminder(last, generation, time))
       .catch(() => {});
-  }, [userId, onboarded, signup, on, time, revision, resumed]);
+  }, [userId, started, signup, on, time, revision, resumed]);
 }
 // 같은 알림 응답으로 화면이 다시 열릴 때 또 이동하지 않도록 처리한 응답을 기억한다.
 const handled = new Set<string>();

@@ -32,6 +32,7 @@ type Row = {
   id: string;
   /** 저장 요청마다 하나. 응답을 못 받았을 때 같은 키로 다시 보내 중복 저장을 막는다 */
   key: string;
+  approvedAt?: string;
   /** 사용자가 직접 고른 값. 없으면 확인할 것이 없고 이미 기록된 거래가 아닐 때만 켜진다 */
   picked: boolean | null;
   title: string;
@@ -52,8 +53,9 @@ type Row = {
 
 const toRow = (c: ImportCandidate): Row => ({
   id: randomUUID(),
-  key: randomUUID(),
-  picked: null,
+  key: c.smsKey ?? randomUUID(),
+  approvedAt: c.approvedAt,
+  picked: c.smsKey ? false : null,
   title: c.title.slice(0, 40),
   amount: String(c.amount),
   type: c.type,
@@ -114,7 +116,9 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
     [existing.data],
   );
   const isDup = (r: Row) =>
-    !!r.type && validDate(r.date) && known.has(dupKey(r.date, r.type, Number(r.amount), r.title));
+    !!r.type && validDate(r.date) && (known.has(dupKey(r.date, r.type, Number(r.amount), r.title)) ||
+      (!!r.approvedAt && !!existing.data?.items.some(t => t.type === r.type && t.amount === Number(r.amount) &&
+        Math.abs(Date.parse(t.occurredAt) - Date.parse(r.approvedAt!)) < 180000)));
   // 이미 기록된 것 같은 거래만 빼고 모두 기본 선택한다. 확인이 필요한 항목은 저장 전에 표시로 알린다.
   const isOn = (r: Row) => r.picked ?? !isDup(r);
   const listOf = (type: Kind | null) =>
@@ -192,8 +196,8 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
         amount: Number(r.amount),
         categoryId: categoryOf(r)!.id,
         title: r.title.trim() || categoryOf(r)!.name,
-        memo: "",
-        occurredAt: occurredAtFor(r.date, undefined, new Date()),
+        memo: r.approvedAt ? "결제 문자에서 가져옴" : "",
+        occurredAt: occurredAtFor(r.date, r.approvedAt, new Date()),
       };
       try {
         await api("/transactions", { method: "POST", body, key: r.key });
@@ -258,8 +262,9 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
       }
     >
       <T size={13}>
-        사진에서 읽은 내용이에요. 틀린 곳은 고치고, 기록할 거래만 골라 주세요.
-        날짜만 읽을 수 있어서 시각은 기록하지 않아요
+        {initial.some(c => c.smsKey)
+          ? "승인 문자에서 찾은 거래예요. 금액과 시각을 확인하고 가져올 거래만 선택해 주세요. 이미 기록된 거래는 다시 선택하지 마세요."
+          : "가져온 내용을 확인하고 기록할 거래만 골라 주세요. 이체나 카드대금이 지출에 두 번 잡히지 않게 확인해 주세요."}
       </T>
       {savedCount > 0 && <T size={13}>{savedCount}건은 이미 기록했어요</T>}
       <ErrorNotice
@@ -309,6 +314,7 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
                 </T>
                 <T size={12} color={colors.textMuted}>
                   {r.date ? r.date.replace(/-/g, ". ") : REVIEW_DATE}
+                  {r.approvedAt?.startsWith(r.date + "T") ? " " + r.approvedAt.slice(11, 16) : ""}
                 </T>
               </View>
               <T

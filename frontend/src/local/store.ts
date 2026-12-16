@@ -144,8 +144,9 @@ export class Store {
   }
 
   /** Replaces the whole ledger with rows (restore). Runs as one request. */
-  async replaceAll(rows: Change[]) {
+  async replaceAll(rows: Change[], canReplace?: (store: Store) => boolean) {
     await this.run(async () => {
+      if (canReplace && !canReplace(this)) throw new Error("Ledger changed before import");
       for (const [name, c] of this.cols) for (const id of [...c.keys()]) this.delete(name, id);
       for (const r of rows) if (r.value !== null) this.put(r.col, r.id, r.value);
     });

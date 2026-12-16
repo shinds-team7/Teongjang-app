@@ -1,3 +1,5 @@
+import { store } from "@/local";
+import { merchantCategory } from "@/local/insights";
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api, sessionGeneration } from "../api/client";
@@ -53,10 +55,10 @@ export function usePaymentImportState() {
   );
 }
 
-/** Native collector stays alive without JS. Only the authenticated, active app sends transactions. */
+/** The Android collector queues notices between launches. The active session writes to the device ledger. */
 export function useAutomaticPaymentImport() {
   const session = useSession();
-  const owner = session.user?.onboarded ? String(session.user.id) : undefined;
+  const owner = session.user && (session.user.onboarded || session.recording) ? String(session.user.id) : undefined;
   const generation = sessionGeneration();
   useEffect(() => {
     const native = paymentNative;
@@ -117,7 +119,8 @@ export function useAutomaticPaymentImport() {
           current,
           category: async (title) => {
             categories ??= await api<Category[]>("/categories?type=EXPENSE");
-            return pickExpenseCategory(categories, title);
+            const remembered = await store.run(s => merchantCategory(s, title));
+            return categories.find(c => c.id === remembered)?.id ?? pickExpenseCategory(categories, title);
           },
           existing: async (date) =>
             (

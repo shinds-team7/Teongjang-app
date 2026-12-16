@@ -5,12 +5,14 @@ import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { Button, T } from "@/components/ui";
 import { sessionGeneration } from "./api/client";
-import { exportLedger, importLedger } from "./ledgerCsv";
+import { exportLedger, importLedger, inspectCsv, type Mapping } from "./ledgerCsv";
 import { setPending } from "./receiptImport/store";
 import type { Transaction } from "./types";
 import { seoulDate } from "./ui";
 
 export function CsvActions({ items, month }: { items: Transaction[]; month: string }) {
+  const [file, setFile] = useState<{ text: string; header: string[]; mapping: Mapping }>();
+  const [column, setColumn] = useState<keyof Mapping>();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -50,12 +52,14 @@ export function CsvActions({ items, month }: { items: Transaction[]; month: stri
         const text = await (copy ?? asset.file)?.text();
         if (!text || sessionGeneration() !== generation) return;
         try {
-          setPending(importLedger(text, seoulDate()));
+          const { header, mapping } = inspectCsv(text);
+          setFile({ text, header, mapping });
+          setColumn(undefined);
         } catch (e) {
           setNote(e instanceof Error ? e.message : "CSV 형식을 확인해 주세요");
           return;
         }
-        router.push("/transactions/import");
+
       } finally {
         if (copy?.uri.startsWith(Paths.cache.uri.replace(/\/$/, "") + "/")) {
           try { copy.delete(); } catch { /* OS cache cleanup */ }
@@ -70,8 +74,29 @@ export function CsvActions({ items, month }: { items: Transaction[]; month: stri
   return <View style={{ gap: 10 }}>
     <Button variant="soft" label={open ? "CSV 메뉴 닫기" : "CSV 가져오기·내보내기"} onPress={() => setOpen(!open)} />
     {open && <>
-      <T>UTF-8 CSV의 날짜(YYYY-MM-DD), 구분(수입·지출), 금액, 내용, 분류를 읽어요. 최대 500건, 366일 범위까지 가능해요.</T>
+      <T>UTF-8 CSV에서 날짜·내용과 입금·출금 또는 구분·금액 열을 골라요. 은행마다 형식이 달라요. 최대 500건, 366일 범위까지 가능해요.</T>
       <Button label="가져와서 검토하기" disabled={busy} onPress={() => run(false)} />
+      {file && <>
+        <T weight="700">파일의 열을 확인해 주세요</T>
+        <T>입금·출금 열을 고르면 구분·금액 대신 사용해요. 이체와 카드대금은 검토할 때 빼 주세요.</T>
+        {([["date","날짜"],["title","내용"],["income","입금"],["expense","출금"],["kind","구분"],["amount","금액"],["category","분류"]] as const).map(([key,label]) =>
+          <View key={key} style={{ gap: 5 }}>
+            <Button variant="soft" label={label + " · " + (file.header[file.mapping[key]] || "선택 안 함")}
+              onPress={() => setColumn(column === key ? undefined : key)} />
+            {column === key && ["선택 안 함", ...file.header].map((name, i) =>
+              <Button key={i} variant="ghost" label={i ? i + ". " + name : name}
+                onPress={() => { setFile({ ...file, mapping: { ...file.mapping, [key]: i - 1 } }); setColumn(undefined); }} />)}
+          </View>)}
+        <Button label="거래 검토하기" onPress={() => {
+          try {
+            setPending(importLedger(file.text, seoulDate(), file.mapping));
+            setFile(undefined);
+            setNote("");
+            router.push("/transactions/import");
+          } catch (e) { setNote(e instanceof Error ? e.message : "열을 다시 확인해 주세요"); }
+        }} />
+        <Button variant="ghost" label="파일 닫기" onPress={() => setFile(undefined)} />
+      </>}
       <T>선택한 달의 실제 거래 전체가 암호화되지 않은 파일로 저장돼요. 메모와 예정 지출은 제외해요.</T>
       <Button label={`${month} 전체 ${items.length}건 내보내기`} variant="soft"
         disabled={busy || !items.length} onPress={() => run(true)} />

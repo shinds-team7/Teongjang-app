@@ -6,6 +6,8 @@ export type OcrLine = { text: string; x: number; y: number };
 export type ImportSource = "toss" | "kakaobank" | "kakaopay" | "other";
 export type ImportCandidate = {
   categoryName?: string;
+  approvedAt?: string;
+  smsKey?: string;
   /** "YYYY-MM-DD". 연도는 화면에 없어 오늘 기준 가장 가까운 과거로 추정한다 */
   date: string;
   title: string;

@@ -13,6 +13,7 @@ import {
 import { sessionGeneration } from "./api/client";
 import { PaymentSetup } from "./paymentNotifications/PaymentSetup";
 import { maskedNoticeJson } from "./paymentNotifications/mask";
+import { HistoryPicker } from "./paymentNotifications/HistoryPicker";
 import { WALLETS } from "./paymentNotifications/sources";
 import {
   refreshPaymentImport,
@@ -31,6 +32,7 @@ export function PaymentNotificationsScreen() {
   const available = Platform.OS === "android" && !!paymentNative;
   const status = data.owner === owner ? data.status : undefined;
   const problems = data.owner === owner ? data.problems : [];
+  const [showSources, setShowSources] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [words, setWords] = useState<{ owner: string; include: string; exclude: string }>();
   const selectable = problems.filter(item => item.draft);
@@ -58,15 +60,14 @@ export function PaymentNotificationsScreen() {
     <View style={{ flex: 1 }}>
       <SubHeader title="카드 자동 기록" fallback="/my" />
       <Screen>
+        {available && <HistoryPicker />}
         <Card style={{ gap: 14 }}>
           <T weight="800" size={19}>
             결제 알림을 거래로 기록해요
           </T>
           <T>
             신한 SOL페이·삼성카드·현대카드·KB Pay·롯데카드·NH pay 앱의 국내 원화
-            승인 알림을 읽어요. 앱을 열면 모인 알림을 가맹점 이름에 맞는 지출
-            카테고리(못 고르면 기타)로 자동 기록하며, 내역에서 고치거나 지울 수
-            있어요.
+            승인 알림을 읽어요. 앱을 열면 설정에 따라 자동으로 기록하거나 확인 목록에 모아요. 같은 가맹점의 최근 지출 분류를 먼저 쓰고, 내역에서 고치거나 지울 수 있어요.
           </T>
           <T>
             취소·해외 이용·읽지 못한 알림과 중복이 의심되는 거래는 자동으로
@@ -112,6 +113,7 @@ export function PaymentNotificationsScreen() {
                   ) : null}
                 </>
               )}
+              {status?.enabled && <T weight="700">카드·문자 기록 방식 · {status.review ? "확인 후 저장" : "자동 저장"}</T>}
               {status?.enabled && paymentNative?.setReview && (
                 <Button variant="soft" disabled={busy || (status.review && status.pending > 0)}
                   label={status.review ? (status.pending ? "대기 알림 처리 후 자동 저장으로 변경" : "자동 저장으로 변경") : "확인 후 저장으로 변경"}
@@ -127,7 +129,9 @@ export function PaymentNotificationsScreen() {
               {status?.enabled && paymentNative?.setWallet && <>
                 <T weight="800">은행·간편결제 알림 (시험 기능)</T>
                 <T>선택한 앱의 결제 알림 제목·본문·시각을 기기에 암호화해 최대 7일간 보관해요. 알림을 받은 시각 기준으로 확인함에 모으고 직접 확인한 건만 기록해요. 끄면 해당 앱의 대기 알림을 지워요.</T>
-                {Object.entries(WALLETS).map(([pkg, name]) => {
+                <Button variant="soft" label={showSources ? "금융 앱 목록 닫기" : "금융 앱 선택 · " + (status.wallets?.length ?? 0) + "개 켜짐"}
+                  onPress={() => setShowSources(!showSources)} />
+                {showSources && Object.entries(WALLETS).map(([pkg, name]) => {
                   const on = status.wallets?.includes(pkg);
                   return <Button key={pkg} variant="soft" disabled={busy}
                     label={on ? `${name} 끄고 대기 알림 삭제` : `${name} 선택 동의하고 켜기`}
@@ -209,6 +213,7 @@ export function PaymentNotificationsScreen() {
                 {new Date(status.lastCollectedAt).toLocaleString("ko-KR")}
               </T>
             )}
+            {problems.length > 0 && <T>확인 필요 {problems.length}건 · 중복 의심 {problems.filter(p => p.duplicate).length}건 · 취소 후보 {problems.filter(p => p.refund).length}건</T>}
             {problems.length === 0 && <T>확인이 필요한 알림이 없어요.</T>}
             <Button
               variant="soft"
@@ -245,6 +250,7 @@ export function PaymentNotificationsScreen() {
                 <T>{selected.includes(item.id) ? "☑ 선택됨" : "☐ 선택하기"}</T>
               </Pressable>
             )}
+            <T size={13}>{new Date(item.postedAt).toLocaleString("ko-KR")}</T>
             <T>{item.reason}</T>
             {item.refund && <>
               <T>취소 금액 {item.refund.amount.toLocaleString("ko-KR")}원 · 내역에는 반영되지 않았어요.</T>

@@ -133,6 +133,7 @@ test("the 2.x account is copied to the device once and the token is forgotten", 
   assert.equal(weights.preset, "WEEKEND");
   const outfits = await ctx.local("/outfits");
   assert.equal(outfits.balance, 320);
+  assert.equal(outfits.peakLevel, 2);
   assert.equal(outfits.equippedOutfitId, "outfit-03");
   assert.ok(outfits.items.find((o) => o.id === "costume-lv2").owned, "unlocked level costume stays");
   // No start gift again, and no reward pop-ups for old coins.
@@ -175,4 +176,42 @@ test("without a 2.x token nothing happens", async () => {
   const srv = server();
   assert.equal(await move(ctx, srv), "none");
   assert.equal(srv.calls.length, 0);
+});
+
+test("a queued device write wins over an in-flight legacy import", async () => {
+  const ctx = setup();
+  ctx.storage.set(ctx.mig.LEGACY_TOKEN_KEY, "tok");
+  const result = await ctx.mig.moveLegacyAccount({
+    ledgerIsEmpty: async () => true,
+    now: () => ctx.clock.now,
+    fetcher: server().fetcher,
+    replace: async rows => {
+      const write = ctx.store.run(s => s.put("transactions", 99, { id: 99 }));
+      const replace = ctx.store.replaceAll(rows, s => !s.all("transactions").length);
+      await Promise.all([write, replace]);
+    },
+  });
+  assert.equal(result, "failed");
+  assert.equal(ctx.storage.get(ctx.mig.LEGACY_TOKEN_KEY), "tok");
+  const kept = await ctx.store.snapshot();
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].col, "transactions");
+  assert.equal(kept[0].value.id, 99);
+});
+
+test("partial responses never consume the token or replace the device ledger", async () => {
+  for (const [path, status, data] of [
+    ["/budget/today", 500], ["/budget/settings", 404], ["/transactions", 200, {}],
+    ["/categories", 200, SERVER["/categories"].slice(0, 2)], ["/coins", 403],
+    ["/coins/ledger", 200, { items: [], nextBefore: 1 }], ["/budget/seed-money", 200, {}],
+  ]) {
+    const ctx = setup();
+    ctx.storage.set(ctx.mig.LEGACY_TOKEN_KEY, "tok");
+    const srv = server();
+    const result = await move(ctx, { fetcher: async (url, init) =>
+      new URL(url).pathname === "/api/v1" + path ? { status, json: async () => data } : srv.fetcher(url, init) });
+    assert.equal(result, "failed", path);
+    assert.equal(ctx.storage.get(ctx.mig.LEGACY_TOKEN_KEY), "tok");
+    assert.equal((await ctx.store.snapshot()).length, 0);
+  }
 });
