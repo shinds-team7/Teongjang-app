@@ -9,13 +9,13 @@ export function periodInsights(s: Store, start: string, end: string) {
   const spent = new Map<string, number>();
   const recorded = new Set<string>();
   const weekdays = Array<number>(7).fill(0);
-  for (const tx of s.all<TxRow>(C.transactions)) {
+  s.scan<TxRow>(C.transactions, (tx) => {
     const date = dateOf(tx.occurredAt);
     recorded.add(date);
-    if (tx.type !== "EXPENSE") continue;
+    if (tx.type !== "EXPENSE") return;
     if (!tx.fromFixed) spent.set(date, (spent.get(date) ?? 0) + tx.amount);
     if (date >= start && date <= end) weekdays[new Date(date + "T00:00:00Z").getUTCDay()] += tx.amount;
-  }
+  });
   const attended = new Set(s.all<CoinRow>(C.coins).filter(c => c.reason === "ATTENDANCE").map(c => c.refKey));
   const score = (date: string) => characterScore(budgets, spent, attended, date).points;
   let kept = 0, over = 0, missing = 0, unset = 0;
@@ -38,10 +38,10 @@ export function merchantCategory(s: Store, title: string) {
   const key = (v: string) => v.trim().replace(/\s+/g, "").toLowerCase();
   const wanted = key(title);
   if (!wanted) return;
-  let recent: TxRow | undefined;
-  for (const row of s.all<TxRow>(C.transactions)) {
+  let recent: { categoryId: number; updatedAt: number } | undefined;
+  s.scan<TxRow>(C.transactions, (row) => {
     if (row.type === "EXPENSE" && !row.fromFixed && key(row.title) === wanted &&
-        (!recent || row.updatedAt >= recent.updatedAt)) recent = row;
-  }
+        (!recent || row.updatedAt >= recent.updatedAt)) recent = { categoryId: row.categoryId, updatedAt: row.updatedAt };
+  });
   return recent?.categoryId;
 }
