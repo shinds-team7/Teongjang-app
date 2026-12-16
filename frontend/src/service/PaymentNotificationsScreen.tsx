@@ -120,7 +120,7 @@ export function PaymentNotificationsScreen() {
                   onPress={() => act(() => paymentNative!.setReview!(owner!, !status.review))} />
               )}
               {status?.enabled && paymentNative?.setSms && <>
-                <T>삼성·Google 메시지의 새 알림 본문에서 카드 승인 문자를 찾아 앱을 열 때 기록해요. 본문이 숨겨져 있으면 직접 붙여넣어 주세요.</T>
+                <T>삼성·Google 메시지의 새 알림 본문에서 카드 승인 문자를 찾아 앱을 열 때 기록해요. 본문이 숨겨져 있으면 문자 앱에서 결제 문자를 공유해 주세요.</T>
                 <T>결제 문자 본문과 수신 시각을 기기에 암호화해 최대 7일간 보관해요. 원문은 서버로 보내지 않으며 끄면 대기 중인 문자가 삭제돼요.</T>
                 <Button variant="soft" disabled={busy}
                   label={status.sms ? "문자 자동 기록 끄고 대기 문자 삭제" : "선택 동의하고 문자 자동 기록 켜기"}
