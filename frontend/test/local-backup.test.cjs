@@ -75,3 +75,35 @@ test("short passwords and foreign or repeated rows are refused", async () => {
   const file = await backup.sealBackup([{ col: "transactions", id: "1", value: {} }], PASSWORD, random);
   await assert.rejects(backup.unsealBackup(file, PASSWORD), (e) => e.reason === "file");
 });
+
+test("restore compares the device with the backup and warns when newer records would be lost", async () => {
+  const { store } = await ledgerWithData();
+  const rows = await store.snapshot();
+  const file = backup.backupSummary(rows);
+  assert.equal(file.transactions, 1);
+  assert.ok(file.categories > 0);
+  assert.equal(typeof file.latest, "number");
+  // Same records: nothing to lose.
+  assert.equal(backup.restoreLosesRecent(file, file), false);
+  // An empty device never warns.
+  assert.equal(backup.restoreLosesRecent({ transactions: 0, categories: 0, latest: null }, file), false);
+  // The device has a later record, or more records, than the file.
+  assert.equal(backup.restoreLosesRecent({ ...file, latest: file.latest + 1 }, file), true);
+  assert.equal(backup.restoreLosesRecent({ ...file, transactions: 2 }, file), true);
+  assert.equal(backup.restoreLosesRecent(file, { transactions: 0, categories: 3, latest: null }), true);
+  // An older device than the file is fine.
+  assert.equal(backup.restoreLosesRecent({ ...file, latest: file.latest - 1 }, file), false);
+  // Deleted rows (value null) are not counted.
+  assert.equal(backup.backupSummary([...rows, { col: "transactions", id: 999, value: null }]).transactions, 1);
+});
+
+test("a refused backup file leaves the device ledger untouched", async () => {
+  const { store } = await ledgerWithData();
+  const before = JSON.stringify(await store.snapshot());
+  const file = await backup.sealBackup(await store.snapshot(), PASSWORD, random);
+  await assert.rejects(backup.unsealBackup(file, "wrong-password-1"));
+  file[file.length - 1] ^= 1;
+  await assert.rejects(backup.unsealBackup(file, PASSWORD));
+  await assert.rejects(store.replaceAll([], () => false));
+  assert.equal(JSON.stringify(await store.snapshot()), before);
+});
