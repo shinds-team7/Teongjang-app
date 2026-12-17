@@ -817,3 +817,26 @@ test("a later card push checks a saved SMS even when merchant labels differ", as
   assert.equal((await importPaymentNotices([{ ...push, body: push.body.replace("12:31", "12:34"),
     postedAt: sms.postedAt + 240000 }], e.deps)).saved, 1);
 });
+
+test("shared approval SMS flags an existing expense from a push, a manual entry or an earlier share, but not other payments", () => {
+  const { similarExpense, sharedLookupRange } = load("paymentNotifications/sharedDuplicate.ts");
+  const draft = { amount: 5500, title: "스타벅스강남점", occurredAt: "2026-12-17T05:32:00Z" }; // 14:32 KST
+  const tx = (id, over) => ({ id, type: "EXPENSE", amount: 5500, title: "다른가게", occurredAt: "2026-12-17T01:00:00Z", ...over });
+  // 카드 앱 알림 자동 기록: 제목이 달라도 2분 차이면 같은 결제로 본다
+  assert.equal(similarExpense([tx(1, { title: "STARBUCKS", occurredAt: "2026-12-17T05:30:30Z" })], draft)?.id, 1);
+  // 직접 입력: 시각은 다르지만 같은 날 같은 가맹점
+  assert.equal(similarExpense([tx(2, { title: "스타벅스 강남점", occurredAt: "2026-12-17T09:00:00Z" })], draft)?.id, 2);
+  // 같은 금액이지만 다른 가게·다른 시각, 수입, 다른 금액, 다른 날 같은 가게는 아니다
+  assert.equal(similarExpense([
+    tx(3),
+    tx(4, { type: "INCOME", occurredAt: draft.occurredAt }),
+    tx(5, { amount: 5600, occurredAt: draft.occurredAt }),
+    tx(6, { title: "스타벅스강남점", occurredAt: "2026-12-16T05:32:00Z" }),
+  ], draft), undefined);
+  // 3분 안쪽이 같은 날 같은 가게보다 먼저
+  assert.equal(similarExpense([tx(7, { title: "스타벅스강남점", occurredAt: "2026-12-17T00:10:00Z" }),
+    tx(8, { occurredAt: "2026-12-17T05:33:00Z" })], draft)?.id, 8);
+  // 한국 자정 직전 결제는 다음 날 알림까지 함께 불러온다
+  assert.deepEqual({ ...sharedLookupRange("2026-12-17T14:59:00Z") }, { from: "2026-12-17", to: "2026-12-18" });
+  assert.deepEqual({ ...sharedLookupRange("2026-12-17T05:32:00Z") }, { from: "2026-12-17", to: "2026-12-17" });
+});

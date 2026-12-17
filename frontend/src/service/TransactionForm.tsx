@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { paymentNative } from "./paymentNotifications/native";
 import { View } from "react-native";
 import { parsePaymentMessage } from "./paymentNotifications/cards";
+import { sharedLookupRange, similarExpense } from "./paymentNotifications/sharedDuplicate";
 import { store } from "@/local";
 import { merchantCategory } from "@/local/insights";
 import { guessCategoryName } from "./receiptImport/guessCategory";
-import { Button, ConfirmModal, Segment, T } from "@/components/ui";
+import { Button, Card, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
 import { colors } from "@/theme";
@@ -29,6 +30,11 @@ import {
   useResource,
 } from "./ui";
 import type { Category, Kind, Transaction } from "./types";
+/** "12월 17일 14:32" */
+const seoulDayTime = (iso: string) => {
+  const s = toSeoulInput(iso);
+  return `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일 ${s.slice(11, 16)}`;
+};
 export function TransactionForm({ id }: { id?: string }) {
   const { date, copy, approval } = useLocalSearchParams<{ date?: string; copy?: string; approval?: string }>();
   const source = id ?? (copy && /^[1-9]\d*$/.test(copy) ? copy : undefined);
@@ -74,6 +80,8 @@ function Form({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [incomeTitle, setIncomeTitle] = useState("");
   const [approvalTime, setApprovalTime] = useState<string>();
+  /** 공유한 승인 문자와 같은 결제로 보이는 기존 지출(닫으면 null) */
+  const [similar, setSimilar] = useState<Transaction | null>(null);
   // The form no longer edits memos; an existing one is sent back unchanged.
   const memo = existing?.memo ?? "";
   // Only the day is picked; occurredAtFor() decides the time sent to the server.
@@ -109,7 +117,14 @@ function Form({
       setTitle(title);
       setApprovalTime(occurredAt);
       setDate(occurredAt.slice(0, 10));
-      toast("기존 내역과 중복되지 않는지 확인해 주세요", undefined, "top");
+      try {
+        const { from, to } = sharedLookupRange(occurredAt);
+        const { items } = await api<{ items: Transaction[] }>(`/transactions?from=${from}&to=${to}`);
+        if (!alive || sessionGeneration() !== generation) return;
+        setSimilar(similarExpense(items, { amount, title, occurredAt }) ?? null);
+      } catch {
+        if (alive) toast("기존 내역과 중복되지 않는지 확인해 주세요", undefined, "top");
+      }
     });
     return () => { alive = false; };
   }, [sharedId, toast]);
@@ -291,6 +306,26 @@ function Form({
         pointerEvents={busy || uncertain ? "none" : "auto"}
         style={{ gap: 12 }}
       >
+        {similar && !existing && (
+          <Card style={{ backgroundColor: colors.warnSoft, gap: 8 }}>
+            <T weight="700" color={colors.warn}>이미 기록된 거래와 비슷해요</T>
+            <T size={14}>
+              {`기존 기록 · ${similar.title} ${money(similar.amount)}원 · ${seoulDayTime(similar.occurredAt)}`}
+            </T>
+            <T size={13} color={colors.textSub}>같은 금액을 한 번 더 결제했다면 그대로 기록하세요.</T>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Button label="기존 내역 보기" variant="soft" onPress={() => {
+                  leaving.current = true;
+                  router.replace(`/transactions/${similar.id}`);
+                }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button label="별도 거래로 기록" variant="soft" onPress={() => setSimilar(null)} />
+              </View>
+            </View>
+          </Card>
+        )}
         <Segment
           items={[
             { key: "EXPENSE", label: "지출" },
