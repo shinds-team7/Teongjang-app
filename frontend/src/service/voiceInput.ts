@@ -8,7 +8,7 @@ type Speech = typeof SpeechModule;
 /**
  * 음성 인식 모듈. Android 앱은 기기 음성 인식 서비스(보통 Google), 웹은 브라우저 음성 인식(Chrome 등)을 쓴다.
  * 네이티브 부분은 이 기능이 들어간 새 빌드에만 있다. 옛 빌드에서 패키지 JS를 불러오면 바로 오류가 나므로
- * 네이티브 모듈을 먼저 확인하고 늦게 불러온다(oauth.ts의 expo-web-browser와 같은 방식). 없으면 마이크 버튼을 숨긴다.
+ * 네이티브 모듈을 먼저 확인하고 늦게 불러온다. 없으면 마이크 버튼을 숨긴다.
  */
 function loadSpeech(): Speech | null {
   if (Platform.OS === "ios") return null;

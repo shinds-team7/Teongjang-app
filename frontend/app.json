@@ -104,7 +104,6 @@
           "backgroundColor": "#0046FF"
         }
       ],
-      "expo-web-browser",
       [
         "expo-notifications",
         {
