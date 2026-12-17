@@ -6,7 +6,6 @@ import { AppState, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { ToastProvider } from "@/components/Toast";
-import { DeviceLock } from "@/service/DeviceLock";
 import { BudgetDraftProvider } from "@/service/BudgetDraft";
 import { ForceUpdate } from "@/service/ForceUpdate";
 import { useFetchUpdateOnResume } from "@/service/LaunchUpdate";
@@ -16,12 +15,18 @@ import { colors } from "@/theme";
 import { useAppFonts } from "@/service/AppFonts";
 import { installErrorReporting, setErrorScreen } from "@/service/errorReport";
 import { markSplashHidden } from "@/service/splashVisibility";
+import { writeStorage } from "@/service/storage";
 import { isWebPublicPath, WEB_APP_ENABLED, WebAppOnly } from "@/service/WebPublicOnly";
 
 export { CrashScreen as ErrorBoundary } from "@/service/CrashScreen";
 
 // 자동 숨김 방지는 index.js에서 Router와 화면 모듈보다 먼저 등록한다.
 installErrorReporting();
+
+// 3.0.0(30)의 앱 잠금·홈 화면 위젯 설정값. 두 기능을 없앴으므로 남은 값을 지운다.
+// 잠금을 켤 때 꺼 둔 알림창 예산 설정은 건드리지 않는다(다시 켜지지 않게).
+for (const key of ["flexable.service.deviceLock", "flexable.service.widget"])
+  void writeStorage(key, null).catch(() => {});
 
 /** 오류 기록에 남길 지금 화면 경로를 알린다 */
 function ErrorScreenTracker() {
@@ -69,7 +74,6 @@ export default function RootLayout() {
           <StatusBar style="dark" />
           {Platform.OS === "android" && <NavigationBar hidden />}
           {fontsReady && (
-            <DeviceLock>
             <ToastProvider>
               <SessionProvider>
                 <SessionReady onReady={setSessionReady} />
@@ -92,7 +96,6 @@ export default function RootLayout() {
                 </BudgetDraftProvider>
               </SessionProvider>
             </ToastProvider>
-            </DeviceLock>
           )}
         </SafeAreaView>
         {Platform.OS !== "web" && (

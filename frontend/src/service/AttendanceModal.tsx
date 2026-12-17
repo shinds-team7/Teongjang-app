@@ -15,7 +15,6 @@ import { attend } from "./coinApi";
 import type { Attendance, CoinReward } from "./types";
 import { ErrorNotice, Loading, useResource } from "./ui";
 import { publishWallet } from "./wallet";
-import { useAppLocked } from "./DeviceLock";
 
 const CYCLE = 7;
 /** 보상이 있는 날(그 주기 안의 순서). 3일차는 코인, 7일차는 첫 주기에만 코스튬 */
@@ -37,7 +36,7 @@ const AUTO_DELAY = 700;
  * 누적 일수·보상은 서버 값만 보여 준다(docs/coin-plan.md §1 출석). 어제 예산을 지킨 보너스가 있으면 같은 모달의 설명 줄에 함께 보여 준다.
  */
 export function AttendanceModal({
-  visible: shown,
+  visible,
   budgetBonus,
   onClose,
 }: {
@@ -46,8 +45,6 @@ export function AttendanceModal({
   budgetBonus: CoinReward | null;
   onClose: () => void;
 }) {
-  const locked = useAppLocked();
-  const visible = shown && !locked;
   const result = useResource<Attendance>(visible ? "/coins/attendance" : null);
   // 출석한 뒤에는 응답의 출석 현황을 보여 준다. 다시 열면 서버에서 새로 읽는다.
   const [after, setAfter] = useState<{

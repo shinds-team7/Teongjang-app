@@ -1,12 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <application>
-    <receiver android:name=".BudgetWidget" android:exported="false" android:label="텅장관리 남은 예산">
-      <intent-filter>
-        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-      </intent-filter>
-      <meta-data android:name="android.appwidget.provider" android:resource="@xml/budget_widget_info" />
-    </receiver>
     <receiver android:name=".BudgetPaymentReceiver" android:exported="false" />
   </application>
 </manifest>
