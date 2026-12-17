@@ -231,3 +231,19 @@ test("paused features answer UPDATING; data reset wipes everything", async () =>
   await assert.rejects(api("/budget/settings"), (e) => e.code === "BUDGET_NOT_SET");
   assert.equal((await api("/me")).onboarded, false);
 });
+
+test("store where/scan read without exposing stored rows and copy only what they return", async () => {
+  const { Store, MemoryPersistence } = loadTs("local/store.ts");
+  const store = new Store(new MemoryPersistence());
+  await store.run((s) => { for (let i = 1; i <= 5; i++) s.put("transactions", i, { id: i, amount: i * 100 }); });
+  await store.run((s) => {
+    const kept = s.where("transactions", (t) => t.amount >= 300);
+    assert.deepEqual(JSON.parse(JSON.stringify(kept.map((t) => t.id))), [3, 4, 5]);
+    kept[0].amount = 1; // a copy: the stored row stays
+    assert.equal(s.get("transactions", 3).amount, 300);
+    let total = 0;
+    s.scan("transactions", (t) => { total += t.amount; });
+    assert.equal(total, 1500);
+    assert.equal(s.count("transactions"), 5);
+  });
+});

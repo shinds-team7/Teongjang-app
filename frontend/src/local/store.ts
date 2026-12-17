@@ -116,6 +116,22 @@ export class Store {
     return [...this.col(col).values()].map((v) => structuredCopy(v) as T);
   }
 
+  /** Matching rows, copied. Cheaper than all() on big collections: only kept rows are copied. `keep` must not change the row. */
+  where<T>(col: string, keep: (row: Readonly<T>) => boolean): T[] {
+    const out: T[] = [];
+    for (const v of this.col(col).values()) if (keep(v as T)) out.push(structuredCopy(v) as T);
+    return out;
+  }
+
+  /** Reads every row without copying (sums, lookups). `visit` must not change the row or keep it after returning. */
+  scan<T>(col: string, visit: (row: Readonly<T>) => void) {
+    for (const v of this.col(col).values()) visit(v as T);
+  }
+
+  count(col: string) {
+    return this.col(col).size;
+  }
+
   put<T>(col: string, id: string | number, value: T): T {
     this.touch(col, String(id));
     this.col(col).set(String(id), structuredCopy(value));

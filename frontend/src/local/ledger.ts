@@ -649,9 +649,8 @@ export class Ledger {
     const fixed = this.fixedOrdered();
     const weekStartAt = startOf(weekStart(today));
     const since = Math.min(st.balanceAt, weekStartAt);
-    const all = this.s.all<TxRow>(C.transactions);
-    const txs = all
-      .filter((t) => t.occurredAt >= since)
+    const txs = this.s
+      .where<TxRow>(C.transactions, (t) => t.occurredAt >= since)
       .map((t) => ({ type: t.type, amount: t.amount, occurredAt: t.occurredAt, fixed: t.fromFixed }));
     const plans = [...extra, ...this.plansBetween(today, addDays(today, 62)).map((p) => ({ date: p.date, amount: p.amount }))];
     return computeToday(
@@ -664,7 +663,7 @@ export class Ledger {
         fixedAmounts: fixed.map((f) => f.amount),
         protectedTotal: this.protectedTotal(),
         transactions: txs,
-        hasTransactions: txs.length > 0 || all.length > 0,
+        hasTransactions: txs.length > 0 || this.s.count(C.transactions) > 0,
         savedSinceBalance: this.movedAfter(st.balanceAt),
         days: this.effectiveDays(st, today),
         plans,
@@ -687,11 +686,12 @@ export class Ledger {
   private recordWeights(today: LocalDate) {
     const spent = new Map<LocalDate, number>();
     const from = startOf(addMonths(today, -RECORD_MONTHS));
-    for (const t of this.s.all<TxRow>(C.transactions))
+    this.s.scan<TxRow>(C.transactions, (t) => {
       if (t.occurredAt >= from && t.type === "EXPENSE" && !t.fromFixed) {
         const d = dateOf(t.occurredAt);
         spent.set(d, (spent.get(d) ?? 0) + t.amount);
       }
+    });
     return weightsFromRecords(spent, today);
   }
 
@@ -767,11 +767,12 @@ export class Ledger {
     const spent = new Map<LocalDate, number>();
     if (budgets.length) {
       const from = startOf(budgets[0][0]);
-      for (const t of this.s.all<TxRow>(C.transactions))
+      this.s.scan<TxRow>(C.transactions, (t) => {
         if (t.occurredAt >= from && t.type === "EXPENSE" && !t.fromFixed) {
           const d = dateOf(t.occurredAt);
           spent.set(d, (spent.get(d) ?? 0) + t.amount);
         }
+      });
     }
     const attended = new Set(this.coinRows().filter((l) => l.reason === "ATTENDANCE").map((l) => l.refKey));
     return { budgets, spent, attended };
@@ -940,8 +941,7 @@ export class Ledger {
   private computeUntil(st: Settings, end: LocalDate, goal: number, plans: Plan[]) {
     const endExclusive = startOf(addDays(end, 1));
     const txs = this.s
-      .all<TxRow>(C.transactions)
-      .filter((t) => t.occurredAt >= st.balanceAt && t.occurredAt < endExclusive)
+      .where<TxRow>(C.transactions, (t) => t.occurredAt >= st.balanceAt && t.occurredAt < endExclusive)
       .map((t) => ({ type: t.type, amount: t.amount, occurredAt: t.occurredAt, fixed: t.fromFixed }));
     const fixed = this.fixedOrdered();
     return computeToday(
@@ -1038,7 +1038,7 @@ export class Ledger {
 
   deleteCategory(id: number) {
     const c = this.s.get<CategoryRow>(C.categories, id) ?? fail("NOT_FOUND");
-    const txs = this.s.all<TxRow>(C.transactions).filter((t) => t.categoryId === id);
+    const txs = this.s.where<TxRow>(C.transactions, (t) => t.categoryId === id);
     const plans = this.s.all<PlanRow>(C.plans).filter((p) => p.categoryId === id);
     if (txs.length === 0 && plans.length === 0) {
       this.s.delete(C.categories, id);
@@ -1088,8 +1088,7 @@ export class Ledger {
 
   private txInRange(from: number, toExclusive: number) {
     return this.s
-      .all<TxRow>(C.transactions)
-      .filter((t) => t.occurredAt >= from && t.occurredAt < toExclusive)
+      .where<TxRow>(C.transactions, (t) => t.occurredAt >= from && t.occurredAt < toExclusive)
       .sort((a, b) => b.occurredAt - a.occurredAt || b.id - a.id);
   }
 
@@ -1148,7 +1147,7 @@ export class Ledger {
     }
     const idem = this.key(key);
     if (idem !== null) {
-      const replay = this.s.all<TxRow>(C.transactions).find((t) => t.idempotencyKey === idem);
+      const replay = this.s.where<TxRow>(C.transactions, (t) => t.idempotencyKey === idem)[0];
       if (replay) return this.txResponse(replay);
     }
     const category = this.requireCategory(b.categoryId, type);
