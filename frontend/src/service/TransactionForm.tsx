@@ -343,6 +343,7 @@ function Form({
           editable={!busy && !uncertain}
           label="금액"
           hideLabel
+          autoFocus={!initial}
           placeholder="금액 입력"
           value={amount ? money(Number(amount)) : ""}
           keyboardType="number-pad"

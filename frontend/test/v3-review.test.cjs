@@ -124,6 +124,32 @@ test("automatic backup is opt-in, verifies bytes, respects seven days and forget
   assert.ok(!kv.has(key));
 });
 
+test("automatic backup keeps only the newest three automatic files and never touches manual backups", async () => {
+  const kv = new Map();
+  const deleted = [];
+  const names = ["teongjang-auto-100.tjl", "teongjang-auto-400.tjl", "teongjang-auto-200.tjl", "teongjang-auto-300.tjl",
+    "teongjang-backup-2026-12-01.tjl", "teongjang-backup-2026-12-01-before-restore.tjl", "notes.txt"];
+  const file = name => ({ name, delete() { deleted.push(name); } });
+  const mod = loadTs("service/backupSchedule.ts", {
+    "react-native": { Platform:{ OS:"android" } },
+    "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
+    "expo-file-system": { Directory: class {
+      static async pickDirectoryAsync() { return { uri:"test-folder" }; }
+      createFile(name) { names.push(name); return { write() {}, bytes: async () => new Uint8Array([1]) }; }
+      list() { return names.map(file); }
+    } },
+    "expo-crypto": {}, "@/local": { exportRows: async () => [] },
+    "@/local/backup": { sealBackup: async () => new Uint8Array([1]) },
+    "./localNotifications": {}, "./storage": {
+      readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
+    },
+  });
+  assert.equal(mod.KEEP_AUTO, 3);
+  await mod.enableAutomatic("test password");
+  assert.deepEqual(deleted.sort(), ["teongjang-auto-100.tjl", "teongjang-auto-200.tjl"]);
+  assert.ok(!deleted.some(n => n.startsWith("teongjang-backup-")));
+});
+
 test("a failed automatic backup keeps retrying every six hours and records when the folder is gone", async () => {
   const kv = new Map();
   let fail = false, missing = false, writes = 0, notices = 0;
