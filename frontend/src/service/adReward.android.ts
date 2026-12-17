@@ -25,6 +25,8 @@ export async function showRewardedAd(): Promise<AdOutcome> {
   try {
     await started;
   } catch {
+    // 오프라인 등으로 실패했으면 다음에 누를 때 다시 초기화한다(앱을 다시 켜지 않아도)
+    started = null;
     return { result: "failed", seconds: 0 };
   }
   return new Promise<AdOutcome>((resolve) => {
