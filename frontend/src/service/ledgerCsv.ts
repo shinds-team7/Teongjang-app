@@ -16,12 +16,17 @@ export function exportLedger(items: Transaction[]) {
   ].join(",")).join("\r\n");
 }
 
+/** 파일의 줄 번호(1부터)를 붙인 행. 따옴표 안 줄바꿈은 같은 행이고, 빈 줄은 건너뛴다 */
+type Row = string[] & { line: number };
+
 function readRows(input: string) {
-  const rows: string[][] = [];
+  const rows: Row[] = [];
   let line: string[] = [], cell = "", quoted = false, closed = false;
+  let lineNo = 1, startLine = 1;
   const text = input.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n") + "\n";
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
+    if (c === "\n") lineNo++;
     if (quoted) {
       if (c !== '"') cell += c;
       else if (text[i + 1] === '"') { cell += '"'; i++; }
@@ -32,8 +37,9 @@ function readRows(input: string) {
       cell = "";
       closed = false;
       if (c === "\n") {
-        if (line.some(Boolean)) rows.push(line);
+        if (line.some(Boolean)) rows.push(Object.assign(line, { line: startLine }));
         line = [];
+        startLine = lineNo;
       }
     } else if (closed || (c === '"' && cell)) throw Error("따옴표를 확인해 주세요");
     else if (c === '"') quoted = true;
@@ -70,7 +76,7 @@ export function inspectCsv(input: string) {
 }
 
 function won(raw: string, empty = false) {
-  const text = raw.replace(/\s*원$/, "");
+  const text = raw.replace(/^[₩￦]\s*|\s*원$/g, "").trim();
   if (empty && (!text || text === "-")) return 0;
   return /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) ? Number(text.replace(/,/g, "")) : NaN;
 }
@@ -84,8 +90,10 @@ export function importLedger(input: string, today: string, columns?: Mapping) {
     throw Error("날짜와 내용, 입금·출금 두 열 또는 구분·금액 두 열을 각각 골라 주세요");
   const seen = new Set<string>();
   const unescape = (s: string) => s.replace(/^'(?=[\s\u200b\ufeff]*[=+\-@'＝＋－＠])/, "");
-  return rows.map((row, i): ImportCandidate => {
-    const parts = row[d]?.match(/^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/);
+  const items: ImportCandidate[] = [];
+  const skipped: { line: number; reason: string }[] = [];
+  rows.forEach((row) => {
+    const parts = row[d]?.match(/^(\d{4})(?:[-./]?|년\s*)(\d{1,2})(?:[-./]?|월\s*)(\d{1,2})일?(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/);
     const date = parts ? [parts[1],parts[2].padStart(2,"0"),parts[3].padStart(2,"0")].join("-") : "";
     const credit = won(row[income] ?? "", true), debit = won(row[expense] ?? "", true);
     const kind = row[k];
@@ -93,14 +101,31 @@ export function importLedger(input: string, today: string, columns?: Mapping) {
       : /^(수입|입금|예입)$/.test(kind) ? "INCOME" : /^(지출|출금|지급)$/.test(kind) ? "EXPENSE" : null;
     const amount = split ? credit + debit : won(row[a] ?? "");
     const title = unescape(row[t] ?? "");
-    if (row.length !== header.length || !type || !validDate(date) || date > today ||
-        !Number.isSafeInteger(amount) || amount < 1 || amount >= 1e12 || !title || title.length > 40)
-      throw Error((i + 2) + "번째 줄의 날짜·구분·금액·내용을 확인해 주세요");
-    const key = dupKey(date, type, amount, title);
+    const reason = row.length !== header.length ? "열 개수가 달라요"
+      : !validDate(date) ? "날짜를 읽지 못했어요"
+      : date > today ? "오늘 이후 날짜예요"
+      : !type ? "입금·출금 구분을 알 수 없어요"
+      : !Number.isSafeInteger(amount) || amount < 1 || amount >= 1e12 ? "금액을 읽지 못했어요"
+      : !title ? "내용이 비어 있어요"
+      : title.length > 40 ? "내용이 40자를 넘어요" : null;
+    if (reason) {
+      skipped.push({ line: row.line, reason });
+      return;
+    }
+    const key = dupKey(date, type!, amount, title);
     const review = seen.has(key) ? ["파일에 같은 내역이 있어요"] : [];
     if (/이체|카드대금|취소|환불/.test(title)) review.push("이체·대금·취소 내역인지 확인해 주세요");
     seen.add(key);
-    return { date, type, title, amount, categoryName: unescape(row[c] ?? ""),
-      balance: null, refund: false, ownTransfer: false, review };
+    items.push({ date, type: type!, title, amount, categoryName: unescape(row[c] ?? ""),
+      balance: null, refund: false, ownTransfer: false, review });
   });
+  // 읽을 수 있는 거래가 하나도 없으면 첫 문제 줄을 알려 준다(열을 잘못 고른 경우가 대부분)
+  if (!items.length) throw Error(`${skipped[0].line}번째 줄: ${skipped[0].reason}. 열을 다시 확인해 주세요`);
+  return { items, skipped };
+}
+
+/** "5·9·12번째 줄" (많으면 앞 5개만) */
+export function skippedLines(skipped: { line: number }[]) {
+  const shown = skipped.slice(0, 5).map(s => s.line).join("·");
+  return skipped.length > 5 ? `${shown}번째 줄 등 ${skipped.length}줄` : `${shown}번째 줄`;
 }

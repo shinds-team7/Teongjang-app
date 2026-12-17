@@ -9,16 +9,52 @@ const { quickEntry } = loadTs("service/quickEntry.ts");
 
 test("bank CSV maps both layouts without silently guessing a direction", () => {
   const source = '거래 내역\n거래일시,적요,출금금액(원),입금금액(원),잔액\n2026.12.01 11:30:03,커피,"3,500",,4000\n20261202,급여,-,20000,24000';
-  const rows = importLedger(source, "2026-12-10");
+  const rows = importLedger(source, "2026-12-10").items;
   assert.equal(rows[0].type, "EXPENSE");
   assert.equal(rows[0].amount, 3500);
   assert.equal(rows[1].type, "INCOME");
   assert.equal(rows[1].date, "2026-12-02");
-  assert.throws(() => importLedger(source.replace(",-,", ",10,"), "2026-12-10"));
+  // A row with both directions is skipped with its real line number (the bank title line counts), the rest still import.
+  const mixed = importLedger(source.replace(",-,", ",10,"), "2026-12-10");
+  assert.equal(mixed.items.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(mixed.skipped)), [{ line: 4, reason: "입금·출금 구분을 알 수 없어요" }]);
   const manual = "시점,상점,거래유형,원화\n2026/12/05,점심,출금,12000";
   const fields = { ...inspectCsv(manual).mapping, date: 0, title: 1, amount: 3 };
-  assert.equal(importLedger(manual, "2026-12-10", fields)[0].amount, 12000);
+  assert.equal(importLedger(manual, "2026-12-10", fields).items[0].amount, 12000);
   assert.throws(() => importLedger(manual, "2026-12-10", { ...fields, title: 0 }));
+});
+
+test("CSV import keeps good rows, names bad ones by their file line, and reads ₩ amounts and Korean dates", () => {
+  const { skippedLines } = loadTs("service/ledgerCsv.ts");
+  const source = [
+    "날짜,내용,구분,금액",
+    "2026년 12월 1일,커피,지출,\"₩3,500\"",
+    "",
+    "2026-12-02,\"여러 줄\n메모\",지출,1000원",
+    "2026-13-01,잘못된 날짜,지출,1000",
+    "2026-12-03,점심,지출,abc",
+    "2026-12-20,미래,지출,1000",
+    "2026-12-04,,지출,1000",
+    "2026-12-05,빠진 열,지출",
+    "2026.12.06,버스,출금,\" 1,250 원\"",
+  ].join("\n");
+  const { items, skipped } = importLedger(source, "2026-12-10");
+  assert.deepEqual(JSON.parse(JSON.stringify(items.map((r) => [r.date, r.title, r.amount]))), [
+    ["2026-12-01", "커피", 3500], ["2026-12-02", "여러 줄\n메모", 1000], ["2026-12-06", "버스", 1250]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(skipped)), [
+    { line: 6, reason: "날짜를 읽지 못했어요" },
+    { line: 7, reason: "금액을 읽지 못했어요" },
+    { line: 8, reason: "오늘 이후 날짜예요" },
+    { line: 9, reason: "내용이 비어 있어요" },
+    { line: 10, reason: "열 개수가 달라요" },
+  ]);
+  assert.equal(skippedLines(skipped), "6·7·8·9·10번째 줄");
+  assert.equal(skippedLines([...skipped, { line: 12 }]), "6·7·8·9·10번째 줄 등 6줄");
+  // Nothing readable: the first bad line is named.
+  assert.throws(() => importLedger("날짜,내용,구분,금액\n2026-12-01,커피,지출,abc", "2026-12-10"), /2번째 줄: 금액을 읽지 못했어요/);
+  // The same file twice in one import is flagged for review, not silently doubled.
+  const twice = importLedger("날짜,내용,구분,금액\n2026-12-01,커피,지출,3500\n2026-12-01,커피,지출,3500", "2026-12-10").items;
+  assert.deepEqual(JSON.parse(JSON.stringify(twice.map((r) => r.review.length))), [0, 1]);
 });
 
 test("approval history retains only transaction fields and rejects sensitive, duplicate and reversed texts", () => {

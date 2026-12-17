@@ -4,8 +4,9 @@ import { router } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { Button, T } from "@/components/ui";
+import { useToast } from "@/components/Toast";
 import { sessionGeneration } from "./api/client";
-import { exportLedger, importLedger, inspectCsv, type Mapping } from "./ledgerCsv";
+import { exportLedger, importLedger, inspectCsv, skippedLines, type Mapping } from "./ledgerCsv";
 import { setPending } from "./receiptImport/store";
 import type { Transaction } from "./types";
 import { seoulDate } from "./ui";
@@ -16,6 +17,7 @@ export function CsvActions({ items, month }: { items: Transaction[]; month: stri
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const toast = useToast();
   if (Platform.OS === "ios") return null;
   const run = async (out: boolean) => {
     const generation = sessionGeneration();
@@ -89,10 +91,12 @@ export function CsvActions({ items, month }: { items: Transaction[]; month: stri
           </View>)}
         <Button label="거래 검토하기" onPress={() => {
           try {
-            setPending(importLedger(file.text, seoulDate(), file.mapping));
+            const { items, skipped } = importLedger(file.text, seoulDate(), file.mapping);
+            setPending(items);
             setFile(undefined);
             setNote("");
             router.push("/transactions/import");
+            if (skipped.length) toast(`형식이 맞지 않는 ${skippedLines(skipped)}을 빼고 ${items.length}건을 가져왔어요`);
           } catch (e) { setNote(e instanceof Error ? e.message : "열을 다시 확인해 주세요"); }
         }} />
         <Button variant="ghost" label="파일 닫기" onPress={() => setFile(undefined)} />
