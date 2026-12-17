@@ -98,6 +98,26 @@ async function notifyFailure(folderMissing: boolean) {
     // 알림을 못 띄워도 실패 기록은 백업 화면에 남는다
   }
 }
+/** 앱이 만든 자동 백업 파일은 최근 3개만 남긴다. 직접 만든 백업(teongjang-backup-…)은 건드리지 않는다. */
+export const KEEP_AUTO = 3;
+function pruneAuto(uri: string) {
+  try {
+    const auto = new Directory(uri)
+      .list()
+      .map((f) => ({ f, t: Number(/^teongjang-auto-(\d+)\.tjl$/.exec(f.name)?.[1]) }))
+      .filter((x) => x.t > 0 && !(x.f instanceof Directory))
+      .sort((a, b) => b.t - a.t);
+    for (const { f } of auto.slice(KEEP_AUTO)) {
+      try {
+        f.delete();
+      } catch {
+        // 지우지 못해도 백업은 성공이다
+      }
+    }
+  } catch {
+    // 폴더 목록을 못 읽어도 백업은 성공이다
+  }
+}
 async function save(c: Config, started: number) {
   const bytes = await sealBackup(await exportRows(), c.password, getRandomBytesAsync);
   if (version !== started) return;
@@ -109,6 +129,7 @@ async function save(c: Config, started: number) {
   if (version !== started) return;
   await writeStorage(AUTO, JSON.stringify({ uri: c.uri, password: c.password, time, failures: 0 }));
   await writeStorage("flexable.lastBackup", new Date(time).toISOString());
+  pruneAuto(c.uri);
 }
 export async function enableAutomatic(password: string) {
   const started = ++version;
