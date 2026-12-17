@@ -8,8 +8,13 @@ import { useBudgetNotificationSetting, useWidgetSetting } from "./reminderSettin
 
 const key = "flexable.service.deviceLock";
 const supported = Platform.OS === "android";
-const Context = createContext({ enabled: false, busy: false, toggle: async () => false });
+const Context = createContext({ enabled: false, busy: false, locked: false, toggle: async () => false });
 export const useDeviceLock = () => useContext(Context);
+/**
+ * 잠금 화면이 떠 있는지. Android에서는 나중에 연 Modal이 잠금 화면 위에 올라오므로,
+ * 앱을 열 때 저절로 뜨는 창(출석·보상·가이드·수입일 반영)은 잠겨 있는 동안 열지 않는다.
+ */
+export const useAppLocked = () => useContext(Context).locked;
 
 export function DeviceLock({ children }: { children: ReactNode }) {
   const [enabled, setEnabled] = useState(!supported ? false : undefined);
@@ -81,7 +86,7 @@ export function DeviceLock({ children }: { children: ReactNode }) {
     }
   }
   return (
-    <Context.Provider value={{ enabled: enabled !== false, busy, toggle: () => verify(true) }}>
+    <Context.Provider value={{ enabled: enabled !== false, busy, locked: supported && locked, toggle: () => verify(true) }}>
       <View style={{ flex: 1 }} importantForAccessibility={locked ? "no-hide-descendants" : "auto"}>
         {children}
       </View>
