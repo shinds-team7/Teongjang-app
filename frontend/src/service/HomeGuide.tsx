@@ -18,6 +18,7 @@ import {
 import { colors, floating } from "@/theme";
 import { useSession } from "./Session";
 import { readStorage, writeStorage } from "./storage";
+import { useAppLocked } from "./DeviceLock";
 
 /**
  * 사용 가이드(코치 마크). 홈의 실제 버튼·카드를 하나씩 밝게 비추고 옆에 설명을 띄운다(11-08, 예전에는 가운데 카드 3장).
@@ -123,7 +124,7 @@ const GAP = 12;
 const EDGE = 16;
 
 export function HomeGuide({
-  visible,
+  visible: shown,
   onPrepare,
   onDone,
 }: {
@@ -131,6 +132,8 @@ export function HomeGuide({
   onPrepare: () => void;
   onDone: () => void;
 }) {
+  const locked = useAppLocked();
+  const visible = shown && !locked;
   const [index, setIndex] = useState(0);
   const [steps, setSteps] = useState<Step[]>([]);
   const [opened, setOpened] = useState(false);
