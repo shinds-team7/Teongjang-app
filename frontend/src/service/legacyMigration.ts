@@ -74,11 +74,9 @@ export async function readLegacyAccount(token: string, now: number, fetcher: Fet
 
   const today = dateOf(now);
   const transactions: Obj[] = [];
-  for (let year = Number(today.slice(0, 4)); year >= OLDEST_YEAR; year--) {
-    const from = `${year}-01-01`;
-    const to = year === Number(today.slice(0, 4)) ? addDays(today, 1) : `${year}-12-31`;
-    transactions.push(...items(await get(`/transactions?from=${from}&to=${to}`)));
-  }
+  // 2.x 서버는 미래 날짜 거래도 받았으니 내년 말까지 읽는다(앞날짜로 적어 둔 기록이 빠지지 않게).
+  for (let year = Number(today.slice(0, 4)) + 1; year >= OLDEST_YEAR; year--)
+    transactions.push(...items(await get(`/transactions?from=${year}-01-01&to=${year}-12-31`)));
   const plans: Obj[] = [];
   for (const [from, to] of [
     [addDays(today, -365), today],
