@@ -9,6 +9,8 @@ export const LEGACY_TOKEN_KEY = "flexable.service.token";
 /** The 2.x server (kept running for a short time after 3.0 so accounts can move). */
 export const LEGACY_API = "https://flex-able-sh.duckdns.org/api/v1";
 const TIMEOUT_MS = 20_000;
+/** 첫 확인(/me)은 짧게: 오프라인으로 처음 열 때 시작 화면을 오래 막지 않는다. 실패하면 토큰을 두고 다음에 다시 한다 */
+const FIRST_TIMEOUT_MS = 8_000;
 /** Transactions are read year by year (server limit 366 days), back to this year. */
 const OLDEST_YEAR = 2016;
 
@@ -39,7 +41,7 @@ export async function forgetLegacyToken() {
 export async function readLegacyAccount(token: string, now: number, fetcher: Fetch = fetch as unknown as Fetch): Promise<LegacySnapshot> {
   const get = async (path: string): Promise<unknown> => {
     const controller = typeof AbortController === "undefined" ? undefined : new AbortController();
-    const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : undefined;
+    const timer = controller ? setTimeout(() => controller.abort(), path === "/me" ? FIRST_TIMEOUT_MS : TIMEOUT_MS) : undefined;
     try {
       const res = await fetcher(LEGACY_API + path, {
         headers: { Authorization: "Bearer " + token, Accept: "application/json" },
