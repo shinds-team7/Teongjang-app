@@ -18,7 +18,6 @@ import { forgetLegacyToken, moveLegacyAccount, type LegacyResult } from "./legac
 import { WEB_APP_ENABLED } from "./WebPublicOnly";
 import type { User } from "./types";
 import { clearBudgetNotification } from "./budgetNotification";
-import { hideWidget } from "./widgetNative";
 import { clearPending } from "./receiptImport/store";
 import { cancelEntryReminder } from "./entryReminder";
 import { clearInbox } from "./inboxStore";
@@ -110,7 +109,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await cancelSeedReminder().catch(() => {});
     await cancelEntryReminder();
     await clearBudgetNotification();
-    await hideWidget();
     if (id !== null) await clearInbox(id).catch(() => {});
     await api("/me", { method: "DELETE" });
     setRecording(false);

@@ -18,7 +18,6 @@ import { api } from "./api/client";
 import { ErrorNotice, MoneyField, money } from "./ui";
 import type { SeedChoice, SeedMoney } from "./types";
 import { SeedMoneyHelp } from "./SeedMoneyHelp";
-import { useAppLocked } from "./DeviceLock";
 /**
  * 모은 돈 합계 카드. 카드를 누르면 모은 기록(맨 아래 [모은 돈 수정])이 열리고, [+]를 누르면 지금 예산에서 저축할 돈을 적는 창이 열린다.
  * 수입일 전날부터는 반영 창이 뜬다. 반영하기 전까지는 홈에 올 때마다 다시 뜬다
@@ -338,7 +337,6 @@ function ReflectModal({
   onLater: () => void;
   onDone: () => void;
 }) {
-  const locked = useAppLocked();
   const [choice, setChoice] = useState<SeedChoice>("GOAL");
   const [amount, setAmount] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -375,7 +373,7 @@ function ReflectModal({
     ["MANUAL", "직접 입력", null, "옮길 금액을 내가 정해요"],
   ];
   return (
-    <Modal visible={!locked} transparent animationType="fade" onRequestClose={onLater}>
+    <Modal visible transparent animationType="fade" onRequestClose={onLater}>
       <KeyboardAvoidingView
         style={styles.dim}
         behavior={Platform.OS === "ios" ? "padding" : "height"}

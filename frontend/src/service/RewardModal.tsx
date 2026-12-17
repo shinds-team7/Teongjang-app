@@ -2,7 +2,6 @@ import { Modal, StyleSheet, View } from "react-native";
 import { Button, T } from "@/components/ui";
 import { colors, floating } from "@/theme";
 import type { CoinReward } from "./types";
-import { useAppLocked } from "./DeviceLock";
 
 // 서버는 SIGNUP_GIFT·BUDGET_BONUS·REFERRAL_INVITER·REFUND만 안내로 보낸다(나머지 사유는 만들 때 본 것으로 기록).
 // 계약의 reason에는 다른 사유도 있으므로 모르는 사유는 일반 문구로 보여 준다.
@@ -38,10 +37,9 @@ export function RewardModal({
   plain?: boolean;
   onClose: () => void;
 }) {
-  const locked = useAppLocked();
   return (
     <Modal
-      visible={reward !== null && !locked}
+      visible={reward !== null}
       transparent
       animationType="fade"
       onRequestClose={onClose}
