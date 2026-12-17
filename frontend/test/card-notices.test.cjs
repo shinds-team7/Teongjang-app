@@ -189,3 +189,36 @@ test("문자 승인 9종과 민감·모호한 문자 제외", () => {
     assert.equal(parse(sample + "\n" + suffix).approval, undefined);
   }
 });
+
+// 가상 문구(실제 금융사 원문 아님)로 확인하는 안전 규칙. 실제 원문을 받으면 위 브랜드별 테스트에 더한다.
+test("가상 문구: 체크·할부는 읽고, 취소·환불·외화·카드대금·계좌 잔액·광고·인증·여러 건은 기록하지 않는다", () => {
+  const { parsePaymentMessage } = load("paymentNotifications/cards.ts");
+  const parse = body => parsePaymentMessage(body, Date.parse("2026-12-15T12:31:00+09:00"));
+  const read = [
+    ["[Web발신]\n신한카드(1234)승인\n김*수님\n12/15 12:30\n체크 5,000원\n가상카페", 5000, "가상카페"],
+    ["[Web발신]\nKB국민카드 체크승인\n김*수님\n12/15 12:30\n5,000원\n가상카페\n잔액 120,000원", 5000, "가상카페"],
+    ["[Web발신]\n삼성카드승인\n12/15 12:30\n300,000원 3개월\n가상전자", 300000, "가상전자"],
+    ["[Web발신]\n신한카드승인\n12/15 12:30\n5,000원\n가상카페\n결제예정금액 300,000원", 5000, "가상카페"],
+  ];
+  for (const [body, amount, title] of read) {
+    const approval = plain(parse(body).approval);
+    assert.equal(approval?.amount, amount, body);
+    assert.equal(approval?.title, title, body);
+  }
+  for (const body of [
+    "[Web발신]\n신한카드 부분취소\n12/15 12:30\n2,000원\n가상카페",
+    "[Web발신]\n삼성카드 환불\n12/15 12:30\n5,000원\n가상카페",
+    "[Web발신]\n현대카드승인\n12/15 12:30\n15,000원\nAMAZON.COM USD 10.50",
+    "[Web발신]\nKB국민카드승인\n12/15 12:30\n13,500원\nSTEAM 미화 10.00",
+    "[Web발신]\n롯데카드\n12/15 12:30\n누적 150,000원",
+    "[Web발신]\nNH농협 입출금\n12/15 12:30\n출금 50,000원\n잔액 1,200,000원",
+    "[Web발신]\n신한카드 결제대금 출금\n12/15 12:30\n450,000원",
+    "[Web발신]\n현대카드 12월 결제금액 안내\n12/15 12:30\n450,000원",
+    "(광고)[신한카드] 12/15 12:30 5,000원 할인 이벤트 승인",
+    "[Web발신]\n[신한카드] 인증번호 123456\n12/15 12:30",
+    "[Web발신]\n신한카드승인\n12/15 12:30\n5,000원\n가상카페\n[Web발신]\n신한카드승인\n12/15 12:31\n5,000원\n가상카페",
+  ])
+    assert.equal(parse(body).approval, undefined, body);
+  // 가게 이름에 흔한 말은 외화로 보지 않는다
+  assert.equal(plain(parse("[Web발신]\n신한카드승인\n12/15 12:30\n6,000원\n파운드케이크").approval)?.title, "파운드케이크");
+});
