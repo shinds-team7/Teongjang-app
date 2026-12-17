@@ -228,7 +228,7 @@ expo-updates를 빼면 위 두 항목(기기 ID, 비정상 종료 로그)과 개
   - 1.4.0 AAB의 최종 선언 권한 목록은 아직 App Bundle 탐색기로 확인한 기록이 없다. 아래 목록은 1.3.0 이전 기록이다(TODO: 1.4.0 목록으로 갱신)
   - versionCode 6부터 선언 권한: `INTERNET`, `ACCESS_NETWORK_STATE`, `com.android.vending.CHECK_LICENSE`, `com.flexable.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`(AndroidX 내부용). Expo 기본값·라이브러리가 넣던 저장소 읽기·쓰기, `SYSTEM_ALERT_WINDOW`, `USE_BIOMETRIC`·`USE_FINGERPRINT`, `VIBRATE`는 `app.json`의 `android.blockedPermissions`로 뺐다(이슈 #35). versionCode 5에는 남아 있다
   - **`READ_MEDIA_IMAGES`는 3.0.0(29)부터 `blockedPermissions`로 뺀다(2026-12-16).** 앱 잠금의 화면 캡처 차단에 쓰는 `expo-screen-capture`가 스크린샷 감지용으로 넣는 권한인데, 앱은 캡처 차단(`preventScreenCaptureAsync`)만 쓰고 스크린샷 가져오기는 시스템 사진 선택 도구라 필요 없다. Play의 "사진 및 동영상 권한" 신고 양식을 낼 필요가 없다
-  - **3.0.0(31)에서 앱 잠금과 홈 화면 위젯을 없앴다(2026-12-17).** `expo-screen-capture`·`expo-local-authentication` 의존성과 위젯 receiver(`BudgetWidget`, `APPWIDGET_UPDATE`)가 빠진다. 생체 인증 권한은 원래 `blockedPermissions`로 막혀 있었다
+  - **3.0.0(31)에서 앱 잠금과 홈 화면 위젯을 없앴다(2026-12-17).** `expo-screen-capture`·`expo-local-authentication` 의존성과 위젯 receiver(`BudgetWidget`, `APPWIDGET_UPDATE`)가 빠진다. 생체 인증 권한(`USE_BIOMETRIC`·`USE_FINGERPRINT`)은 `expo-secure-store`가 쓰는 `androidx.biometric`이 넣는데, 앱은 SecureStore를 기기 인증 없이 쓰므로 31부터 `blockedPermissions`로 뺀다(30까지 AAB에는 있었다, 위 versionCode 6 기록과 달리 목록에서 빠져 있었음)
   - 권한을 추가·제거하면 네이티브 변경이라 새 빌드가 필요하다. 확인은 Play Console → App Bundle 탐색기 → 버전 → 세부정보 → 권한
 
 ## 4. 심사용 계정
