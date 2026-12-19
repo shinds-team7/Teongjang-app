@@ -64,7 +64,7 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
   await closeGift(page);
   // Web must not ask for OS notification access or silently enable the Android payment collector.
   await page.goto("/payment-notifications");
-  await expect(page.getByText(/이 앱에는 아직 알림 수집/)).toBeVisible();
+  await expect(page.getByText(/최신 버전으로 업데이트하면 쓸 수 있어요/)).toBeVisible();
   await expect(page.getByRole("button", { name: "동의하고 자동 기록 켜기" })).toHaveCount(0);
   await page.goto("/home");
   await expect(page.getByText("아직 기록한 거래가 없어요", { exact: true })).toBeVisible();
@@ -386,7 +386,7 @@ test("a new device sees the home guide once after the start gift", async ({
     .toBeGreaterThan(0);
   await page.getByRole("tab", { name: "마이", exact: true }).click();
   await page
-    .getByRole("button", { name: "사용 가이드 다시 보기", exact: true })
+    .getByRole("button", { name: "사용 가이드", exact: true })
     .click();
   await expect(page).toHaveURL(/\/home$/);
   await expect(first).toBeVisible();
@@ -423,7 +423,7 @@ test("re-entering the balance in settings does not subtract earlier spending aga
   // The bank now shows 900,000. Re-enter only the balance, without touching the time.
   await page.getByRole("tab", { name: "마이", exact: true }).click();
   await page
-    .getByRole("button", { name: "예산 설정 바꾸기", exact: true })
+    .getByRole("button", { name: "예산 설정", exact: true })
     .click();
   await expect(page).toHaveURL(/\/budget\/settings$/);
   const balance = page.getByRole("textbox", {
@@ -513,7 +513,7 @@ test("budget settings edit every saved value on one screen, with the payday whee
 
   await page.getByRole("tab", { name: "마이", exact: true }).click();
   await page
-    .getByRole("button", { name: "예산 설정 바꾸기", exact: true })
+    .getByRole("button", { name: "예산 설정", exact: true })
     .click();
   await expect(page).toHaveURL(/\/budget\/settings$/);
   // 저장된 값이 모두 한 화면에 순서대로 보인다
@@ -579,7 +579,7 @@ test("budget settings edit every saved value on one screen, with the payday whee
   expect(fixed.map((x) => [x.name, x.amount, x.day])).toEqual([["월세", 700000, 5]]);
   // 다시 들어오면 고친 값이 그대로다
   await page
-    .getByRole("button", { name: "예산 설정 바꾸기", exact: true })
+    .getByRole("button", { name: "예산 설정", exact: true })
     .click();
   await expect(
     page.getByRole("button", { name: "수입일 선택, 31일", exact: true }),

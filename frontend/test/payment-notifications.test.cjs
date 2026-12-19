@@ -450,18 +450,21 @@ function settingsScreen(platform = "android", present = true) {
     "@/components/ui": {
       Button: "Button",
       Card: "Card",
+      Row: "Row",
       Screen: "Screen",
+      SwitchMark: "SwitchMark",
       T: "T",
     },
     "@/components/SubHeader": { SubHeader: "SubHeader" },
     "@expo/vector-icons/Ionicons": { default: "Ionicons" },
-    "@/theme": { colors: { brand: "#0046FF", textSub: "#555" } },
+    "@/theme": { colors: { brand: "#0046FF", textSub: "#555", warn: "#B95E00", positive: "#0B8A5B" } },
     "./Session": { useSession: () => ({ user: { id: 42 } }) },
     "./ui": { ErrorNotice: "ErrorNotice" },
     "./api/client": { sessionGeneration: () => 1 },
     "./paymentNotifications/HistoryPicker": { HistoryPicker: () => null },
     "./paymentNotifications/mask": { maskedNoticeJson: () => "{}" },
     "./paymentNotifications/sources": load("paymentNotifications/sources.ts"),
+    "./paymentNotifications/cards": load("paymentNotifications/cards.ts"),
     "./paymentNotifications/native": {
       paymentNative: present
         ? {
@@ -624,9 +627,13 @@ test("web or an older Android build without the native collector never offers co
     settingsScreen("web"),
     settingsScreen("android", false),
   ]) {
-    const labels = screen.render().map((node) => node.props?.label);
+    const nodes = screen.render();
+    const labels = nodes.map((node) => node.props?.label);
     assert.equal(labels.includes("자동 기록 설정하기"), false);
-    assert.equal(labels.includes("Android 알림 접근 설정 열기"), false);
+    assert.equal(labels.includes("권한 설정하기"), false);
+    // the switch is shown but cannot be turned on
+    const toggle = nodes.find((node) => node.props?.label === "결제 알림 자동 기록");
+    assert.equal(toggle?.props.disabled, true);
     assert.equal(screen.calls.length, 0);
   }
 });

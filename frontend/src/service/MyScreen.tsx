@@ -26,6 +26,8 @@ import { devToolsAvailable } from "./DevNotificationsScreen";
 import { markHomeGuidePending } from "./HomeGuide";
 import { useSession } from "./Session";
 import { backupStatus } from "./backupSchedule";
+import { readStorage } from "./storage";
+import { usePaymentImportState } from "./paymentNotifications/usePaymentImport";
 /**
  * 앱 버전. 개발자 빌드(preview·development 채널)에서만 3초 안에 7번 누르면 숨은 개발자용 알림 원문 확인으로 간다.
  * 운영 앱에서는 눌러도 아무 일도 없다.
@@ -73,25 +75,34 @@ export function MyScreen() {
   const seedRow = Platform.OS !== "web" && onboarded;
   // 자동 백업이 실패 중이면 백업 메뉴 설명에 바로 보이게 한다(마이에 올 때마다 다시 읽는다)
   const [backupFailed, setBackupFailed] = useState(false);
+  // 마지막 백업 날짜(한국 시간 YYYY-MM-DD). 백업한 적 없으면 비운다
+  const [lastBackup, setLastBackup] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== "android") return;
       let active = true;
-      void backupStatus().then(v => { if (active) setBackupFailed(v === "failed"); }).catch(() => {});
+      void readStorage("flexable.lastBackup").then(v => {
+        const t = v ? Date.parse(v) : NaN;
+        if (active) setLastBackup(Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString().slice(0, 10) : null);
+      }).catch(() => {});
+      if (Platform.OS === "android")
+        void backupStatus().then(v => { if (active) setBackupFailed(v === "failed"); }).catch(() => {});
       return () => { active = false; };
     }, []),
   );
+  // 카드 자동 기록은 설명 대신 지금 상태만 보인다
+  const payment = usePaymentImportState();
+  const pay = payment.owner === String(session.user?.id) ? payment.status : undefined;
+  const paymentValue = !pay ? undefined : !pay.enabled ? "꺼짐" : !pay.allowed ? "권한 필요" : "사용 중";
   return (
     <Screen>
       <Card style={styles.group}>
         {onboarded ? (
-          <Row first label="예산 설정 바꾸기" onPress={() => router.push("/budget/settings")} />
+          <Row first label="예산 설정" onPress={() => router.push("/budget/settings")} />
         ) : (
           <Row
             key="budget-start"
             first
             label="예산 설정하기"
-            caption="잔액과 수입일을 넣으면 오늘 쓸 수 있는 돈을 계산해요"
             onPress={() => router.navigate("/home")}
           />
         )}
@@ -100,14 +111,15 @@ export function MyScreen() {
         {Platform.OS === "android" && (
           <Row
             label="카드 자동 기록"
-            caption="결제 알림을 지출로 기록하고, 지난 결제 문자도 골라 가져와요"
+            value={paymentValue}
             onPress={() => router.push("/payment-notifications")}
           />
         )}
       </Card>
       <Card style={styles.group}>
         <Row first label="백업·복원"
-          caption={backupFailed ? "자동 백업을 저장하지 못했어요. 눌러서 확인해 주세요" : "기록은 이 기기에만 저장돼요. 앱 삭제나 휴대폰 교체 전에 백업해 주세요."}
+          caption={backupFailed ? "자동 백업을 저장하지 못했어요. 눌러서 확인해 주세요" : undefined}
+          value={lastBackup ? `${Number(lastBackup.slice(5, 7))}월 ${Number(lastBackup.slice(8, 10))}일` : undefined}
           onPress={() => router.push("/backup")} />
       </Card>
       {Platform.OS !== "web" && (
@@ -118,13 +130,12 @@ export function MyScreen() {
                 key="budget-notification"
                 first
                 label="알림창에 오늘 남은 예산"
-                caption={showBudget
-                  ? budgetStatus === "unavailable" ? "설치된 앱에 알림 기능이 없어요. 새 앱 빌드가 필요해요"
+                // 문제가 있을 때만 설명을 보인다
+                caption={!showBudget ? undefined
+                  : budgetStatus === "unavailable" ? "앱을 최신 버전으로 업데이트해 주세요"
                   : budgetStatus === "permission" ? "휴대폰에서 이 앱의 알림을 허용해 주세요"
                   : budgetStatus === "error" ? "알림을 표시하지 못했어요. 다시 켜 보세요"
-                  : budgetStatus === "checking" ? "알림을 준비하고 있어요"
-                  : "알림창을 내리면 남은 예산을 볼 수 있어요"
-                  : "알림창에서 남은 예산을 표시하지 않아요"}
+                  : undefined}
                 accessibilityRole="switch"
                 accessibilityState={{ checked: showBudget }}
                 aria-checked={showBudget}
@@ -145,7 +156,6 @@ export function MyScreen() {
             <Row
               first={!budgetRow}
               label="수입일 전날 알림"
-              caption="모은 돈을 반영할 때 알려 드려요"
               accessibilityRole="switch"
               accessibilityState={{ checked: remind }}
               aria-checked={remind}
@@ -156,7 +166,6 @@ export function MyScreen() {
           <Row
             first={!budgetRow && !seedRow}
             label="기록 알림"
-            caption="24시간 동안 기록이 없으면 알려 드려요"
             accessibilityRole="switch"
             accessibilityState={{ checked: remindEntry }}
             aria-checked={remindEntry}
@@ -166,11 +175,7 @@ export function MyScreen() {
           {remindEntry && (
             <Row
               label="기록 알림 시간"
-              caption={
-                entryTime
-                  ? `기록이 없는 날 ${reminderTimeText(entryTime)}에 알려 드려요`
-                  : "자동: 마지막 기록 24시간 뒤"
-              }
+              value={entryTime ? reminderTimeText(entryTime) : "자동"}
               onPress={() => {
                 setTimeSheetKey((k) => k + 1);
                 setTimeSheet(true);
@@ -182,7 +187,7 @@ export function MyScreen() {
       <Card style={styles.group}>
         {session.user && onboarded && (
           <Row first
-            label="사용 가이드 다시 보기"
+            label="사용 가이드"
             onPress={() => {
               const id = session.user?.id;
               if (id === undefined) return;

@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { router } from "expo-router";
 import { Platform, Pressable, Share, View } from "react-native";
-import { Button, Card, Screen, T } from "@/components/ui";
+import { Button, Card, Row, Screen, SwitchMark, T } from "@/components/ui";
 import { SubHeader } from "@/components/SubHeader";
 import { colors } from "@/theme";
 import { useSession } from "./Session";
@@ -15,6 +15,7 @@ import { PaymentSetup } from "./paymentNotifications/PaymentSetup";
 import { maskedNoticeJson } from "./paymentNotifications/mask";
 import { HistoryPicker } from "./paymentNotifications/HistoryPicker";
 import { WALLETS } from "./paymentNotifications/sources";
+import { CARD_BRAND_NAMES } from "./paymentNotifications/cards";
 import {
   refreshPaymentImport,
   interruptPaymentImport,
@@ -33,6 +34,11 @@ export function PaymentNotificationsScreen() {
   const status = data.owner === owner ? data.status : undefined;
   const problems = data.owner === owner ? data.problems : [];
   const [showSources, setShowSources] = useState(false);
+  // 지원 목록·이용 안내는 눌러야 보인다. 끄기 확인, 문자 동의 안내도 필요할 때만 펼친다
+  const [support, setSupport] = useState(false);
+  const [guide, setGuide] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const [smsConsent, setSmsConsent] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [words, setWords] = useState<{ owner: string; include: string; exclude: string }>();
   const selectable = problems.filter(item => item.draft);
@@ -60,167 +66,195 @@ export function PaymentNotificationsScreen() {
     <View style={{ flex: 1 }}>
       <SubHeader title="카드 자동 기록" fallback="/my" />
       <Screen>
-        {available && <HistoryPicker />}
-        <Card style={{ gap: 14 }}>
-          <T weight="800" size={19}>
-            결제 알림을 거래로 기록해요
-          </T>
-          <T>
-            신한 SOL페이·삼성카드·현대카드·KB Pay·롯데카드·NH pay 앱의 국내 원화
-            승인 알림을 읽어요. 앱을 열면 설정에 따라 자동으로 기록하거나 확인 목록에 모아요. 같은 가맹점의 최근 지출 분류를 먼저 쓰고, 내역에서 고치거나 지울 수 있어요.
-          </T>
-          <T>
-            취소·해외 이용·읽지 못한 알림과 중복이 의심되는 거래는 자동으로
-            기록하거나 지우지 않아요. 아래 확인 목록을 보고 직접 기록을 수정해
-            주세요.
-          </T>
-          {!available ? (
-            <T>
-              Android 새 버전에서 사용할 수 있어요. 이 앱에는 아직 알림 수집
-              기능이 포함되지 않았어요.
-            </T>
-          ) : (
-            <>
-              <T>
-                {status
-                  ? `수집 ${status.enabled ? "켜짐" : "꺼짐"} · 알림 접근 ${status.allowed ? "허용" : "허용 필요"}`
-                  : "수집 상태 확인 중…"}
-              </T>
-              {status?.enabled && (
-                <>
-                  <T>
-                    {status.connected
-                      ? "Android 알림 수집기 연결됨"
-                      : "Android 알림 수집기 연결 대기 중"}
-                  </T>
-                  {!status.allowed || !status.connected ? (
-                    <Button
-                      variant="soft"
-                      label={
-                        status.allowed && paymentNative?.reconnect
-                          ? "수집기 다시 연결"
-                          : "Android 알림 접근 설정 열기"
-                      }
-                      disabled={busy}
-                      onPress={() =>
-                        act(() =>
-                          status.allowed && paymentNative?.reconnect
-                            ? paymentNative.reconnect(owner!)
-                            : paymentNative!.openSettings(),
-                        )
-                      }
-                    />
-                  ) : null}
-                </>
-              )}
-              {status?.enabled && <T weight="700">카드·문자 기록 방식 · {status.review ? "확인 후 저장" : "자동 저장"}</T>}
-              {status?.enabled && paymentNative?.setReview && (
-                <Button variant="soft" disabled={busy || (status.review && status.pending > 0)}
-                  label={status.review ? (status.pending ? "대기 알림 처리 후 자동 저장으로 변경" : "자동 저장으로 변경") : "확인 후 저장으로 변경"}
-                  onPress={() => act(() => paymentNative!.setReview!(owner!, !status.review))} />
-              )}
-              {status?.enabled && paymentNative?.setSms && <>
+        <Card style={{ padding: 0, overflow: "hidden" }}>
+          <Row
+            first
+            label="결제 알림 자동 기록"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: !!status?.enabled, disabled: !available || !status || busy }}
+            aria-checked={!!status?.enabled}
+            disabled={!available || !status || busy || !owner}
+            right={<SwitchMark on={!!status?.enabled} />}
+            onPress={() => {
+              if (!status) return;
+              // 켤 때는 동의 시트(무엇을 읽고 얼마나 보관하는지)를 먼저 보인다
+              if (!status.enabled) setSetupOwner(owner);
+              else if (status.pending > 0 && !confirmOff) setConfirmOff(true);
+              else act(async () => {
+                await paymentNative!.configure(owner!, false);
+                setConfirmOff(false);
+                setWords(undefined);
+                setSelected([]);
+              });
+            }}
+          />
+          <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+            {!available ? (
+              <T color={colors.textSub}>앱을 최신 버전으로 업데이트하면 쓸 수 있어요.</T>
+            ) : !status ? (
+              <T color={colors.textSub}>확인 중…</T>
+            ) : !status.enabled ? null : !status.allowed ? (
+              <>
+                <T color={colors.warn} weight="700">알림 접근 권한이 필요해요</T>
+                <Button variant="soft" label="권한 설정하기" disabled={busy}
+                  onPress={() => act(() => paymentNative!.openSettings())} />
+              </>
+            ) : !status.connected ? (
+              <>
+                <T color={colors.warn} weight="700">결제 알림을 받지 못하고 있어요</T>
+                {paymentNative?.reconnect && (
+                  <Button variant="soft" label="다시 연결하기" disabled={busy}
+                    onPress={() => act(() => paymentNative!.reconnect!(owner!))} />
+                )}
+              </>
+            ) : (
+              <T color={colors.positive} weight="700">● 정상 작동 중</T>
+            )}
+            {confirmOff && status?.enabled && (
+              <>
+                <T>끄면 아직 기록하지 않은 대기 알림 {status.pending}건도 지워져요.</T>
+                <Button variant="soft" label="끄고 대기 알림 지우기" disabled={busy}
+                  onPress={() => act(async () => {
+                    await paymentNative!.configure(owner!, false);
+                    setConfirmOff(false);
+                    setWords(undefined);
+                    setSelected([]);
+                  })} />
+              </>
+            )}
+          </View>
+        </Card>
+        {available && status?.enabled && (
+          <Card style={{ padding: 0, overflow: "hidden" }}>
+            {paymentNative?.setReview && (
+              <Row
+                first
+                label="기록 방식"
+                value={status.review ? "확인 후 저장" : "자동 저장"}
+                caption={status.review && status.pending > 0 ? "대기 알림을 처리한 뒤 바꿀 수 있어요" : undefined}
+                disabled={busy || (status.review && status.pending > 0)}
+                onPress={() => act(() => paymentNative!.setReview!(owner!, !status.review))}
+              />
+            )}
+            {paymentNative?.setSms && (
+              <Row
+                label="결제 문자도 기록"
+                accessibilityRole="switch"
+                accessibilityState={{ checked: !!status.sms }}
+                aria-checked={!!status.sms}
+                right={<SwitchMark on={!!status.sms} />}
+                disabled={busy}
+                onPress={() => status.sms
+                  ? act(() => paymentNative!.setSms!(owner!, false))
+                  : setSmsConsent(!smsConsent)}
+              />
+            )}
+            {/* 문자 자동 기록 동의 전 안내: 켜기 전에 바로 보여야 한다 */}
+            {paymentNative?.setSms && !status.sms && smsConsent && (
+              <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
                 <T>삼성·Google 메시지의 새 알림 본문에서 카드 승인 문자를 찾아 앱을 열 때 기록해요. 본문이 숨겨져 있으면 문자 앱에서 결제 문자를 공유해 주세요.</T>
                 <T>결제 문자 본문과 수신 시각을 기기에 암호화해 최대 7일간 보관해요. 원문은 서버로 보내지 않으며 끄면 대기 중인 문자가 삭제돼요.</T>
-                <Button variant="soft" disabled={busy}
-                  label={status.sms ? "문자 자동 기록 끄고 대기 문자 삭제" : "선택 동의하고 문자 자동 기록 켜기"}
-                  onPress={() => act(() => paymentNative!.setSms!(owner!, !status.sms))} />
-              </>}
-              {status?.enabled && paymentNative?.setWallet && <>
-                <T weight="800">은행·간편결제 알림 (시험 기능)</T>
+                <Button label="동의하고 켜기" disabled={busy}
+                  onPress={() => act(async () => {
+                    await paymentNative!.setSms!(owner!, true);
+                    setSmsConsent(false);
+                  })} />
+              </View>
+            )}
+            {paymentNative?.setWallet && (
+              <Row
+                label="은행·간편결제 알림 (시험 기능)"
+                value={`${status.wallets?.length ?? 0}개 사용`}
+                onPress={() => setShowSources(!showSources)}
+              />
+            )}
+            {paymentNative?.setWallet && showSources && (
+              <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+                {/* 앱을 켜기 전에 보는 동의 안내 */}
                 <T>선택한 앱의 결제 알림 제목·본문·시각을 기기에 암호화해 최대 7일간 보관해요. 알림을 받은 시각 기준으로 확인함에 모으고 직접 확인한 건만 기록해요. 끄면 해당 앱의 대기 알림을 지워요.</T>
-                <Button variant="soft" label={showSources ? "금융 앱 목록 닫기" : "금융 앱 선택 · " + (status.wallets?.length ?? 0) + "개 켜짐"}
-                  onPress={() => setShowSources(!showSources)} />
-                {showSources && Object.entries(WALLETS).map(([pkg, name]) => {
+                {Object.entries(WALLETS).map(([pkg, name]) => {
                   const on = status.wallets?.includes(pkg);
                   return <Button key={pkg} variant="soft" disabled={busy}
                     label={on ? `${name} 끄고 대기 알림 삭제` : `${name} 선택 동의하고 켜기`}
                     onPress={() => act(() => paymentNative!.setWallet!(owner!, pkg, !on))} />;
                 })}
-              </>}
-              {status?.enabled && owner && paymentNative?.setKeywords && <>
-                <Button variant="soft" label={words?.owner === owner ? "필터 편집 닫기" : "결제 알림 키워드 필터"}
-                  onPress={() => setWords(words?.owner === owner ? undefined : {
-                    owner, include: status.include ?? "", exclude: status.exclude ?? "",
-                  })} />
-                {words?.owner === owner && <>
-                  <T>새 알림에만 적용해요. 쉼표로 나누고, 모두 받으려면 비워 두세요. 제외 단어가 우선해요.</T>
-                  <Field label="하나라도 포함할 단어" value={words.include} maxLength={120}
-                    onChangeText={include => setWords({ ...words, include })} />
-                  <Field label="제외할 단어" value={words.exclude} maxLength={120}
-                    onChangeText={exclude => setWords({ ...words, exclude })} />
-                  <Button label="필터 저장" disabled={busy} onPress={() => act(async () => {
-                    await paymentNative!.setKeywords!(owner, words.include, words.exclude);
-                    setWords(undefined);
-                  })} />
-                </>}
-              </>}
-              {status?.enabled ? (
-                <Button
-                  variant="soft"
-                  label="자동 기록 끄고 대기 알림 지우기"
-                  disabled={busy}
-                  onPress={() =>
-                    act(async () => {
-                      await paymentNative!.configure(owner!, false);
-                      setWords(undefined);
-                      setSelected([]);
-                    })
-                  }
-                />
-              ) : (
-                <Button
-                  label="자동 기록 설정하기"
-                  disabled={busy || !owner || !status}
-                  onPress={() => setSetupOwner(owner)}
-                />
-              )}
-              <Button
-                variant="soft"
-                label="개인정보처리방침 보기"
-                onPress={() => router.push("/privacy")}
+              </View>
+            )}
+            {owner && paymentNative?.setKeywords && (
+              <Row
+                label="키워드 필터"
+                value={status.include || status.exclude ? "사용 중" : undefined}
+                onPress={() => setWords(words?.owner === owner ? undefined : {
+                  owner, include: status.include ?? "", exclude: status.exclude ?? "",
+                })}
               />
-              {!!status?.dropped && (
-                <T>
-                  보관 기간 또는 개수 제한으로 처리하지 못한 알림{" "}
-                  {status.dropped}개가 있어요. 거래내역을 확인해 주세요.
-                </T>
-              )}
-            </>
-          )}
-          <ErrorNotice
-            error={error ?? (data.owner === owner ? data.error : undefined)}
-            retry={refreshPaymentImport}
-          />
-          {available && !!(error ?? data.error) && (
-            <Button
-              variant="soft"
-              label="수집 끄고 이 기기의 대기 알림 초기화"
-              disabled={busy}
-              onPress={() => act(() => paymentNative!.clear())}
-            />
+            )}
+            {owner && words?.owner === owner && (
+              <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+                <T>새 알림에만 적용해요. 쉼표로 나누고, 모두 받으려면 비워 두세요. 제외 단어가 우선해요.</T>
+                <Field label="하나라도 포함할 단어" value={words.include} maxLength={120}
+                  onChangeText={include => setWords({ ...words, include })} />
+                <Field label="제외할 단어" value={words.exclude} maxLength={120}
+                  onChangeText={exclude => setWords({ ...words, exclude })} />
+                <Button label="필터 저장" disabled={busy} onPress={() => act(async () => {
+                  await paymentNative!.setKeywords!(owner, words.include, words.exclude);
+                  setWords(undefined);
+                })} />
+              </View>
+            )}
+          </Card>
+        )}
+        <Card style={{ padding: 0, overflow: "hidden" }}>
+          <Row first label="지원 카드·앱" onPress={() => setSupport(!support)} />
+          {support && (
+            <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 6 }}>
+              <T weight="700">카드 앱 결제 알림</T>
+              <T>신한 SOL페이 · 삼성카드 · 현대카드 · KB Pay · 롯데카드 · NH pay</T>
+              <T color={colors.textSub} size={13}>국내 원화 승인만 기록해요.</T>
+              {paymentNative?.setSms && <>
+                <T weight="700" style={{ marginTop: 6 }}>결제 문자</T>
+                <T>{Object.values(CARD_BRAND_NAMES).join(" · ")}</T>
+                <T color={colors.textSub} size={13}>삼성 메시지·Google 메시지 앱으로 받은 국내 원화 승인 문자만 기록해요.</T>
+              </>}
+              {paymentNative?.setWallet && <>
+                <T weight="700" style={{ marginTop: 6 }}>은행·간편결제 (시험 기능)</T>
+                <T>{Object.values(WALLETS).join(" · ")}</T>
+                <T color={colors.textSub} size={13}>직접 확인한 건만 기록해요.</T>
+              </>}
+            </View>
           )}
         </Card>
+        {available && <HistoryPicker />}
         {available && status && (
           <Card style={{ gap: 8 }}>
-            <T weight="700">수집 현황</T>
-            <T>
-              처리 대기 {status.pending}건 · 이번 앱 실행 중 기록 {data.saved}건
+            <T weight="700">
+              {problems.length ? `확인이 필요한 거래 ${problems.length}건` : "확인이 필요한 거래가 없어요"}
             </T>
+            {status.pending > 0 && <T size={13} color={colors.textSub}>처리 대기 {status.pending}건</T>}
             {status.lastCollectedAt != null && status.lastCollectedAt > 0 && (
-              <T>
-                마지막 수집{" "}
-                {new Date(status.lastCollectedAt).toLocaleString("ko-KR")}
+              <T size={13} color={colors.textSub}>
+                마지막 수집 {new Date(status.lastCollectedAt).toLocaleString("ko-KR")}
               </T>
             )}
-            {problems.length > 0 && <T>확인 필요 {problems.length}건 · 중복 의심 {problems.filter(p => p.duplicate).length}건 · 취소 후보 {problems.filter(p => p.refund).length}건</T>}
-            {problems.length === 0 && <T>확인이 필요한 알림이 없어요.</T>}
-            <Button
-              variant="soft"
-              label="수집 상태 새로고침"
-              onPress={refreshPaymentImport}
-            />
+            <Button variant="soft" label="새로고침" onPress={refreshPaymentImport} />
           </Card>
+        )}
+        {!!status?.dropped && (
+          <T color={colors.warn}>
+            보관 기간이나 개수 제한으로 처리하지 못한 알림 {status.dropped}개가 있어요. 거래내역을 확인해 주세요.
+          </T>
+        )}
+        <ErrorNotice
+          error={error ?? (data.owner === owner ? data.error : undefined)}
+          retry={refreshPaymentImport}
+        />
+        {available && !!(error ?? data.error) && (
+          <Button
+            variant="soft"
+            label="수집 끄고 이 기기의 대기 알림 초기화"
+            disabled={busy}
+            onPress={() => act(() => paymentNative!.clear())}
+          />
         )}
         {selectable.length > 1 && (
           <Card style={{ gap: 10 }}>
@@ -278,13 +312,6 @@ export function PaymentNotificationsScreen() {
                   await paymentNative!.prepare(owner!, item.id, JSON.stringify(item.draft));
                 })} />
             )}
-            <T>
-              받은 시각:{" "}
-              {new Date(item.postedAt + 9 * 3600000)
-                .toISOString()
-                .slice(5, 16)
-                .replace("T", " ")}
-            </T>
             {item.notice && (
               <>
                 {/* 읽지 못한 알림: 이름·카드번호를 가린 원문을 보고 개발자에게 보내 파서를 고친다 */}
@@ -310,10 +337,6 @@ export function PaymentNotificationsScreen() {
               label="거래내역 열기"
               onPress={() => router.push("/transactions")}
             />
-            <T>
-              카드 앱 이용내역과 텅장관리 거래내역을 대조한 뒤 직접 기록하거나
-              수정해 주세요.
-            </T>
             <Button
               variant="soft"
               label="확인했어요 · 이 알림 제외"
@@ -324,6 +347,19 @@ export function PaymentNotificationsScreen() {
             />
           </Card>
         ))}
+        <Pressable accessibilityRole="button" onPress={() => setGuide(!guide)} style={{ alignSelf: "center", padding: 8 }}>
+          <T size={14} color={colors.textSub} style={{ textDecorationLine: "underline" }}>
+            {guide ? "이용 안내 닫기" : "ⓘ 자동 기록 이용 안내"}
+          </T>
+        </Pressable>
+        {guide && (
+          <Card style={{ gap: 10 }}>
+            <T>앱을 열면 설정한 기록 방식에 따라 바로 기록하거나 확인 목록에 모아요.</T>
+            <T>같은 가맹점에서 최근에 쓴 카테고리로 먼저 분류해요. 내역에서 고치거나 지울 수 있어요.</T>
+            <T>취소·해외 이용·읽지 못한 알림과 중복이 의심되는 결제는 자동으로 기록하거나 지우지 않고 확인 목록에 보여 줘요.</T>
+            <Button variant="soft" label="개인정보처리방침 보기" onPress={() => router.push("/privacy")} />
+          </Card>
+        )}
       </Screen>
       {owner && setupOwner === owner && (
         <PaymentSetup key={owner} owner={owner} onClose={closeSetup} />
