@@ -92,7 +92,7 @@ export function MyScreen() {
   // 카드 자동 기록은 설명 대신 지금 상태만 보인다
   const payment = usePaymentImportState();
   const pay = payment.owner === String(session.user?.id) ? payment.status : undefined;
-  const paymentValue = !pay ? undefined : !pay.enabled ? "꺼짐" : !pay.allowed ? "권한 필요" : "사용 중";
+  const paymentValue = !pay ? undefined : !pay.enabled ? "꺼짐" : !pay.allowed ? "권한 필요" : !pay.connected ? "연결 확인 필요" : "사용 중";
   return (
     <Screen>
       <Card style={styles.group}>

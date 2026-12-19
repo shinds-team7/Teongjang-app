@@ -579,6 +579,38 @@ test("bulk approval only prepares checked drafts, never duplicate candidates", a
   assert.deepEqual(s.calls.map(args => args[1]), ["a", "b"]);
 });
 
+test("turning collection off with queued notices deletes them only from the explicit button, never from repeated switch taps", async () => {
+  const s = settingsScreen();
+  Object.assign(s.data.status, { enabled: true, allowed: true, connected: true, pending: 2 });
+  const node = label => s.render().find(n => n.props?.label === label)?.props;
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  for (let i = 0; i < 3; i++) { node("결제 알림 자동 기록").onPress(); await settle(); }
+  assert.deepEqual(s.calls, []);
+  node("취소").onPress();
+  assert.equal(node("끄고 대기 알림 지우기"), undefined);
+  node("결제 알림 자동 기록").onPress();
+  await node("끄고 대기 알림 지우기").onPress();
+  assert.deepEqual(s.calls, [["42", false]]);
+});
+
+test("with nothing queued the switch turns collection off directly", async () => {
+  const s = settingsScreen();
+  Object.assign(s.data.status, { enabled: true, allowed: true, connected: true, pending: 0 });
+  s.render().find(n => n.props?.label === "결제 알림 자동 기록").props.onPress();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(s.calls, [["42", false]]);
+});
+
+test("expandable rows show up/down arrows and report their expanded state", () => {
+  const s = settingsScreen();
+  const row = () => s.render().find(n => n.props?.label === "지원 카드·앱").props;
+  assert.equal(row().accessibilityState.expanded, false);
+  assert.equal(row().right.props.name, "chevron-down");
+  row().onPress();
+  assert.equal(row().accessibilityState.expanded, true);
+  assert.equal(row().right.props.name, "chevron-up");
+});
+
 test("partial cancellation suggests only matching expenses without writes", async () => {
   const e = environment();
   const n = notice("부분취소 2,000원 가상카페");
