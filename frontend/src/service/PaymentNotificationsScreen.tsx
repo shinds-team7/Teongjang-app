@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { router } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, Share, View } from "react-native";
 import { Button, Card, Row, Screen, SwitchMark, T } from "@/components/ui";
 import { SubHeader } from "@/components/SubHeader";
@@ -79,7 +80,8 @@ export function PaymentNotificationsScreen() {
               if (!status) return;
               // 켤 때는 동의 시트(무엇을 읽고 얼마나 보관하는지)를 먼저 보인다
               if (!status.enabled) setSetupOwner(owner);
-              else if (status.pending > 0 && !confirmOff) setConfirmOff(true);
+              // 대기 알림이 있으면 스위치는 확인만 연다. 지우기는 아래 [끄고 대기 알림 지우기]로만 한다
+              else if (status.pending > 0) setConfirmOff(true);
               else act(async () => {
                 await paymentNative!.configure(owner!, false);
                 setConfirmOff(false);
@@ -120,6 +122,7 @@ export function PaymentNotificationsScreen() {
                     setWords(undefined);
                     setSelected([]);
                   })} />
+                <Button variant="ghost" label="취소" disabled={busy} onPress={() => setConfirmOff(false)} />
               </>
             )}
           </View>
@@ -164,6 +167,8 @@ export function PaymentNotificationsScreen() {
             {paymentNative?.setWallet && (
               <Row
                 label="은행·간편결제 알림 (시험 기능)"
+                accessibilityState={{ expanded: showSources }}
+                right={<Ionicons name={showSources ? "chevron-up" : "chevron-down"} size={20} color={colors.textMuted} />}
                 value={`${status.wallets?.length ?? 0}개 사용`}
                 onPress={() => setShowSources(!showSources)}
               />
@@ -183,6 +188,8 @@ export function PaymentNotificationsScreen() {
             {owner && paymentNative?.setKeywords && (
               <Row
                 label="키워드 필터"
+                accessibilityState={{ expanded: words?.owner === owner }}
+                right={<Ionicons name={words?.owner === owner ? "chevron-up" : "chevron-down"} size={20} color={colors.textMuted} />}
                 value={status.include || status.exclude ? "사용 중" : undefined}
                 onPress={() => setWords(words?.owner === owner ? undefined : {
                   owner, include: status.include ?? "", exclude: status.exclude ?? "",
@@ -205,7 +212,9 @@ export function PaymentNotificationsScreen() {
           </Card>
         )}
         <Card style={{ padding: 0, overflow: "hidden" }}>
-          <Row first label="지원 카드·앱" onPress={() => setSupport(!support)} />
+          <Row first label="지원 카드·앱" onPress={() => setSupport(!support)}
+            accessibilityState={{ expanded: support }}
+            right={<Ionicons name={support ? "chevron-up" : "chevron-down"} size={20} color={colors.textMuted} />} />
           {support && (
             <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 6 }}>
               <T weight="700">카드 앱 결제 알림</T>
