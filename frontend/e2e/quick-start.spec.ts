@@ -55,8 +55,8 @@ test("+ opens the entry screen and asks before throwing away typed input", async
   expect(await rows(page, "transactions")).toHaveLength(0);
   // Without a budget, My offers to start one and hides the budget-only guide.
   await page.getByRole("tab", { name: "마이", exact: true }).click();
-  await expect(page.getByRole("button", { name: "예산 설정 바꾸기", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^사용 가이드 다시 보기/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "예산 설정", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^사용 가이드$/ })).toHaveCount(0);
   await page.getByRole("button", { name: /^예산 설정하기/ }).click();
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByLabel("지금 쓸 수 있는 생활비")).toBeVisible();

@@ -252,6 +252,7 @@ export function RadioMark({ on }: { on: boolean }) {
 export function Row({
   label,
   caption,
+  value,
   right,
   first,
   onPress,
@@ -259,6 +260,8 @@ export function Row({
 }: {
   label: string;
   caption?: string;
+  /** 오른쪽 화살표 앞에 보이는 지금 상태(예: "사용 중", "오후 9:00") */
+  value?: string;
   right?: ReactNode;
   first?: boolean;
   onPress: () => void;
@@ -280,6 +283,11 @@ export function Row({
           </T>
         )}
       </View>
+      {!!value && !right && (
+        <T size={14} color={colors.textMuted}>
+          {value}
+        </T>
+      )}
       {a11y.accessibilityRole !== 'radio' && (right ?? <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />)}
     </Pressable>
   );
