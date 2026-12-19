@@ -76,11 +76,11 @@ export function CsvActions({ items, month }: { items: Transaction[]; month: stri
   return <View style={{ gap: 10 }}>
     <Button variant="soft" label={open ? "CSV 메뉴 닫기" : "CSV 가져오기·내보내기"} onPress={() => setOpen(!open)} />
     {open && <>
-      <T>UTF-8 CSV에서 날짜·내용과 입금·출금 또는 구분·금액 열을 골라요. 은행마다 형식이 달라요. 최대 500건, 366일 범위까지 가능해요.</T>
+      <T>은행에서 받은 UTF-8 CSV를 가져와요. 한 번에 500건, 1년 범위까지예요.</T>
       <Button label="가져와서 검토하기" disabled={busy} onPress={() => run(false)} />
       {file && <>
         <T weight="700">파일의 열을 확인해 주세요</T>
-        <T>입금·출금 열을 고르면 구분·금액 대신 사용해요. 이체와 카드대금은 검토할 때 빼 주세요.</T>
+        <T>입금·출금 열이 있으면 그 열을 먼저 써요.</T>
         {([["date","날짜"],["title","내용"],["income","입금"],["expense","출금"],["kind","구분"],["amount","금액"],["category","분류"]] as const).map(([key,label]) =>
           <View key={key} style={{ gap: 5 }}>
             <Button variant="soft" label={label + " · " + (file.header[file.mapping[key]] || "선택 안 함")}
