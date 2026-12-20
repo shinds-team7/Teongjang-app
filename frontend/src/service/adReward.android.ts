@@ -7,16 +7,17 @@ import mobileAds, {
   RewardedAdEventType,
   TestIds,
 } from "react-native-google-mobile-ads";
+import { AI_PREVIEW } from "./variant";
 
 export const adsSupported = true;
 export type AdResult = "earned" | "closed" | "failed";
 /** seconds: 광고가 열린 뒤 닫힐 때까지 초(열리지 않았으면 0) */
 export type AdOutcome = { result: AdResult; seconds: number };
 
-// 개발 중(__DEV__)에는 구글 테스트 광고만 쓴다. 실제 광고를 개발 중에 반복해서 보면 AdMob이 무효 트래픽으로 제재할 수 있다.
+// 개발 중(__DEV__)과 AI 메이트 테스트 앱(ai-preview)에서는 구글 테스트 광고만 쓴다. 실제 광고를 개발 중에 반복해서 보면 AdMob이 무효 트래픽으로 제재할 수 있다.
 // 배포 빌드는 "광고 시청 코인 획득" 광고 단위(AdMob 콘솔). 광고 단위 ID는 앱에 그대로 들어가는 공개 값이다.
 const REWARDED_UNIT = "ca-app-pub-3401841469269585/7434171761";
-const UNIT = __DEV__ ? TestIds.REWARDED : REWARDED_UNIT;
+const UNIT = __DEV__ || AI_PREVIEW ? TestIds.REWARDED : REWARDED_UNIT;
 
 let started: Promise<unknown> | null = null;
 
