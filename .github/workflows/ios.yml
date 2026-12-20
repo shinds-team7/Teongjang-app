@@ -49,6 +49,10 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "${apps[0]}/Info.plist" | grep -Fx com.flexable.app
           test -n "$(find "${apps[0]}" -name PrivacyInfo.xcprivacy -print -quit)"
       - name: Launch the Release app on an iPhone simulator
+        env:
+          # The XCTest driver sometimes needs longer than Maestro's default on a cold simulator
+          # ("iOS driver not ready in time" on #484/#485). The flow itself still has to pass.
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
         run: |
           udid=$(xcrun simctl list devices available -j | jq -er 'first(.devices | to_entries[] | select(.key | contains("iOS-26")) | .value[] | select(.name | startswith("iPhone")) | .udid)')
           xcrun simctl boot "$udid"
@@ -60,4 +64,4 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "${apps[0]}"
           brew install mobile-dev-inc/tap/maestro
-          maestro --device "$udid" test test/ios-signup.yaml
+          maestro --device "$udid" test test/ios-start.yaml
