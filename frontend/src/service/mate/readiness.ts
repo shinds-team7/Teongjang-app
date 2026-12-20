@@ -7,7 +7,7 @@ export type Readiness =
   | { kind: "ready" }
   /** Supported device, model not on it yet: the user starts the download. */
   | { kind: "download" }
-  | { kind: "downloading"; bytes: number; slow?: boolean }
+  | { kind: "downloading"; bytes: number; slow?: boolean; source?: "system" | "started" | "requested"; checks?: number }
   | { kind: "unsupported" }
   /** No Gemini Nano module in this app build (3.0 binaries, web, iOS): keep the "업데이트 중" notice. */
   | { kind: "missing" }
@@ -58,7 +58,16 @@ export function readinessText(r: Readiness): { title: string; body?: string; act
     case "download":
       return { title: "AI 메이트 준비하기", body: "AI 모델을 이 기기에 내려받아요. 와이파이에서 받는 걸 권해요.", action: "준비하기" };
     case "downloading":
-      if (r.slow) return { title: "준비가 늦어지고 있어요", body: "Wi-Fi 연결과 저장 공간을 확인해 주세요.", action: "상태 확인" };
+      if (r.slow || r.source === "system" || r.checks) {
+        const progress = r.bytes > 0
+          ? "마지막 진행 알림은 " + (r.bytes < 1000000 ? "1MB 미만" : mb(r.bytes)) + "예요."
+          : "기기에서 받은 용량을 알려주지 않았어요.";
+        return {
+          title: r.checks ? "기기에서 아직 다운로드 중이라고 해요" : r.slow ? "준비가 늦어지고 있어요" : "기기에서 이미 다운로드 중이에요",
+          body: progress + " 가계부로 돌아가도 돼요.",
+          action: "상태 확인",
+        };
+      }
       return { title: "AI 메이트 준비 중", body: r.bytes > 0 ? `${mb(r.bytes)} 받음` : undefined };
     case "unsupported":
       return { title: "이 기기에서는 AI 메이트를 지원하지 않아요" };

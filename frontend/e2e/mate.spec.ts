@@ -83,6 +83,8 @@ test("AI 메이트 (fake model): a downloadable model offers 준비하기, not '
   await openMate(page);
   await expect(page.getByText("준비가 늦어지고 있어요")).toBeVisible();
   await page.getByRole("button", { name: "상태 확인" }).click();
+  await expect(page.getByText("기기에서 아직 다운로드 중이라고 해요")).toBeVisible();
+  await expect(page.getByText(/마지막 진행 알림은 22MB/)).toBeVisible();
   await page.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
   expect(await page.evaluate(() => {

@@ -4,7 +4,7 @@ import { fromError, fromStatus, type Readiness } from "./readiness";
 
 // The model download belongs to the app, not the route. Only attach after the age gate.
 let view: ((state: Readiness) => void) | undefined;
-type Job = { external?: boolean; bytes: number; changed: number; off?: () => void };
+type Job = { external?: boolean; checks?: number; started?: boolean; bytes: number; changed: number; off?: () => void };
 let active: Job | undefined;
 let pendingFailure: Readiness | undefined;
 let revision = 0;
@@ -28,10 +28,15 @@ function finish(state: Readiness) {
 
 function showProgress() {
   if (!active) return;
-  view?.({ kind: "downloading", bytes: active.bytes, slow: Date.now() - active.changed >= 60000 });
+  view?.({
+    kind: "downloading", bytes: active.bytes,
+    slow: Date.now() - active.changed >= 60000,
+    source: active.external ? "system" : active.started ? "started" : "requested",
+    checks: active.checks ?? 0,
+  });
   clearTimeout(timer);
   // Some devices stop emitting progress. Reconcile with AICore without starting a second download.
-  timer = setTimeout(checkPreparation, 30000);
+  timer = setTimeout(() => checkPreparation(), 30000);
 }
 
 function fail(error: NanoError, stage: "status" | "download") {
@@ -51,11 +56,18 @@ export function startPreparation() {
   void nano.download((event) => {
     if (active !== job) return;
     if (event.state === "failed") fail(new NanoError(event.code), "download");
-    else if (event.state === "completed") {
+    else if (event.state === "started") {
+      if (!job.started) {
+        job.started = true;
+        showProgress();
+      }
+    } else if (event.state === "completed") {
       stopWatching();
       checkPreparation();
     } else if (event.state === "progress" && event.bytes > job.bytes) {
       revision++;
+      job.started = true;
+      job.checks = 0;
       job.bytes = event.bytes;
       job.changed = Date.now();
       showProgress();
@@ -68,12 +80,12 @@ export function startPreparation() {
   });
 }
 
-export function checkPreparation() {
+export function checkPreparation(manual = false) {
   const lastFailure = pendingFailure;
   pendingFailure = undefined;
   const id = ++revision;
   clearTimeout(timer);
-  if (!active) view?.({ kind: "checking" });
+  if (!active || manual) view?.({ kind: "checking" });
   const failed = (e: unknown) => {
     if (id !== revision) return;
     fail(toNanoError(e), "status");
@@ -85,8 +97,9 @@ export function checkPreparation() {
     if (status === "DOWNLOADING") {
       // AICore already owns this download. Only DOWNLOADABLE permits a new request.
       active ??= { bytes: 0, changed: Date.now(), external: true };
+      if (manual) active.checks = (active.checks ?? 0) + 1;
       showProgress();
-    } else if (status === "DOWNLOADABLE" && active && !active.external && Date.now() - active.changed < 60000) {
+    } else if (status === "DOWNLOADABLE" && active && !manual && !active.external && Date.now() - active.changed < 60000) {
       showProgress();
     } else if (status === "DOWNLOADABLE" && lastFailure) finish(lastFailure);
     else finish(fromStatus(status));

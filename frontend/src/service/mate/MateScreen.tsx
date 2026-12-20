@@ -76,7 +76,7 @@ export function MateScreen() {
       startPreparation();
       close();
       toast("AI 메이트 준비를 시작했어요.", undefined, "top");
-    } else checkPreparation();
+    } else checkPreparation(true);
   };
   return (
     <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "rgba(12,21,36,0.48)" }}>
@@ -85,7 +85,14 @@ export function MateScreen() {
           {ask ? "AI 메이트는 만 18세 이상만 사용할 수 있어요" : copy.title}
         </T>
         {!ask && copy.body ? <T color={colors.textSub} style={{ textAlign: "center" }}>{copy.body}</T> : null}
-        {!ask && (ready.kind === "checking" || ready.kind === "downloading") ? <ActivityIndicator color={colors.brand} /> : null}
+        {!ask && (ready.kind === "checking" || (ready.kind === "downloading" && !action)) ? <ActivityIndicator color={colors.brand} /> : null}
+        {AI_TEST_BUILD && ready.kind === "downloading" && action ? (
+          <T size={12} color={colors.textSub} style={{ textAlign: "center" }} accessibilityLiveRegion="polite">
+            {ready.source === "system" ? "기기에서 진행 중" : ready.source === "started" ? "시작 신호 받음" : "시작 신호 대기"}
+            {ready.bytes > 0 ? ' · ' + ready.bytes + 'B' : ''}
+            {ready.checks ? ' · 확인 ' + ready.checks + '회' : ''}
+          </T>
+        ) : null}
         {AI_TEST_BUILD && ready.kind === "retry" && ready.diagnostic ? (
           <T size={12} color={colors.textSub} style={{ textAlign: "center" }} selectable>{ready.diagnostic}</T>
         ) : null}
