@@ -6,6 +6,7 @@
 
 ## 2026-12-21
 
+- [#493] AI 메이트 답변 신고(대화 화면 아이콘·시트, Vercel 함수 `/api/ai-report` → 운영자 Gmail), `policies.md` §8 신고 규칙, [결정](decisions/2026-12-21-ai-answer-report.md) — 영향: 앱 화면·웹(Vercel 함수)
 - [#492] 음성 입력·AI 음성 답변 삭제(코드·`expo-speech`·`expo-speech-recognition`·config plugin), FEATURES·PRD·결정 기록 2026-12-20 보충 — 영향: 앱 화면(새 빌드)
 
 ## 2026-12-20
