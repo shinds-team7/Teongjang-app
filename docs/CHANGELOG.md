@@ -6,7 +6,7 @@
 
 ## 2026-12-20
 
-- [#PR] 백업 파일 암호 선택(암호 없는 `TJP1` 추가, `TJL3` 유지)·저장 화면 먼저·Android 네이티브 PBKDF2/AES-GCM·백업 화면 간소화, 개인정보처리방침 백업 문장, [결정](decisions/2026-12-20-backup-optional-password.md) — 영향: 앱 화면(새 빌드·원격 업데이트)·약관/방침
+- [#488] 백업 파일 암호 선택(암호 없는 `TJP1` 추가, `TJL3` 유지)·저장 화면 먼저·Android 네이티브 PBKDF2/AES-GCM·백업 화면 간소화, 개인정보처리방침 백업 문장, [결정](decisions/2026-12-20-backup-optional-password.md) — 영향: 앱 화면(새 빌드·원격 업데이트)·약관/방침
 
 ## 2026-12-19
 
