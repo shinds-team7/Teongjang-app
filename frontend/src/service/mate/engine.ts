@@ -31,10 +31,10 @@ export async function runTurn(args: {
   if (signal.aborted) throw new NanoError("CANCELLED");
   if (!result.facts?.length) return { action, answer: result, reply: result.text };
   let reply = result.text;
-  // The app's sentence (with the numbers) shows right away; the comment streams after it only while it passes.
+  // The app's sentence (with the numbers) shows right away. The comment is checked only once it is complete
+  // and then appears whole, so a sentence never shows up and vanishes mid-way.
   args.onChunk?.(result.text);
   try {
-    let sofar = "";
     const raw = await nano.generate({
       system: narrateSystem(args.mate),
       prompt: narratePrompt(text, result.facts),
@@ -42,10 +42,6 @@ export async function runTurn(args: {
       topK: 8,
       maxOutputTokens: 120,
       signal,
-      onChunk: (chunk) => {
-        sofar += chunk;
-        args.onChunk?.(withComment(result.text, acceptComment(sofar, result.direction)));
-      },
     });
     reply = withComment(result.text, acceptComment(raw, result.direction));
   } catch (e) {

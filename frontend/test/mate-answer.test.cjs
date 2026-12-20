@@ -218,8 +218,8 @@ test("a whole turn: intent JSON → ledger numbers → re-worded reply that keep
   // The app's sentence with the ledger number comes first, the comment after it.
   assert.equal(turn.reply, `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어요.\n${comment}`);
   assert.equal(turn.answer.card.kind, "budget");
-  assert.equal(chunks[0], turn.answer.text, "the app sentence shows before the comment");
-  assert.ok(chunks.length > 2, "streamed");
+  // Only the app sentence is shown while the comment is written; the checked comment arrives whole.
+  assert.deepEqual(chunks, [turn.answer.text]);
   // The ledger rows never go into the prompt; the question goes in as quoted data after the facts.
   assert.doesNotMatch(nano.calls[1].prompt, /occurredAt|memo/);
   // A comment with numbers (even swapped true ones) is dropped, and never shown while streaming.
