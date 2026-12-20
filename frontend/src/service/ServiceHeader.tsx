@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useUpdatingNotice } from "./UpdatingNotice";
+import { nano } from "./mate/nano";
 import { router, usePathname } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
@@ -54,10 +55,11 @@ export function ServiceHeader() {
     />
   );
 }
-/** AI 메이트 버튼. 3.0에서는 쉬는 중이라 "업데이트 중" 안내를 띄운다 */
+/** AI 메이트 버튼. Gemini Nano 모듈이 있는 빌드(3.1~)는 AI 메이트를 열고, 없는 빌드는 "업데이트 중" 안내를 띄운다 */
 function ChatbotButton() {
   const guide = useGuideTarget("ai");
   const paused = useUpdatingNotice("AI 메이트");
+  const open = () => (nano.present ? router.push("/chatbot") : paused.open());
   return (
     <>
     {paused.modal}
@@ -65,7 +67,7 @@ function ChatbotButton() {
       ref={guide}
       accessibilityRole="button"
       accessibilityLabel="AI 메이트"
-      onPress={paused.open}
+      onPress={open}
       hitSlop={6}
       style={styles.iconBtn}
     >
