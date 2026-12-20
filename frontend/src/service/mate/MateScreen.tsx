@@ -25,6 +25,7 @@ import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
 import { readStorage, writeStorage } from "../storage";
 import type { Category, Today } from "../types";
+import { AI_TEST_BUILD } from "../variant";
 import { seoulDate } from "../ui";
 import type { Card } from "./answer";
 import { runTurn } from "./engine";
@@ -85,6 +86,9 @@ export function MateScreen() {
         </T>
         {!ask && copy.body ? <T color={colors.textSub} style={{ textAlign: "center" }}>{copy.body}</T> : null}
         {!ask && (ready.kind === "checking" || ready.kind === "downloading") ? <ActivityIndicator color={colors.brand} /> : null}
+        {AI_TEST_BUILD && ready.kind === "retry" && ready.diagnostic ? (
+          <T size={12} color={colors.textSub} style={{ textAlign: "center" }} selectable>{ready.diagnostic}</T>
+        ) : null}
         {action ? <Button label={action} onPress={confirm} /> : null}
         <Button label="닫기" variant="neutral" style={{ backgroundColor: colors.line }} onPress={close} />
       </View>

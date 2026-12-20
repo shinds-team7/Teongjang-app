@@ -4,7 +4,7 @@ import { fromError, fromStatus, type Readiness } from "./readiness";
 
 // The model download belongs to the app, not the route. Only attach after the age gate.
 let view: ((state: Readiness) => void) | undefined;
-type Job = { bytes: number; changed: number; off?: () => void };
+type Job = { external?: boolean; bytes: number; changed: number; off?: () => void };
 let active: Job | undefined;
 let pendingFailure: Readiness | undefined;
 let revision = 0;
@@ -34,6 +34,14 @@ function showProgress() {
   timer = setTimeout(checkPreparation, 30000);
 }
 
+function fail(error: NanoError, stage: "status" | "download") {
+  const state = fromError(error);
+  if (state.kind === "retry") {
+    state.diagnostic = [stage, error.code, active ? String(active.bytes) + "B" : null].filter(Boolean).join(" · ");
+  }
+  finish(state);
+}
+
 export function startPreparation() {
   if (active) return;
   revision++;
@@ -42,7 +50,7 @@ export function startPreparation() {
   showProgress();
   void nano.download((event) => {
     if (active !== job) return;
-    if (event.state === "failed") finish(fromError(new NanoError(event.code)));
+    if (event.state === "failed") fail(new NanoError(event.code), "download");
     else if (event.state === "completed") {
       stopWatching();
       checkPreparation();
@@ -56,46 +64,43 @@ export function startPreparation() {
     if (active === job) job.off = off;
     else off();
   }).catch((e) => {
-    if (active === job) finish(fromError(toNanoError(e)));
+    if (active === job) fail(toNanoError(e), "download");
   });
 }
 
 export function checkPreparation() {
+  const lastFailure = pendingFailure;
+  pendingFailure = undefined;
   const id = ++revision;
   clearTimeout(timer);
   if (!active) view?.({ kind: "checking" });
   const failed = (e: unknown) => {
     if (id !== revision) return;
-    if (!active) return finish(fromError(toNanoError(e)));
-    revision++;
-    showProgress();
+    fail(toNanoError(e), "status");
   };
   timer = setTimeout(() => failed(new NanoError("PREPARING")), 12000);
   void nano.status().then((status) => {
     if (id !== revision) return;
     clearTimeout(timer);
     if (status === "DOWNLOADING") {
-      if (!active) startPreparation();
-      else showProgress();
-    } else if (status === "DOWNLOADABLE" && active && Date.now() - active.changed < 60000) {
+      // AICore already owns this download. Only DOWNLOADABLE permits a new request.
+      active ??= { bytes: 0, changed: Date.now(), external: true };
       showProgress();
-    } else finish(fromStatus(status));
+    } else if (status === "DOWNLOADABLE" && active && !active.external && Date.now() - active.changed < 60000) {
+      showProgress();
+    } else if (status === "DOWNLOADABLE" && lastFailure) finish(lastFailure);
+    else finish(fromStatus(status));
   }, failed);
 }
 
 export function observePreparation(set: (state: Readiness) => void) {
   view = set;
-  if (pendingFailure) {
-    set(pendingFailure);
-    pendingFailure = undefined;
-  } else {
-    if (active) showProgress();
-    checkPreparation();
-  }
+  if (active) showProgress();
+  checkPreparation();
   return () => {
     if (view !== set) return;
     view = undefined;
-    if (!active) {
+    if (!active || active.external) {
       stopWatching();
       void nano.release();
     }

@@ -11,7 +11,7 @@ export type Readiness =
   | { kind: "unsupported" }
   /** No Gemini Nano module in this app build (3.0 binaries, web, iOS): keep the "업데이트 중" notice. */
   | { kind: "missing" }
-  | { kind: "retry"; reason: "busy" | "quota" | "preparing" | "disk" | "update" | "error"; retryMs: number };
+  | { kind: "retry"; reason: "busy" | "quota" | "preparing" | "disk" | "update" | "error"; retryMs: number; diagnostic?: string };
 
 export function fromStatus(status: NanoStatus): Readiness {
   switch (status) {
