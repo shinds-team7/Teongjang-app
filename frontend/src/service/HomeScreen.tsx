@@ -119,16 +119,8 @@ export function HomeScreen() {
   const hero = s && (
     <SwipePager>
       <TodayHeroView
-        today={new Date(s.date + "T12:00:00")}
-        summary={{
-          todayAvailable: s.todayAvailable,
-          todaySpent: s.todaySpent,
-          dailyBudget: s.dailyBudget,
-        }}
-        footerCaption={`마지막 확인 ${result.confirmedAt?.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" }) ?? ""}`}
-        onTransactions={() => router.push("/transactions")}
+        todayAvailable={s.todayAvailable}
         onDetails={() => setBasis(true)}
-        onOverHelp={() => setBasis(true)}
       />
       {seed.data && (
         <SeedMoneyCard
@@ -293,7 +285,8 @@ export function HomeScreen() {
                   ["남겨둘 고정지출", s.reservedFixed],
                   ["카드 미결제액", s.cardUnpaid],
                   ["매달 저축할 돈", s.protectedTotal],
-                  ["오늘 쓴 돈", s.todaySpent],
+                  ["하루 예산", s.dailyBudget],
+                  ["오늘 지출", s.todaySpent],
                 ].map(([label, n]) => (
                   <View
                     key={label}

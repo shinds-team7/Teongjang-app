@@ -12,11 +12,18 @@ export const styles = StyleSheet.create({
   },
   // Nothing left to spend today: the panel turns navy ink instead of red (design system: no red on the hero).
   heroEmpty: { backgroundColor: colors.text },
+  heroDetails: {
+    alignSelf: "flex-end",
+    marginTop: "auto",
+    minHeight: 44,
+    justifyContent: "center",
+  },
   heroChip: {
-    alignSelf: "flex-start",
-    marginTop: 6,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.4)",
