@@ -1,11 +1,13 @@
 name: iPhone Release
 
+# iOS 출시 보류 중(2026-12-20 운영자 결정)이라 PR마다 돌리지 않고 Actions에서 수동으로만 실행한다.
+# 필수 검사가 아니라 병합에는 영향이 없다. iOS 출시를 재개하면 아래 주석을 풀어 PR 자동 실행을 되살린다.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/ios.yml'
+  # pull_request:
+  #   paths:
+  #     - 'frontend/**'
+  #     - '.github/workflows/ios.yml'
 
 permissions:
   contents: read

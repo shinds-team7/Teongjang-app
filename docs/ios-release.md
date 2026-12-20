@@ -3,7 +3,7 @@
 ## 앱 등록과 빌드
 
 1. Apple Developer 팀에서 명시적 Bundle ID `com.flexable.app`의 사용 가능 여부와 팀 소유권을 확인하고 App Store Connect에 한국어 iOS 앱을 등록한다. 이미 다른 팀이 차지했다면 등록 전에 `frontend/app.json`과 빌드 검사를 함께 수정한다. 앱 이름은 텅장관리, 버전은 `app.json`의 `version`이다. 배포 인증서, 프로비저닝 프로파일, App Store Connect 키와 심사 계정 암호는 공개 저장소에 올리지 않는다.
-2. PR의 iPhone Release 검사는 Xcode 26 계열로 서명 없이 iPhone Release를 컴파일하고 내장 JS 번들·Pod 목록을 확인한다. Mac에서 재현하려면 `frontend/`에서 `npm ci`, `npx expo prebuild -p ios`, 생성된 xcworkspace의 Release 빌드 순으로 진행한다. Expo SDK 57의 지원 범위는 iOS 16.4 이상, Xcode 26.4 이상이다. [Expo SDK](https://docs.expo.dev/versions/v57.0.0/) · [Apple SDK 제출 기준](https://developer.apple.com/news/upcoming-requirements/)
+2. iPhone Release 검사(Actions 수동 실행. iOS 출시 보류 중에는 PR 자동 실행을 꺼 두었고, 재개하면 `.github/workflows/ios.yml`의 `pull_request` 주석을 푼다)는 Xcode 26 계열로 서명 없이 iPhone Release를 컴파일하고 내장 JS 번들·Pod 목록을 확인한다. Mac에서 재현하려면 `frontend/`에서 `npm ci`, `npx expo prebuild -p ios`, 생성된 xcworkspace의 Release 빌드 순으로 진행한다. Expo SDK 57의 지원 범위는 iOS 16.4 이상, Xcode 26.4 이상이다. [Expo SDK](https://docs.expo.dev/versions/v57.0.0/) · [Apple SDK 제출 기준](https://developer.apple.com/news/upcoming-requirements/)
 3. 운영자가 EAS production 환경의 `EXPO_PUBLIC_API_URL`이 앱 서버의 HTTPS 주소인지 확인한다. `frontend/`에서 `npx eas-cli@latest build --platform ios --profile production`으로 배포 서명 빌드를 만든다. 첫 빌드에서 팀과 인증서를 선택한다. 이후 빌드 번호는 EAS가 올린다.
 4. 운영자가 `npx eas-cli@latest submit --platform ios --profile production --id <이번 iOS 빌드 ID>`로 해당 바이너리를 TestFlight에 올린다. App Store Connect 처리가 끝나면 아래 항목을 확인하고 같은 빌드를 심사 버전에 연결한다. 등록번호·심사 연락처·세금 및 계약 정보·수출 규정 답변은 본인 계정에서 확정한다.
 
