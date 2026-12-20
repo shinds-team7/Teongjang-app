@@ -174,7 +174,9 @@ function Room() {
     const generation = sessionGeneration();
     const controller = new AbortController();
     pending.current = controller;
-    const stale = () => started !== focus.current || generation !== sessionGeneration() || controller.signal.aborted;
+    // mine: this question still owns the input lock. stale: its result must not be shown (left, cancelled, data reset).
+    const mine = () => started === focus.current;
+    const stale = () => !mine() || generation !== sessionGeneration() || controller.signal.aborted;
     try {
       const cats = await api<Category[]>("/categories");
       const categories: Cat[] = cats.map((c) => ({ id: c.id, name: c.name, type: c.type as Cat["type"] }));
@@ -201,7 +203,7 @@ function Room() {
       if (stale()) return;
       push({ from: "bot", text: errorMessage(e), quick: ["다시 시도"] });
     } finally {
-      if (!stale()) {
+      if (mine()) {
         lock.current = false;
         setBusy(false);
         setStreaming("");
@@ -218,7 +220,8 @@ function Room() {
     update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
     const started = focus.current;
     const generation = sessionGeneration();
-    const stale = () => started !== focus.current || generation !== sessionGeneration();
+    const mine = () => started === focus.current;
+    const stale = () => !mine() || generation !== sessionGeneration();
     try {
       await api("/scheduled-expenses", { method: "POST", body: { amount: s.amount, categoryId: s.categoryId, title, date: s.date } });
       if (stale()) return;
@@ -236,7 +239,7 @@ function Room() {
     } catch (e) {
       if (!stale()) push({ from: "bot", text: errorMessage(e) });
     } finally {
-      if (!stale()) {
+      if (mine()) {
         lock.current = false;
         setBusy(false);
       }
