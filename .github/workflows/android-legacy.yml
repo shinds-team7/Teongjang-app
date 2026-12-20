@@ -50,6 +50,12 @@ jobs:
       - name: 릴리스 APK(x86, x86_64 에뮬레이터용)
         working-directory: frontend/android
         run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86,x86_64 --console=plain
+      - name: 마이크 권한 없음 확인·APK 크기
+        working-directory: frontend/android/app/build/outputs/apk/release
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app-release.apk | tee permissions.txt
+          if grep -E "RECORD_AUDIO|CAPTURE_AUDIO" permissions.txt; then echo "마이크 권한이 들어 있다"; exit 1; fi
+          ls -l app-release.apk
       - uses: actions/upload-artifact@v7
         with:
           name: release-apk

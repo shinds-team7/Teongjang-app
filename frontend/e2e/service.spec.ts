@@ -273,7 +273,7 @@ test("a file that is not a backup is refused", async ({ page }, testInfo) => {
   await expect(page.getByText("텅장관리 백업 파일이 아니에요. 파일을 확인해 주세요", { exact: true })).toBeVisible();
 });
 
-test("AI 메이트, voice input and the statement PDF say they are being updated", async ({ page }) => {
+test("AI 메이트 and the statement PDF say they are being updated", async ({ page }) => {
   await start(page);
   await page.getByLabel("생활비 잔액 (원)", { exact: true }).fill("1000000");
   await page.getByRole("button", { name: "다음", exact: true }).click();

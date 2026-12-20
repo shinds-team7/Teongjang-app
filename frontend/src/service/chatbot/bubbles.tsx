@@ -8,46 +8,6 @@ import { BudgetCard, TopCard, CompareCard } from "./cards";
 import { type Choice, type Msg } from "./model";
 import { styles } from "./styles";
 
-/** 음성 입력으로 듣는 동안 사용자 쪽에 뜨는 "…" 말풍선. 점 세 개가 차례로 깜빡인다 */
-export function ListeningBubble() {
-  const [dots] = useState(() => [0, 1, 2].map(() => new Animated.Value(0.35)));
-  useEffect(() => {
-    const native = Platform.OS !== "web";
-    const loop = Animated.loop(
-      Animated.stagger(
-        180,
-        dots.map((d) =>
-          Animated.sequence([
-            Animated.timing(d, {
-              toValue: 1,
-              duration: 300,
-              useNativeDriver: native,
-            }),
-            Animated.timing(d, {
-              toValue: 0.35,
-              duration: 300,
-              useNativeDriver: native,
-            }),
-          ]),
-        ),
-      ),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [dots]);
-  return (
-    <View
-      style={[styles.bubble, styles.mine, styles.listening]}
-      accessibilityLabel="음성을 듣고 있어요"
-      accessibilityLiveRegion="polite"
-    >
-      {dots.map((d, i) => (
-        <Animated.View key={i} style={[styles.listeningDot, { opacity: d }]} />
-      ))}
-    </View>
-  );
-}
-
 export function TypingBubble() {
   const [dots] = useState(() => [0, 1, 2].map(() => new Animated.Value(0)));
   const reduced = useReducedMotion();

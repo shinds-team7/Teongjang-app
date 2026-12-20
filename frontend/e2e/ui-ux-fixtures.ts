@@ -62,8 +62,6 @@ export async function session(page: Page, today = date) {
   await routeApi(page);
   await page.addInitScript(() => {
     localStorage.setItem("flexable.service.homeStyle", "classic");
-    // AI 음성 답변 선택 모달은 그 테스트에서만 띄운다
-    localStorage.setItem("chatbot.voiceReply", "off");
   });
   await page.route("**/api/v1/**", (route) => {
     const url = new URL(route.request().url());

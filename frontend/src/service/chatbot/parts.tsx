@@ -74,44 +74,20 @@ function BackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export type Speaker = { on: boolean; toggle: () => void };
-
 /** 선택·메뉴·대화 공통 헤더. 세 화면이 같은 헤더를 써서 가운데만 바뀌는 한 대화방처럼 보인다. 설정 버튼이 없으면 자리만 둬 제목을 가운데에 맞춘다. */
 export function RoomHeader({
   onBack,
   onSettings,
-  speaker,
 }: {
   onBack: () => void;
   onSettings?: () => void;
-  /** AI 음성 답변 켜기/끄기(대화 화면) */
-  speaker?: Speaker;
 }) {
   return (
     <View style={styles.roomHeader}>
       <BackButton onPress={onBack} />
-      {/* 오른쪽 버튼이 둘이면 왼쪽에도 자리를 둬 제목을 가운데에 맞춘다 */}
-      {speaker && <View style={styles.backBtn} />}
       <T size={17} weight="800" style={[styles.center, { flex: 1 }]}>
         AI 메이트
       </T>
-      {speaker && (
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel="AI 음성 답변"
-          accessibilityState={{ checked: speaker.on }}
-          aria-checked={speaker.on}
-          onPress={speaker.toggle}
-          hitSlop={10}
-          style={styles.backBtn}
-        >
-          <Ionicons
-            name={speaker.on ? "volume-high" : "volume-mute-outline"}
-            size={24}
-            color={speaker.on ? colors.brand : colors.textMuted}
-          />
-        </Pressable>
-      )}
       {onSettings ? (
         <SettingsButton onPress={onSettings} />
       ) : (

@@ -9,7 +9,7 @@ function topic(word: string) {
   return code >= 0 && code <= 11171 && code % 28 !== 0 ? "은" : "는";
 }
 
-/** Features that need an AI or file-reading server (AI 메이트, 음성 일정, 거래내역서 PDF) are paused in 3.0. */
+/** Features that need an AI or file-reading server (AI 메이트, 거래내역서 PDF) are paused in 3.0. */
 export function UpdatingModal({ visible, feature, onClose }: { visible: boolean; feature: string; onClose: () => void }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

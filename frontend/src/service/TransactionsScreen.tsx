@@ -66,7 +66,7 @@ export function TransactionsScreen() {
   );
   const { displayData } = usePreviousWhileLoading(data, loading);
   const items = displayData?.items ?? NO_TRANSACTIONS;
-  // 예정 지출(음성·AI 메이트·달력에서 등록)은 같은 달 것을 따로 받아 달력과 목록에 "예정"으로 함께 보여 준다.
+  // 예정 지출(AI 메이트·달력에서 등록)은 같은 달 것을 따로 받아 달력과 목록에 "예정"으로 함께 보여 준다.
   // 예정 API가 없는 구버전 서버에서는 부르지 않고, 실패해도 실제 거래 내역은 그대로 보인다.
   const planned = useResource<{ items: ScheduledExpense[] }>(
     extensions.available ? `/scheduled-expenses?from=${from}&to=${to}` : null,

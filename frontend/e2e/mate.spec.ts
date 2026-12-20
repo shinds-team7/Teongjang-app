@@ -100,3 +100,26 @@ test("AI 메이트 (fake model): a comment with numbers is dropped and only the 
   await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.$/)).toBeVisible();
   await expect(page.getByText(/999,999/)).toHaveCount(0);
 });
+
+test("AI 메이트 (fake model): plain text input works from the menu and the chat, with no microphone", async ({ page }) => {
+  const first = "오늘 얼마까지 써도 돼?";
+  const second = "이번 주 예산 알려 줘";
+  await fakeNano(page, { intents: { [first]: { intent: "BUDGET", scope: "today" }, [second]: { intent: "BUDGET", scope: "today" } } });
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const input = page.getByLabel("AI 메이트에게 질문");
+  const send = page.getByRole("button", { name: "보내기", exact: true });
+  await expect(send).toBeDisabled();
+  await input.fill(first);
+  await input.press("Enter");
+  await expect(page.getByText(first, { exact: true })).toBeVisible();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toBeVisible();
+  await expect(input).toHaveValue("");
+  await input.fill(second);
+  await send.click();
+  await expect(page.getByText(second, { exact: true })).toBeVisible();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /음성|마이크/ })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "AI 음성 답변" })).toHaveCount(0);
+});
