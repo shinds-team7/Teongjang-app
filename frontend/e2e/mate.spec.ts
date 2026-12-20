@@ -5,14 +5,19 @@
 import { test, expect, type Page } from "@playwright/test";
 import { closeGift, onboard, rows } from "./helpers";
 
-type FakeOptions = { status?: string; intents?: Record<string, unknown>; comment?: string };
+type FakeOptions = { status?: string; intents?: Record<string, unknown>; comment?: string; adult?: boolean };
 
-async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, comment = "천천히 써 봐요." }: FakeOptions) {
+async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, comment = "천천히 써 봐요.", adult = true }: FakeOptions) {
   await page.addInitScript(
-    ({ status, intents, comment }) => {
-      (globalThis as Record<string, unknown>).__flexableE2ENano = {
+    ({ status, intents, comment, adult }) => {
+      const g = globalThis as Record<string, unknown>;
+      g.__nanoCalls = 0;
+      g.__flexableE2ENano = {
         present: true,
-        status: async () => status,
+        status: async () => {
+          g.__nanoCalls = Number(g.__nanoCalls) + 1;
+          return status;
+        },
         download: async () => () => {},
         release: async () => {},
         async generate(input: { system: string; prompt: string; onChunk?: (t: string) => void }) {
@@ -23,8 +28,10 @@ async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, commen
         },
       };
       localStorage.setItem("chatbot.mate", "ANALYST");
+      // The 18+ check has its own test; other tests start as already confirmed.
+      if (adult) localStorage.setItem("mate.adultConfirmed", "yes");
     },
-    { status, intents, comment },
+    { status, intents, comment, adult },
   );
 }
 
@@ -246,4 +253,30 @@ test("AI 메이트 (fake model): offline report fails without breaking the chat;
   await input.press("Enter");
   await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toHaveCount(2);
   await expect(flag).toBeEnabled();
+});
+
+test("AI 메이트 (fake model): asks 18+ once before touching the model; closing keeps the ledger as it is", async ({ page }) => {
+  await fakeNano(page, { adult: false });
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const title = page.getByText("AI 메이트는 만 18세 이상만 사용할 수 있어요", { exact: true });
+  await expect(title).toBeVisible();
+  // Nothing asked Gemini Nano yet (no status check, download or answer).
+  expect(await page.evaluate(() => (globalThis as Record<string, unknown>).__nanoCalls)).toBe(0);
+  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  expect(await page.evaluate(() => localStorage.getItem("mate.adultConfirmed"))).toBeNull();
+  await openMate(page);
+  await expect(title).toBeVisible();
+  await page.getByRole("button", { name: "만 18세 이상이에요", exact: true }).click();
+  await expect(page.getByRole("button", { name: "오늘 예산", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (globalThis as Record<string, unknown>).__nanoCalls)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => localStorage.getItem("mate.adultConfirmed"))).toBe("yes");
+  // Asked once: a new visit goes straight in.
+  await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await openMate(page);
+  await expect(page.getByRole("button", { name: "오늘 예산", exact: true })).toBeVisible();
+  await expect(title).toHaveCount(0);
 });

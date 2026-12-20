@@ -1,5 +1,5 @@
 /**
- * AI 메이트(3.1, 기기 안 Gemini Nano). 준비 확인 → 스타일 선택(처음 한 번) → 메뉴 → 대화.
+ * AI 메이트(3.1, 기기 안 Gemini Nano). 만 18세 이상 확인(처음 한 번, ageGate.ts) → 준비 확인 → 스타일 선택(처음 한 번) → 메뉴 → 대화.
  * - 지원 여부는 AICore 상태로만 판단한다(readiness.ts). 미지원 기기는 안내와 닫기만.
  * - 한 번에 질문 하나. 답변 중 [멈추기], 화면을 떠나거나 앱이 백그라운드로 가면 취소하고 늦은 답은 버린다.
  * - 모델은 말을 이해하고 설명만 한다. 금액은 기기 원장 값으로 카드에 보이고, 저장은 카드 버튼으로만 한다.
@@ -34,6 +34,7 @@ import { nano } from "./nano";
 import { NanoError, toNanoError } from "./nanoTypes";
 import { fromError, fromStatus, readinessText, type Readiness } from "./readiness";
 import { ReportSheet } from "./ReportSheet";
+import { ADULT_KEY, ADULT_YES, adultConfirmed, needsAgeCheck } from "./ageGate";
 
 /** ai: an answer from a model turn (can be reported). reported: already reported from this screen. */
 type Msg = { id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean; ai?: boolean; reported?: boolean };
@@ -69,22 +70,56 @@ async function prepare(set: (r: Readiness) => void, alive: () => boolean, downlo
 }
 
 export function MateScreen() {
+  // Age check first: until it passes, nothing calls Gemini Nano (no status check, download or answer).
+  const [gate, setGate] = useState<"loading" | "ask" | "passed">(() =>
+    needsAgeCheck({ present: nano.present, os: Platform.OS, version: Platform.Version }) ? "loading" : "passed",
+  );
   const [ready, setReady] = useState<Readiness>({ kind: "checking" });
   const alive = useRef(true);
   useEffect(() => {
+    if (gate !== "loading") return;
+    let live = true;
+    readStorage(ADULT_KEY)
+      .then((v) => live && setGate(adultConfirmed(v) ? "passed" : "ask"))
+      .catch(() => live && setGate("ask"));
+    return () => {
+      live = false;
+    };
+  }, [gate]);
+  useEffect(() => {
+    if (gate !== "passed") return;
     alive.current = true;
     void prepare(setReady, () => alive.current, false);
     return () => {
       alive.current = false;
       void nano.release();
     };
-  }, []);
+  }, [gate]);
   const check = () => {
     setReady({ kind: "checking" });
     void prepare(setReady, () => alive.current, false);
   };
   const download = () => void prepare(setReady, () => alive.current, true);
 
+  if (gate === "loading") return <Page title="AI 메이트">{null}</Page>;
+  if (gate === "ask")
+    return (
+      <Page title="AI 메이트">
+        <View style={{ gap: 12, paddingTop: 8 }}>
+          <T size={18} weight="800" accessibilityRole="header">
+            AI 메이트는 만 18세 이상만 사용할 수 있어요
+          </T>
+          <Button
+            label="만 18세 이상이에요"
+            onPress={() => {
+              writeStorage(ADULT_KEY, ADULT_YES).catch(() => {});
+              setGate("passed");
+            }}
+          />
+          <Button label="닫기" variant="neutral" onPress={() => goBack("/home")} />
+        </View>
+      </Page>
+    );
   if (ready.kind === "ready") return <Room />;
   const copy = readinessText(ready);
   return (
