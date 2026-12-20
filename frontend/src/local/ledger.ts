@@ -26,6 +26,7 @@ import {
   type Plan,
   type Preset,
   type TodayResult,
+  type Tx,
 } from "./budget";
 import { fail, invalid, LocalError } from "./errors";
 import { sha256Hex } from "./sha256";
@@ -644,14 +645,26 @@ export class Ledger {
     return this.compute(this.today(), [{ date, amount: amountValue }]);
   }
 
-  private compute(today: LocalDate, extra: Plan[]): TodayResult {
+  /**
+   * AI 메이트 예산 시뮬레이션: the same calculator with a "what if" input, never a write.
+   * spendNow = an expense recorded right now; plan = a planned expense (§2 예정 지출 반영);
+   * extraProtected = more 매달 저축할 돈. `on` = the date to compute (today or tomorrow).
+   */
+  simulate(what: { spendNow?: number; plan?: Plan; extraProtected?: number; on?: LocalDate }): TodayResult {
+    const now = this.now();
+    const extraTx: Tx[] = what.spendNow ? [{ type: "EXPENSE", amount: what.spendNow, occurredAt: now }] : [];
+    return this.compute(what.on ?? this.today(), what.plan ? [what.plan] : [], extraTx, what.extraProtected ?? 0);
+  }
+
+  private compute(today: LocalDate, extra: Plan[], extraTx: Tx[] = [], extraProtected = 0): TodayResult {
     const st = this.requireSettings();
     const fixed = this.fixedOrdered();
     const weekStartAt = startOf(weekStart(today));
     const since = Math.min(st.balanceAt, weekStartAt);
     const txs = this.s
       .where<TxRow>(C.transactions, (t) => t.occurredAt >= since)
-      .map((t) => ({ type: t.type, amount: t.amount, occurredAt: t.occurredAt, fixed: t.fromFixed }));
+      .map((t) => ({ type: t.type, amount: t.amount, occurredAt: t.occurredAt, fixed: t.fromFixed }) as Tx)
+      .concat(extraTx);
     const plans = [...extra, ...this.plansBetween(today, addDays(today, 62)).map((p) => ({ date: p.date, amount: p.amount }))];
     return computeToday(
       {
@@ -661,7 +674,7 @@ export class Ledger {
         cardUnpaid: st.cardUnpaid,
         fixedDays: fixed.map((f) => f.day),
         fixedAmounts: fixed.map((f) => f.amount),
-        protectedTotal: this.protectedTotal(),
+        protectedTotal: this.protectedTotal() + extraProtected,
         transactions: txs,
         hasTransactions: txs.length > 0 || this.s.count(C.transactions) > 0,
         savedSinceBalance: this.movedAfter(st.balanceAt),

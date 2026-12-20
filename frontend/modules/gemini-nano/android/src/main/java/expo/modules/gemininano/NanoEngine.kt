@@ -3,6 +3,7 @@ package expo.modules.gemininano
 import androidx.annotation.RequiresApi
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.GenerateContentResponse
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
@@ -54,4 +55,11 @@ internal class NanoEngine {
   }
 
   data class Options(val temperature: Float = 0f, val topK: Int = 1, val maxOutputTokens: Int = 0)
+}
+
+
+/** java.time (GenAiException.retryDelay) exists only from API 26, so it is read only here. */
+@RequiresApi(26)
+internal object NanoRetry {
+  fun millis(e: GenAiException): Long = e.retryDelay?.toMillis() ?: 0L
 }

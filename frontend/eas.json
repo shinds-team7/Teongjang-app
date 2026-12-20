@@ -21,6 +21,18 @@
       "environment": "preview",
       "channel": "preview"
     },
+    "ai-preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "local"
+      },
+      "environment": "preview",
+      "channel": "ai-preview",
+      "env": {
+        "APP_VARIANT": "ai-preview"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "android": {

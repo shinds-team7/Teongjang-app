@@ -348,9 +348,8 @@ export function Menu({
             ))}
           </View>
           <T size={12} color={colors.textMuted} style={styles.center}>
-            입력한 잔액·기록 기준으로 답해요. 질문하면 예산 요약·카테고리별 지출
-            합계와 이 대화를 Google Gemini에 보내요. 거래 제목·메모·개별 거래는
-            보내지 않고, 대화는 저장하지 않아요.
+            입력한 잔액·기록 기준으로 답해요. 대화는 이 휴대폰 안에서만 처리하고
+            남기지 않아요.
           </T>
         </ScrollView>
       </EnterView>

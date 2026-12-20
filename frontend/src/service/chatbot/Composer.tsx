@@ -86,9 +86,12 @@ export function Composer({
   busy,
   onSend,
   onListening,
+  voiceInput = false,
 }: {
   initial?: string;
   busy?: boolean;
+  /** 마이크 버튼(2.x 음성 입력). 3.1 AI 메이트는 쓰지 않는다 */
+  voiceInput?: boolean;
   onSend: (text: string) => void;
   /** 듣는 중인지 알린다(대화 화면이 "…" 말풍선을 띄운다) */
   onListening?: (listening: boolean) => void;
@@ -150,7 +153,7 @@ export function Composer({
           style={[styles.input, noOutline]}
           returnKeyType="send"
         />
-        {voice.available && (
+        {voiceInput && voice.available && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={

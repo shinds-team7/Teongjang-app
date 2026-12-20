@@ -2,12 +2,21 @@
 import { persistence } from "./persist";
 import { createRouter, type LocalRequest } from "./router";
 import { Store, type Change } from "./store";
+import type { Ledger } from "./ledger";
 
 export const store = new Store(persistence);
 const router = createRouter(store);
 
 export function localApi<T>(path: string, req: LocalRequest = {}): Promise<T> {
   return router.handle<T>(path, req);
+}
+
+/**
+ * AI 메이트: runs one read-only query (src/local/mate.ts) or a budget simulation (Ledger.simulate)
+ * inside the same serialized access as every request. Callers must not write through it.
+ */
+export function mateRead<T>(query: (s: Store, ledger: Ledger) => T): Promise<T> {
+  return store.run((s) => query(s, router.ledger));
 }
 
 /** Every row of the ledger (for file backup). */

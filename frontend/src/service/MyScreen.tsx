@@ -28,6 +28,9 @@ import { useSession } from "./Session";
 import { backupStatus } from "./backupSchedule";
 import { readStorage } from "./storage";
 import { usePaymentImportState } from "./paymentNotifications/usePaymentImport";
+import { addSampleLedger } from "./mate/sampleLedger";
+import { seoulDate } from "./ui";
+import { AI_PREVIEW } from "./variant";
 /**
  * 앱 버전. 개발자 빌드(preview·development 채널)에서만 3초 안에 7번 누르면 숨은 개발자용 알림 원문 확인으로 간다.
  * 운영 앱에서는 눌러도 아무 일도 없다.
@@ -56,6 +59,33 @@ function VersionText() {
     </Pressable>
   );
 }
+/** AI 메이트 테스트 앱 전용: 지난 9주 예시 지출 기록 넣기 */
+function SampleLedgerButton() {
+  const session = useSession();
+  const [state, setState] = useState<"idle" | "busy" | string>("idle");
+  return (
+    <Card style={{ gap: 8 }}>
+      <T weight="800">AI 메이트 테스트</T>
+      <Button
+        label={state === "busy" ? "넣는 중" : "예시 기록 넣기(지난 9주)"}
+        variant="soft"
+        disabled={state === "busy"}
+        onPress={async () => {
+          setState("busy");
+          try {
+            const n = await addSampleLedger(seoulDate());
+            session.invalidate();
+            setState(`${n}건을 넣었어요`);
+          } catch {
+            setState("넣지 못했어요");
+          }
+        }}
+      />
+      {state !== "idle" && state !== "busy" ? <T color={colors.textMuted}>{state}</T> : null}
+    </Card>
+  );
+}
+
 export function MyScreen() {
   const session = useSession();
   // Turning it off cancels the scheduled reminder; the home screen reschedules when it is back on.
@@ -200,6 +230,7 @@ export function MyScreen() {
           <Row key={href} first={i === 0 && !onboarded} label={label} onPress={() => router.push(href)} />
         ))}
       </Card>
+      {AI_PREVIEW && <SampleLedgerButton />}
       <View style={{ gap: 4, paddingHorizontal: 4 }}>
         <VersionText />
         <T size={13} color={colors.textMuted}>
