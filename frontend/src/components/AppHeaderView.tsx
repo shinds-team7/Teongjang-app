@@ -4,6 +4,7 @@ import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { colors } from "@/theme";
 import { useGuideTarget } from "./guideTargets";
+import { reselectTab } from "./tabReselect";
 import { T } from "./ui";
 export function Logo({ size = 30 }: { size?: number }) {
   return (
@@ -95,7 +96,11 @@ function BottomTab({
       accessibilityRole="tab"
       accessibilityLabel={t.label}
       accessibilityState={{ selected: on }}
-      onPress={() => router.navigate(t.href)}
+      onPress={() => {
+        // 보고 있는 탭을 다시 누르면 그 화면이 맨 위로 가는 등 스스로 처리한다(등록한 화면만, 지금은 내역)
+        if (on && typeof t.href === "string" && reselectTab(t.href)) return;
+        router.navigate(t.href);
+      }}
     >
       <Ionicons
         name={on ? t.activeIcon : t.icon}

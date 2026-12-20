@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // 고정된 Date.now()에서도 JS 시트 애니메이션이 멈추지 않게 한다.
 test.use({ reducedMotion: "reduce" });
 
-import { session } from "./ui-ux-fixtures";
+import { category, session } from "./ui-ux-fixtures";
 
 test("home help, weekly expenses and seed history use recorded data", async ({
   page,
@@ -250,6 +250,63 @@ test("changing months keeps the transaction card visible and filters swipe", asy
   await page.mouse.move(box.x + box.width * 0.2, box.y + 40, { steps: 12 });
   await page.mouse.up();
   await expect(page.getByRole("tab", { name: "지출", exact: true })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a long history goes back to the top with the floating button or by tapping 내역 again", async ({ page }) => {
+  await session(page);
+  // 한 달 동안 매일 두 건씩: 목록이 화면 몇 개 높이가 되게 한다
+  const items = Array.from({ length: 56 }, (_, i) => {
+    const day = String(28 - Math.floor(i / 2)).padStart(2, "0");
+    return {
+      id: 100 + i,
+      type: "EXPENSE",
+      amount: 1000 + i,
+      categoryId: 1,
+      category,
+      title: `긴 내역 ${i + 1}`,
+      memo: null,
+      occurredAt: `2026-10-${day}T12:00:00+09:00`,
+      createdAt: `2026-10-${day}T12:00:00+09:00`,
+      fromFixed: false,
+    };
+  });
+  await page.route("**/api/v1/transactions?*", (route) =>
+    new URL(route.request().url()).searchParams.get("from") === "2026-10-01"
+      ? route.fulfill({ json: { items } })
+      : route.fallback(),
+  );
+  await page.goto("/transactions");
+  const screen = page.getByLabel("내역 내용", { exact: true });
+  const top = page.getByRole("button", { name: "맨 위로", exact: true });
+  const scrollTop = () => screen.evaluate((el) => el.scrollTop);
+  await expect(page.getByRole("button", { name: /긴 내역 56, / })).toHaveCount(1);
+  await expect(top).toHaveCount(0);
+
+  // 맨 아래까지 내리면 버튼이 뜨고, 버튼이 마지막 거래 줄·탭 바·+ 버튼을 가리지 않는다
+  await screen.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(top).toBeVisible();
+  const button = (await top.boundingBox())!;
+  const covered = async (name: string | RegExp, role: "button" | "tab" = "button") => {
+    const box = (await page.getByRole(role, { name }).first().boundingBox())!;
+    return button.y < box.y + box.height && box.y < button.y + button.height &&
+      button.x < box.x + box.width && box.x < button.x + button.width;
+  };
+  expect(await covered(/긴 내역 56, /)).toBe(false);
+  expect(await covered("내역", "tab")).toBe(false);
+  expect(await covered("마이", "tab")).toBe(false);
+  expect(await covered("거래 추가")).toBe(false);
+  expect(await covered("CSV 가져오기·내보내기")).toBe(false);
+  await top.click();
+  await expect.poll(scrollTop).toBe(0);
+  await expect(top).toHaveCount(0);
+
+  // 내역을 보고 있을 때 [내역] 탭을 다시 누르면 맨 위로 간다
+  await screen.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(top).toBeVisible();
+  await page.getByRole("tab", { name: "내역", exact: true }).click();
+  await expect.poll(scrollTop).toBe(0);
+  await expect(page).toHaveURL(/\/transactions$/);
+  await expect(top).toHaveCount(0);
 });
 
 test("FAQ toggles and collect dot clears after collection", async ({
