@@ -6,7 +6,7 @@
 
 ## 2026-12-20
 
-- [#PR] 3.1 AI 메이트 화면·기기 원장 답변·거래 기록/수정·예정 지출·시뮬레이션. `policies.md` §8에 기기 안 AI 메이트 규칙, `PRD.md`·`FEATURES.md` 행, 개인정보처리방침(`play-store/privacy-policy.md`, 웹 `legal.ts`) 3.1 개정 문안(2·3·6·11·14장, ML Kit 기능 사용 정보), `play-store/README.md` 데이터 보안 후보 행, 결정 기록 [2026-12-20-on-device-ai-mate](decisions/2026-12-20-on-device-ai-mate.md) 보충 — 영향: 앱 화면(새 네이티브 빌드)·공개 방침(웹, main 병합 때)
+- [#485] 3.1 AI 메이트 화면·기기 원장 답변·거래 기록/수정·예정 지출·시뮬레이션. `policies.md` §8에 기기 안 AI 메이트 규칙, `PRD.md`·`FEATURES.md` 행, 개인정보처리방침(`play-store/privacy-policy.md`, 웹 `legal.ts`) 3.1 개정 문안(2·3·6·11·14장, ML Kit 기능 사용 정보), `play-store/README.md` 데이터 보안 후보 행, 결정 기록 [2026-12-20-on-device-ai-mate](decisions/2026-12-20-on-device-ai-mate.md) 보충 — 영향: 앱 화면(새 네이티브 빌드)·공개 방침(웹, main 병합 때)
 - [#484] 3.1 AI 메이트를 기기 안 Gemini Nano(ML Kit GenAI Prompt API)로 다시 열기로 결정, Android 로컬 모듈 `gemini-nano`·준비 상태 추가(화면은 아직 업데이트 중 안내) — 영향: 앱 화면(새 빌드)
 
 ## 2026-12-19
