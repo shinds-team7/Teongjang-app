@@ -89,13 +89,13 @@ class GeminiNanoModule : Module() {
                 sendEvent("onDownload", mapOf("state" to "progress", "bytes" to status.totalBytesDownloaded.toDouble()))
               is DownloadStatus.DownloadCompleted -> sendEvent("onDownload", mapOf("state" to "completed"))
               is DownloadStatus.DownloadFailed ->
-                sendEvent("onDownload", mapOf("state" to "failed", "code" to NanoErrors.codeFor(status.e.errorCode)))
+                sendEvent("onDownload", mapOf("state" to "failed", "code" to NanoErrors.codeFor(status.e.errorCode), "sdkCode" to status.e.errorCode))
             }
           }
         } catch (e: CancellationException) {
           throw e
         } catch (e: Throwable) {
-          sendEvent("onDownload", mapOf("state" to "failed", "code" to coded(e).code))
+          sendEvent("onDownload", mapOf("state" to "failed", "code" to coded(e).code, "sdkCode" to (e as? GenAiException)?.errorCode))
         }
       }
     }

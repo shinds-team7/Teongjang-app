@@ -226,7 +226,7 @@ test("the app's payload: no answer unless chosen, trimmed detail, nothing else",
 test("sending: success, rate limit, refusal, server failure, offline and timeout", async () => {
   const payload = { id: "AbCdEfGhIjKlMnOpQrStUvWx", reason: "WRONG", appVersion: "3.1.0" };
   const sent = [];
-  await client.sendReport(payload, { url: "/api/ai-report", fetchImpl: async (url, init) => (sent.push([url, init]), new Response("{}", { status: 200 })) });
+  await client.sendReport(payload, { url: "/api/ai-report", fetchImpl: async (url, init) => (sent.push([url, init]), new Response('{"ok":true}', { status: 200 })) });
   assert.equal(sent[0][0], "/api/ai-report");
   assert.deepEqual(JSON.parse(sent[0][1].body), payload);
   const kind = async (fetchImpl, timeoutMs) => {
@@ -237,6 +237,9 @@ test("sending: success, rate limit, refusal, server failure, offline and timeout
       return e.kind;
     }
   };
+  for (const body of ["", "<html>Not the API</html>", "{}", "{", '{"ok":false}']) {
+    assert.equal(await kind(async () => new Response(body, { status: 200 })), "failed");
+  }
   assert.equal(await kind(async () => new Response("{}", { status: 429 })), "rate");
   assert.equal(await kind(async () => new Response("{}", { status: 400 })), "rejected");
   assert.equal(await kind(async () => new Response("{}", { status: 502 })), "failed");

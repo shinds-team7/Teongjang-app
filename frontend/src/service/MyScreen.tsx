@@ -30,19 +30,29 @@ import { readStorage } from "./storage";
 import { usePaymentImportState } from "./paymentNotifications/usePaymentImport";
 import { addSampleLedger } from "./mate/sampleLedger";
 import { seoulDate } from "./ui";
+import { UpdateDetails } from "./UpdateDetails";
 import { AI_PREVIEW, AI_TEST_VERSION } from "./variant";
 /**
  * 앱 버전. 개발자 빌드(preview·development 채널)에서만 3초 안에 7번 누르면 숨은 개발자용 알림 원문 확인으로 간다.
- * 운영 앱에서는 눌러도 아무 일도 없다.
+ * Android 운영 앱에서 버전을 길게 누르면 원문 없는 업데이트·AI 준비 진단만 펼친다.
  */
 function VersionText() {
   const taps = useRef<number[]>([]);
+  const [details, setDetails] = useState(false);
   const label = (
     <T size={13} color={colors.textMuted}>
       앱 버전 {APP_VERSION}{AI_TEST_VERSION ? "\n" + AI_TEST_VERSION : ""}
     </T>
   );
-  if (!devToolsAvailable()) return label;
+  if (!devToolsAvailable()) return Platform.OS !== "android" ? label : (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel="앱 버전 정보" accessibilityState={{ expanded: details }}
+        onLongPress={() => setDetails(value => !value)} delayLongPress={1200}>
+        {label}
+      </Pressable>
+      {details ? <UpdateDetails /> : null}
+    </>
+  );
   return (
     <Pressable
       accessibilityLabel={`앱 버전 ${APP_VERSION}`}

@@ -21,6 +21,7 @@ function setup() {
   env.open = () => prep.observePreparation(state => { env.state = state; });
   env.check = prep.checkPreparation;
   env.start = prep.startPreparation;
+  env.latest = prep.latestPreparation;
   return env;
 }
 
@@ -71,7 +72,8 @@ test("retry details identify the failed stage and the last observed byte count",
   await tick();
   e.start();
   e.emit({ state: "progress", bytes: 867540 });
-  e.emit({ state: "failed", code: "ERROR" });
+  e.emit({ state: "failed", code: "ERROR", sdkCode: 0, message: "hidden" });
+  assert.equal(e.latest(), "download · ERROR · SDK 0 · 867540B");
   assert.match(e.state.diagnostic, /download.*ERROR.*867540B/);
   close();
 });

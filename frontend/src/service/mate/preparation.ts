@@ -7,6 +7,9 @@ let view: ((state: Readiness) => void) | undefined;
 type Job = { external?: boolean; checks?: number; started?: boolean; bytes: number; changed: number; off?: () => void };
 let active: Job | undefined;
 let pendingFailure: Readiness | undefined;
+// Safe to show in version details. No raw exception or user content.
+let lastStage = "미확인";
+export const latestPreparation = () => lastStage;
 let revision = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -28,6 +31,8 @@ function finish(state: Readiness) {
 
 function showProgress() {
   if (!active) return;
+  lastStage = [active.external ? "시스템 다운로드 중" : active.started ? "시작 신호 받음" : "시작 신호 대기",
+    active.bytes ? active.bytes + "B" : "진행량 미수신"].join(" · ");
   view?.({
     kind: "downloading", bytes: active.bytes,
     slow: Date.now() - active.changed >= 60000,
@@ -39,10 +44,12 @@ function showProgress() {
   timer = setTimeout(() => checkPreparation(), 30000);
 }
 
-function fail(error: NanoError, stage: "status" | "download") {
+function fail(error: NanoError, stage: "status" | "download", sdkCode?: number) {
   const state = fromError(error);
+  lastStage = [stage, error.code, Number.isInteger(sdkCode) ? "SDK " + sdkCode : null,
+    active?.bytes ? active.bytes + "B" : null].filter(Boolean).join(" · ");
   if (state.kind === "retry") {
-    state.diagnostic = [stage, error.code, active ? String(active.bytes) + "B" : null].filter(Boolean).join(" · ");
+    state.diagnostic = lastStage;
   }
   finish(state);
 }
@@ -55,7 +62,7 @@ export function startPreparation() {
   showProgress();
   void nano.download((event) => {
     if (active !== job) return;
-    if (event.state === "failed") fail(new NanoError(event.code), "download");
+    if (event.state === "failed") fail(new NanoError(event.code), "download", event.sdkCode);
     else if (event.state === "started") {
       if (!job.started) {
         job.started = true;
@@ -94,6 +101,7 @@ export function checkPreparation(manual = false) {
   void nano.status().then((status) => {
     if (id !== revision) return;
     clearTimeout(timer);
+    lastStage = status;
     if (status === "DOWNLOADING") {
       // AICore already owns this download. Only DOWNLOADABLE permits a new request.
       active ??= { bytes: 0, changed: Date.now(), external: true };

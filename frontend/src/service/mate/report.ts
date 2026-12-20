@@ -80,12 +80,17 @@ export async function sendReport(
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-  } catch {
+    if (res.ok) {
+      const receipt = await res.json().catch(() => null);
+      if (receipt?.ok !== true) throw new ReportError("failed");
+      return;
+    }
+  } catch (error) {
+    if (error instanceof ReportError) throw error;
     throw new ReportError("offline");
   } finally {
     clearTimeout(timer);
   }
-  if (res.ok) return;
   if (res.status === 429) throw new ReportError("rate");
   if (res.status === 400 || res.status === 413) throw new ReportError("rejected");
   throw new ReportError("failed");

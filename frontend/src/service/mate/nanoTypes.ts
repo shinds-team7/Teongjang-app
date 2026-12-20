@@ -32,7 +32,7 @@ export type DownloadEvent =
   | { state: "started" }
   | { state: "progress"; bytes: number }
   | { state: "completed" }
-  | { state: "failed"; code: NanoErrorCode };
+  | { state: "failed"; code: NanoErrorCode; sdkCode?: number };
 
 export type GenerateInput = {
   system: string;
