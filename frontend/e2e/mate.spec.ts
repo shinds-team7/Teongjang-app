@@ -18,7 +18,20 @@ async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, commen
           g.__nanoCalls = Number(g.__nanoCalls) + 1;
           return status;
         },
-        download: async () => () => {},
+        download: async (emit: (event: object) => void) => {
+          g.__downloads = Number(g.__downloads ?? 0) + 1;
+          status = "DOWNLOADING";
+          g.__finish = () => {
+            status = "AVAILABLE";
+            emit({ state: "completed" });
+          };
+          g.__fail = () => {
+            status = "DOWNLOADABLE";
+            emit({ state: "failed", code: "DISK" });
+          };
+          emit({ state: "progress", bytes: 22000000 });
+          return () => { delete g.__finish; };
+        },
         release: async () => {},
         async generate(input: { system: string; prompt: string; onChunk?: (t: string) => void }) {
           if (input.system.includes("입력 해석기")) return JSON.stringify(intents[input.prompt] ?? { intent: "OTHER" });
@@ -56,7 +69,42 @@ test("AI 메이트 (fake model): a downloadable model offers 준비하기, not '
   await onboard(page);
   await closeGift(page);
   await openMate(page);
-  await expect(page.getByText("AI 메이트를 사용하려면 준비가 필요해요", { exact: true })).toBeVisible();
+  await expect(page.getByText("AI 메이트 준비하기", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "준비하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await openMate(page);
+  await expect(page.getByText("22MB 받음")).toBeVisible();
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 61000;
+  });
+  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await openMate(page);
+  await expect(page.getByText("준비가 늦어지고 있어요")).toBeVisible();
+  await page.getByRole("button", { name: "상태 확인" }).click();
+  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  expect(await page.evaluate(() => {
+    const g = globalThis as Record<string, unknown>;
+    (g.__finish as () => void)();
+    return g.__downloads;
+  })).toBe(1);
+  await openMate(page);
+  await expect(page.getByRole("button", { name: "오늘 예산", exact: true })).toBeVisible();
+});
+
+test("AI 메이트: a failed download while on home surfaces its cause and allows retry", async ({ page }) => {
+  await fakeNano(page, { status: "DOWNLOADABLE" });
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  await page.getByRole("button", { name: "준비하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.evaluate(() => ((globalThis as Record<string, unknown>).__fail as () => void)());
+  await openMate(page);
+  await expect(page.getByText("저장 공간을 확보해 주세요")).toBeVisible();
+  await page.getByRole("button", { name: "다시 시도", exact: true }).click();
   await expect(page.getByRole("button", { name: "준비하기", exact: true })).toBeVisible();
 });
 

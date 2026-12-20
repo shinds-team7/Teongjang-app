@@ -7,7 +7,7 @@
  */
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
 import { goBack } from "@/components/SubHeader";
 import { useToast } from "@/components/Toast";
 import { Button, T } from "@/components/ui";
@@ -25,14 +25,15 @@ import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
 import { readStorage, writeStorage } from "../storage";
 import type { Category, Today } from "../types";
-import { Page, seoulDate } from "../ui";
+import { seoulDate } from "../ui";
 import type { Card } from "./answer";
 import { runTurn } from "./engine";
 import type { Cat, PlanDraft } from "./intent";
 import { ChangeCard, EditCard, RecordCard, RowsCard, SetupCard } from "./MateCards";
 import { nano } from "./nano";
-import { NanoError, toNanoError } from "./nanoTypes";
-import { fromError, fromStatus, readinessText, type Readiness } from "./readiness";
+import { observePreparation, checkPreparation, startPreparation } from "./preparation";
+import { NanoError } from "./nanoTypes";
+import { fromError, readinessText, type Readiness } from "./readiness";
 import { ReportSheet } from "./ReportSheet";
 import { ADULT_KEY, ADULT_YES, adultConfirmed, needsAgeCheck } from "./ageGate";
 
@@ -40,42 +41,12 @@ import { ADULT_KEY, ADULT_YES, adultConfirmed, needsAgeCheck } from "./ageGate";
 type Msg = { id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean; ai?: boolean; reported?: boolean };
 type Step = "loading" | "select" | "menu" | "chat";
 
-/**
- * Asks AICore for the state; with `download` (or when a download is already running) starts/follows it.
- * The model is only prepared here, on entering the AI 메이트, never at app start.
- */
-async function prepare(set: (r: Readiness) => void, alive: () => boolean, download: boolean): Promise<void> {
-  try {
-    if (!download) {
-      const s = await nano.status();
-      if (!alive()) return;
-      if (s !== "DOWNLOADING") return set(fromStatus(s));
-    }
-    set({ kind: "downloading", bytes: 0 });
-    let off = () => {};
-    off = await nano.download((e) => {
-      if (!alive()) return off();
-      if (e.state === "progress") set({ kind: "downloading", bytes: e.bytes });
-      else if (e.state === "completed") {
-        off();
-        void prepare(set, alive, false);
-      } else if (e.state === "failed") {
-        off();
-        set(fromError(new NanoError(e.code)));
-      }
-    });
-  } catch (e) {
-    if (alive()) set(fromError(toNanoError(e)));
-  }
-}
-
 export function MateScreen() {
   // Age check first: until it passes, nothing calls Gemini Nano (no status check, download or answer).
   const [gate, setGate] = useState<"loading" | "ask" | "passed">(() =>
     needsAgeCheck({ present: nano.present, os: Platform.OS, version: Platform.Version }) ? "loading" : "passed",
   );
   const [ready, setReady] = useState<Readiness>({ kind: "checking" });
-  const alive = useRef(true);
   useEffect(() => {
     if (gate !== "loading") return;
     let live = true;
@@ -88,55 +59,36 @@ export function MateScreen() {
   }, [gate]);
   useEffect(() => {
     if (gate !== "passed") return;
-    alive.current = true;
-    void prepare(setReady, () => alive.current, false);
-    return () => {
-      alive.current = false;
-      void nano.release();
-    };
+    return observePreparation(setReady);
   }, [gate]);
-  const check = () => {
-    setReady({ kind: "checking" });
-    void prepare(setReady, () => alive.current, false);
-  };
-  const download = () => void prepare(setReady, () => alive.current, true);
-
-  if (gate === "loading") return <Page title="AI 메이트">{null}</Page>;
-  if (gate === "ask")
-    return (
-      <Page title="AI 메이트">
-        <View style={{ gap: 12, paddingTop: 8 }}>
-          <T size={18} weight="800" accessibilityRole="header">
-            AI 메이트는 만 18세 이상만 사용할 수 있어요
-          </T>
-          <Button
-            label="만 18세 이상이에요"
-            onPress={() => {
-              writeStorage(ADULT_KEY, ADULT_YES).catch(() => {});
-              setGate("passed");
-            }}
-          />
-          <Button label="닫기" variant="neutral" onPress={() => goBack("/home")} />
-        </View>
-      </Page>
-    );
-  if (ready.kind === "ready") return <Room />;
+  const toast = useToast();
+  const close = () => goBack("/home");
+  if (gate === "passed" && ready.kind === "ready") return <Room />;
+  const ask = gate === "ask";
   const copy = readinessText(ready);
+  const action = ask ? "만 18세 이상이에요" : copy.action;
+  const confirm = () => {
+    if (ask) {
+      writeStorage(ADULT_KEY, ADULT_YES).catch(() => {});
+      setGate("passed");
+    } else if (ready.kind === "download") {
+      startPreparation();
+      close();
+      toast("AI 메이트 준비를 시작했어요.", undefined, "top");
+    } else checkPreparation();
+  };
   return (
-    <Page title="AI 메이트">
-      <View style={{ gap: 12, paddingTop: 8 }}>
-        <T size={18} weight="800" accessibilityRole="header">
-          {copy.title}
+    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "rgba(12,21,36,0.48)" }}>
+      <View accessibilityViewIsModal style={{ backgroundColor: colors.card, width: "100%", maxWidth: 360, padding: 22, borderRadius: 24, gap: 12 }}>
+        <T size={19} weight="800" accessibilityRole="header" style={{ textAlign: "center" }}>
+          {ask ? "AI 메이트는 만 18세 이상만 사용할 수 있어요" : copy.title}
         </T>
-        {copy.body ? <T color={colors.textSub}>{copy.body}</T> : null}
-        {copy.action ? (
-          <Button label={copy.action} onPress={() => (ready.kind === "download" ? download() : check())} />
-        ) : null}
-        {ready.kind !== "checking" && ready.kind !== "downloading" ? (
-          <Button label="닫기" variant="neutral" onPress={() => goBack("/home")} />
-        ) : null}
+        {!ask && copy.body ? <T color={colors.textSub} style={{ textAlign: "center" }}>{copy.body}</T> : null}
+        {!ask && (ready.kind === "checking" || ready.kind === "downloading") ? <ActivityIndicator color={colors.brand} /> : null}
+        {action ? <Button label={action} onPress={confirm} /> : null}
+        <Button label="닫기" variant="neutral" style={{ backgroundColor: colors.line }} onPress={close} />
       </View>
-    </Page>
+    </View>
   );
 }
 

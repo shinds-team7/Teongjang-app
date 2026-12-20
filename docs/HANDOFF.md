@@ -183,6 +183,7 @@
 - [ ] 음성 입력·AI 음성 답변 삭제(#492): `expo-speech`·`expo-speech-recognition`과 config plugin, 마이크 버튼·스피커 버튼 코드 제거. `RECORD_AUDIO` 차단 유지. 반영: 3.1 **새 빌드**(의존성 제거). 3.1 화면에는 원래 마이크가 보이지 않아 사용자 화면 변화는 없음. 배포 순서 제약 없음
 - [ ] AI 메이트 답변 신고(#493): 대화 화면 깃발 아이콘·신고 시트, Vercel 함수 `frontend/api/ai-report.ts`가 Gmail API로 운영자 메일 발송. 반영: 함수는 **main 병합 때 Vercel 자동 배포**, 앱은 3.1 빌드(JS). 순서: ① 운영자가 Google Cloud OAuth(gmail.send)·Vercel 환경변수 `GMAIL_CLIENT_ID`·`GMAIL_CLIENT_SECRET`·`GMAIL_REFRESH_TOKEN` 설정(설정 전에는 503, 앱은 "보내지 못했어요") ② 개인정보처리방침·데이터 보안 반영 ③ 함수·방침을 앱 출시보다 먼저(또는 같은 날). 실기기: 신고 성공·실패 토스트, 메일 수신
 - [ ] AI 메이트 만 18세 이상 확인·3.1 방침/약관 문안·Play 데이터 보안 안(#494): 반영: 3.1 빌드(JS). 순서: 방침·약관의 3.1 공고일·시행일을 출시 일정에 맞춰 적고 웹(Vercel)에 먼저 공개 → Play 데이터 보안 표(`play-store/README.md` §3.6, 사용자 ID·설정 언어는 운영자 판단) 콘솔 반영 → 3.1 제출. 기능 단위 연령 확인으로 ML Kit GenAI 약관을 충족하는지 Google 확인(사람)
+- [ ] AI 메이트 준비 모달과 진행 상태 재확인 — 3.1 빌드에 포함. 실기기에서 준비 중 가계부 사용과 재진입 후 진행량·완료·오류 확인.
 
 ## 5. 참고(자주 바뀌지 않는 정보)
 

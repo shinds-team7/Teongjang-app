@@ -34,8 +34,8 @@ test("MateScreen prepares Gemini Nano only after the age check passes", () => {
   const screen = fs.readFileSync(require.resolve("../src/service/mate/MateScreen.tsx"), "utf8");
   const body = screen.slice(screen.indexOf("export function MateScreen()"), screen.indexOf("function errorMessage"));
   const effects = body.split("useEffect(").slice(1);
-  const preparing = effects.filter((e) => e.includes("prepare("));
+  const preparing = effects.filter((e) => e.includes("observePreparation("));
   assert.equal(preparing.length, 1);
   assert.match(preparing[0], /if \(gate !== "passed"\) return;/);
-  assert.ok(body.indexOf('if (gate === "ask")') < body.indexOf("<Room />"));
+  assert.ok(body.includes('if (gate === "passed" && ready.kind === "ready") return <Room />;'));
 });

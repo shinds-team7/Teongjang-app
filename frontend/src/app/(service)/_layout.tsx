@@ -16,6 +16,7 @@ export default function Layout() {
   return (
     <Guard>
       <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="chatbot" options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }} />
         <Stack.Protected guard={Platform.OS !== "ios"}>
           <Stack.Screen name="payment-notifications" />
           <Stack.Screen name="dev-notifications" />
