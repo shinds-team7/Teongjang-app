@@ -57,7 +57,7 @@ test("AI 메이트 (fake model): two records become two cards and nothing is sav
   const text = "점심 12000원 저녁 18000원 썼어";
   await fakeNano(page, {
     intents: {
-      [text]: { intent: "RECORD", items: [{ type: "EXPENSE", title: "점심", amount: 12000, category: "식비" }, { type: "EXPENSE", title: "저녁", amount: 99999, category: "식비" }] },
+      [text]: { intent: "RECORD", items: [{ type: "EXPENSE", title: "점심", amount: 12000, category: "식비" }, { type: "EXPENSE", title: "저녁", amount: 77777, category: "식비" }] },
     },
   });
   await onboard(page);
@@ -66,9 +66,10 @@ test("AI 메이트 (fake model): two records become two cards and nothing is sav
   await page.getByLabel("AI 메이트에게 질문").fill(text);
   await page.getByRole("button", { name: "보내기", exact: true }).click();
   await expect(page.getByText("2건으로 나눠 봤어요. 확인하고 기록해 주세요.")).toBeVisible();
-  // The model's invented 99,999 is replaced by what the user typed.
+  // The model's invented 77,777 is replaced by what the user typed. (Not 9s: the home screen behind the chat can show
+  // "999,999원" as this week's budget on some dates, and getByText also counts hidden elements.)
   await expect(page.getByText("18,000원", { exact: true })).toBeVisible();
-  await expect(page.getByText("99,999원")).toHaveCount(0);
+  await expect(page.getByText("77,777원")).toHaveCount(0);
   expect(await rows(page, "transactions")).toHaveLength(0);
   const save = page.getByRole("button", { name: "기록하기", exact: true }).first();
   await save.dblclick();
@@ -92,18 +93,18 @@ test("AI 메이트 (fake model): today's budget comes from the ledger, the comme
 
 test("AI 메이트 (fake model): a comment with numbers is dropped and only the app's sentence shows", async ({ page }) => {
   const text = "오늘 얼마까지 써도 돼?";
-  await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } }, comment: "오늘 999,999원 남았어요." });
+  await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } }, comment: "오늘 777,777원 남았어요." });
   await onboard(page);
   await closeGift(page);
   await openMate(page);
   await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
   await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.$/)).toBeVisible();
-  await expect(page.getByText(/999,999/)).toHaveCount(0);
+  await expect(page.getByText(/777,777/)).toHaveCount(0);
 });
 
 test("AI 메이트 (fake model): plain text input works from the menu and the chat, with no microphone", async ({ page }) => {
   const first = "오늘 얼마까지 써도 돼?";
-  const second = "이번 주 예산 알려 줘";
+  const second = "오늘 얼마 쓸 수 있어?";
   await fakeNano(page, { intents: { [first]: { intent: "BUDGET", scope: "today" }, [second]: { intent: "BUDGET", scope: "today" } } });
   await onboard(page);
   await closeGift(page);
