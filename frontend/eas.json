@@ -33,6 +33,17 @@
         "APP_VARIANT": "ai-preview"
       }
     },
+    "ai-internal": {
+      "distribution": "store",
+      "android": {
+        "buildType": "app-bundle",
+        "credentialsSource": "remote",
+        "autoIncrement": true
+      },
+      "environment": "preview",
+      "channel": "ai-internal",
+      "env": { "APP_VARIANT": "ai-internal" }
+    },
     "production": {
       "autoIncrement": true,
       "android": {
@@ -46,6 +57,9 @@
     }
   },
   "submit": {
+    "ai-internal": {
+      "android": { "track": "internal", "releaseStatus": "completed" }
+    },
     "production": {
       "android": {
         "track": "internal"

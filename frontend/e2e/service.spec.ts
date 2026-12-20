@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import appConfig from "../app.json";
+import { getConfig } from "expo/config";
 import { closeGift, rows, start } from "./helpers";
 import { session } from "./ui-ux-fixtures";
 
@@ -270,7 +270,8 @@ test("start screen: no sign-up, policy links at the bottom, and the public delet
   await page.goto("/delete-account");
   await expect(page.getByText("텅장관리 기록은 각 기기에만 저장돼요", { exact: true })).toBeVisible();
   await page.goto("/support");
-  await expect(page.getByText(`앱 버전 ${appConfig.expo.version}`, { exact: true })).toBeVisible();
+  const { exp } = getConfig(process.cwd());
+  await expect(page.getByText(`앱 버전 ${exp.version}`, { exact: true })).toBeVisible();
   await page.goto("/");
   await expect(page.getByText("시연 보기", { exact: true })).toHaveCount(0);
 });
