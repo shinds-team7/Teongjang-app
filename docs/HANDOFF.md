@@ -72,7 +72,7 @@
 - [ ] **스토어 자세한 설명의 AI 메이트 전송처를 "OpenAI" → "Google(Gemini API)"로 고치기**(Play Console, 문구는 `play-store/README.md` §2). 금융 기능 선언(§3.7)·문의 줄·알림 권한(§3.8)은 11-08 확인 완료
 
 ### iPhone 첫 출시(#395, 절차 [`ios-release.md`](ios-release.md))
-- [ ] **iPhone Release CI 결과 확인**: #395는 시뮬레이터 실행 검사가 끝나기 전에 병합했다(사용자 결정, 11-27). 기기용 Release 빌드는 통과, 시뮬레이터 빌드가 약 40분 걸려 제한을 120분으로 늘렸다. Actions "iPhone Release"를 main에서 `workflow_dispatch`로 돌려 통과를 확인하고, 실패하면 고친다
+- [x] **iPhone Release CI**: 3.0 시작 화면 흐름(`frontend/test/ios-start.yaml`)으로 바꿔 시뮬레이터 실행까지 통과(#489, 12-20). iOS 출시 보류 동안 PR 자동 실행은 끄고 Actions에서 수동(`workflow_dispatch`)으로만 돌린다(#PRNUM). 재개하면 `.github/workflows/ios.yml`의 `pull_request` 주석을 푼다. 필수 검사가 아니라 병합에 영향 없음
 - [ ] Apple Developer 팀에서 Bundle ID `com.flexable.app` 확인 → App Store Connect에 앱 등록(한국어, 이름 텅장관리)
 - [ ] EAS production 환경 `EXPO_PUBLIC_API_URL`이 운영 HTTPS 주소인지 확인 → `npx eas-cli@latest build --platform ios --profile production`(첫 빌드에서 팀·인증서 선택) → `eas submit`으로 TestFlight
 - [ ] TestFlight 실기기 확인(ios-release.md "TestFlight 확인" 목록: 가입·예산·기록·분석·PDF·알림·AI 메이트 동의·계정 삭제, Android 전용 기능이 안 보이는지)
