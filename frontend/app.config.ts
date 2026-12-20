@@ -18,7 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     android: {
       ...base.android,
       package: AI_PREVIEW ? "com.flexable.app.aipreview" : base.android?.package,
-      runtimeVersion: AI_PREVIEW ? "3.1.0-ai-preview" : "3.1.0",
+      runtimeVersion: AI_PREVIEW ? "3.1.0-ai-preview" : "3.1.0.34",
     },
     plugins: (base.plugins ?? []).map((p) =>
       Array.isArray(p) && p[0] === "react-native-google-mobile-ads" ? [p[0], { ...p[1], androidAppId: TEST_ADMOB_APP_ID }] : p,

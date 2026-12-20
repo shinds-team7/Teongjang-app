@@ -1,6 +1,7 @@
 /// <reference types="node" />
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { getConfig } from "expo/config";
+import { readFileSync, writeFileSync } from "node:fs";
 import { closeGift, rows, start } from "./helpers";
 import { session } from "./ui-ux-fixtures";
 
@@ -157,17 +158,14 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
   await page.getByLabel("확인을 위해 '삭제'를 입력해 주세요", { exact: true }).fill("삭제");
   await wipe.click();
   await page.getByRole("button", { name: "모두 지우기", exact: true }).click();
-  await expect(page).toHaveURL(/8081\/$/);
+  await expect(page).toHaveURL("/");
   await expect(page.getByRole("button", { name: "고정지출·저축까지 설정하기", exact: true })).toBeVisible();
   expect(await rows(page, "transactions")).toHaveLength(0);
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
 });
 
-test("a backup file restores every record after wiping, and a wrong password is refused", async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(180000);
+async function recordAndOpenBackup(page: Page) {
   await start(page);
   await page.getByLabel("생활비 잔액 (원)", { exact: true }).fill("1000000");
   for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "다음", exact: true }).click();
@@ -180,40 +178,25 @@ test("a backup file restores every record after wiping, and a wrong password is 
   await page.getByLabel("어디에 썼나요?", { exact: true }).fill("백업 커피");
   await page.getByRole("button", { name: SAVE }).click();
   await expect(page).toHaveURL(/\/home$/);
-
   await page.getByRole("tab", { name: "마이", exact: true }).click();
   await page.getByRole("button", { name: /^백업·복원/ }).click();
   await expect(page).toHaveURL(/\/backup$/);
-  const password = "backup test pass";
-  await page.getByLabel("백업 암호 (10자 이상)", { exact: true }).fill(password);
-  await page.getByLabel("암호 확인 (새 백업을 만들 때만)", { exact: true }).fill("different pass");
-  await expect(page.getByRole("button", { name: "백업 파일 만들기", exact: true })).toBeDisabled();
-  await page.getByLabel("암호 확인 (새 백업을 만들 때만)", { exact: true }).fill(password);
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 60000 }),
-    page.getByRole("button", { name: "백업 파일 만들기", exact: true }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/^teongjang-backup-\d{4}-\d{2}-\d{2}\.tjl$/);
-  const file = testInfo.outputPath("backup.tjl");
-  await download.saveAs(file);
-  await expect(page.getByText(/거래 1건과 설정을 백업했어요/)).toBeVisible({ timeout: 60000 });
+  await expect(page.getByText("아직 없어요", { exact: true })).toBeVisible();
+}
 
-  // Wipe, then restore from the start screen of the empty device.
+async function wipeAndPick(page: Page, file: string) {
   await page.goto("/account/delete");
   await page.getByLabel("확인을 위해 '삭제'를 입력해 주세요", { exact: true }).fill("삭제");
   await page.getByRole("button", { name: "모든 기록 지우기", exact: true }).click();
   await page.getByRole("button", { name: "모두 지우기", exact: true }).click();
   await expect(page.getByRole("button", { name: "고정지출·저축까지 설정하기", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "백업 파일로 복원하기", exact: true }).click();
-  await page.getByLabel("백업 암호 (10자 이상)", { exact: true }).fill("wrong password");
-  let chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "백업 파일로 복원", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "백업 파일 불러오기", exact: true }).click();
   await (await chooser).setFiles(file);
-  await expect(page.getByText("암호가 맞지 않거나 파일이 손상됐어요", { exact: true })).toBeVisible({ timeout: 60000 });
-  await page.getByLabel("백업 암호 (10자 이상)", { exact: true }).fill(password);
-  chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "백업 파일로 복원", exact: true }).click();
-  await (await chooser).setFiles(file);
+}
+
+async function restoreAndCheck(page: Page) {
   await expect(page.getByText("백업 파일의 기록으로 이 기기의 기록 전체를 바꿔요. 지금 기록은 사라져요.", { exact: true })).toBeVisible({ timeout: 60000 });
   // The empty device is compared with the file (0 vs 1 transaction) and nothing newer would be lost.
   await expect(page.getByText("0건", { exact: true })).toBeVisible();
@@ -223,6 +206,71 @@ test("a backup file restores every record after wiping, and a wrong password is 
   await expect(page).toHaveURL(/\/home$/);
   await page.getByRole("tab", { name: "내역", exact: true }).click();
   await expect(page.getByText("백업 커피", { exact: true }).first()).toBeVisible();
+}
+
+test("a backup without a password asks once, saves at once and restores without a password", async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  await recordAndOpenBackup(page);
+  await expect(page.getByLabel("암호 (10자 이상)", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "지금 백업하기", exact: true }).click();
+  await expect(page.getByText("백업 파일을 가진 사람은 가계부 내용을 확인할 수 있어요.", { exact: true })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 30000 }),
+    page.getByRole("button", { name: "계속", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^teongjang-backup-\d{4}-\d{2}-\d{2}\.tjl$/);
+  const file = testInfo.outputPath("backup.tjl");
+  await download.saveAs(file);
+  await expect(page.getByText(/거래 1건과 설정을 백업했어요/)).toBeVisible({ timeout: 30000 });
+  expect(readFileSync(file).subarray(0, 4).toString()).toBe("TJP1");
+  // The notice comes only the first time.
+  const [again] = await Promise.all([
+    page.waitForEvent("download", { timeout: 30000 }),
+    page.getByRole("button", { name: "지금 백업하기", exact: true }).click(),
+  ]);
+  expect(again.suggestedFilename()).toMatch(/\.tjl$/);
+
+  await wipeAndPick(page, file);
+  await restoreAndCheck(page);
+});
+
+test("a backup with a password is encrypted, and a wrong password is refused", async ({ page }, testInfo) => {
+  test.setTimeout(180000);
+  await recordAndOpenBackup(page);
+  const password = "backup test pass";
+  await page.getByRole("switch", { name: "백업 파일 암호" }).click();
+  await page.getByLabel("암호 (10자 이상)", { exact: true }).fill(password);
+  await page.getByLabel("암호 확인", { exact: true }).fill("different pass");
+  await expect(page.getByRole("button", { name: "암호 켜기", exact: true })).toBeDisabled();
+  await page.getByLabel("암호 확인", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "암호 켜기", exact: true }).click();
+  await expect(page.getByRole("switch", { name: "백업 파일 암호" })).toHaveAttribute("aria-checked", "true");
+  const [download] = await Promise.all([
+    page.waitForEvent("download", { timeout: 60000 }),
+    page.getByRole("button", { name: "지금 백업하기", exact: true }).click(),
+  ]);
+  const file = testInfo.outputPath("backup.tjl");
+  await download.saveAs(file);
+  await expect(page.getByText(/거래 1건과 설정을 백업했어요/)).toBeVisible({ timeout: 60000 });
+  expect(readFileSync(file).subarray(0, 4).toString()).toBe("TJL3");
+
+  await wipeAndPick(page, file);
+  await page.getByLabel("백업 암호", { exact: true }).fill("wrong password");
+  await page.getByRole("button", { name: "열기", exact: true }).click();
+  await expect(page.getByText("암호가 맞지 않거나 파일이 손상됐어요", { exact: true })).toBeVisible({ timeout: 60000 });
+  await page.getByLabel("백업 암호", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "열기", exact: true }).click();
+  await restoreAndCheck(page);
+});
+
+test("a file that is not a backup is refused", async ({ page }, testInfo) => {
+  await recordAndOpenBackup(page);
+  const file = testInfo.outputPath("notes.tjl");
+  writeFileSync(file, "this is not a backup file, just some text to pick by mistake");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "백업 파일 불러오기", exact: true }).click();
+  await (await chooser).setFiles(file);
+  await expect(page.getByText("텅장관리 백업 파일이 아니에요. 파일을 확인해 주세요", { exact: true })).toBeVisible();
 });
 
 test("AI 메이트, voice input and the statement PDF say they are being updated", async ({ page }) => {

@@ -1,93 +1,108 @@
 import { colors } from "@/theme";
-import { getRandomBytesAsync } from "expo-crypto";
-import * as DocumentPicker from "expo-document-picker";
-import { Directory, File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, View } from "react-native";
-import { Button, ConfirmModal, T } from "@/components/ui";
+import { Button, Card, ConfirmModal, Row, Sheet, SwitchMark, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { exportRows, type Change } from "@/local";
-import { BACKUP_LIMIT, BackupError, backupSummary, checkPassword, countTransactions, restoreLosesRecent, sealBackup, unsealBackup, type BackupSummary } from "@/local/backup";
+import { BackupError, backupSummary, checkPassword, restoreLosesRecent, type BackupSummary } from "@/local/backup";
 import { useSession } from "./Session";
-import { backupReminder, reminderEnabled, backupDetails, enableAutomatic, disableAutomatic, retryAutomatic, changeAutomaticFolder, type BackupDetails } from "./backupSchedule";
+import { backupName, pickBackup, readBackup, saveBackup, type Stage } from "./backupFile";
+import {
+  LAST_BACKUP, automaticFolder, backupDetails, backupPassword, backupReminder, changeAutomaticFolder, disableAutomatic,
+  enableAutomatic, folderLabel, reminderEnabled, retryAutomatic, setBackupPassword, type BackupDetails,
+} from "./backupSchedule";
 import { readStorage, writeStorage } from "./storage";
 import { Field, Page } from "./ui";
+
+/** 암호 없는 백업을 처음 만들 때 한 번만 안내한다 */
+const PLAIN_OK = "flexable.plainBackupOk";
+const PLAIN_NOTICE = "백업 파일을 가진 사람은 가계부 내용을 확인할 수 있어요.";
+
+type Step = Stage | "read" | "restore";
+const STEP_TEXT: Record<Step, string> = {
+  prepare: "기록을 준비하고 있어요",
+  seal: "백업 파일을 만들고 있어요",
+  save: "파일을 저장하고 확인하고 있어요",
+  read: "파일을 확인하고 있어요",
+  restore: "기록을 복원하고 있어요",
+};
 
 function failure(e: unknown, restoring: boolean) {
   if (e instanceof BackupError) {
     if (e.reason === "password") return restoring ? "암호가 맞지 않거나 파일이 손상됐어요" : "암호는 10자 이상 128자 이하로 정해 주세요";
     if (e.reason === "size") return "파일이 너무 커요(최대 32MB)";
+    if (e.reason === "damaged") return "파일이 손상됐어요. 다른 백업 파일을 골라 주세요";
     return "텅장관리 백업 파일이 아니에요. 파일을 확인해 주세요";
   }
-  return restoring ? "파일을 열지 못했어요. 다시 골라 주세요" : "백업 파일을 저장하지 못했어요. 저장 위치와 용량을 확인해 주세요";
+  if ((e as { code?: unknown })?.code === "ERR_BACKUP_NO_SPACE") return "저장 공간이 부족해요. 공간을 비운 뒤 다시 시도해 주세요";
+  return restoring ? "파일을 열지 못했어요. 다시 골라 주세요" : "백업 파일을 저장하지 못했어요. 다른 위치에 저장해 보세요";
 }
 
-async function saveFile(name: string, bytes: Uint8Array) {
-  if (Platform.OS === "web") {
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return;
+/** 금방 끝나는 작업은 단계를 보여 주지 않는다: 작업이 400ms를 넘기면 그때부터 단계 문구를 띄운다 */
+function useDelayed<V>(value: V | null, ms = 400) {
+  const active = value !== null;
+  const [ready, setReady] = useState(false);
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    setReady(false);
   }
-  const dir = await Directory.pickDirectoryAsync();
-  const file = dir.createFile(name, "application/octet-stream");
-  file.write(bytes);
-  const saved = await file.bytes();
-  if (saved.length !== bytes.length || !saved.every((v, i) => bytes[i] === v)) throw new Error("Write failed");
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(() => setReady(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return active && ready ? value : null;
 }
 
-async function readPicked(): Promise<Uint8Array | null> {
-  const picked = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: false });
-  if (picked.canceled) return null;
-  const asset = picked.assets[0];
-  if ((asset.size ?? 0) > BACKUP_LIMIT) throw new BackupError("size");
-  if (asset.file) return new Uint8Array(await asset.file.arrayBuffer());
-  const copy = new File(asset.uri);
-  try {
-    if (copy.size > BACKUP_LIMIT) throw new BackupError("size");
-    return await copy.bytes();
-  } finally {
-    if (copy.uri.startsWith(Paths.cache.uri.replace(/\/$/, "") + "/")) {
-      try {
-        copy.delete();
-      } catch {
-        // OS cache cleanup
-      }
-    }
-  }
+const ANDROID = Platform.OS === "android";
+/** 화면에 보일 설정 상태를 한 번에 읽는다 */
+async function loadState() {
+  const [last, details, folder, password, reminder] = await Promise.all([
+    readStorage(LAST_BACKUP),
+    ANDROID ? backupDetails() : undefined,
+    ANDROID ? automaticFolder() : null,
+    backupPassword(),
+    ANDROID ? reminderEnabled().catch(() => false) : false,
+  ]);
+  return { last: last && Number.isFinite(Date.parse(last)) ? last : null, details, folder, locked: password !== null, reminder };
 }
 
-/** 기록 전체를 암호를 건 파일로 저장하고, 그 파일로 되살린다(서버가 없어 휴대폰을 바꿀 때 유일한 이전 방법). */
+const timeText = (iso: string) => new Date(iso).toLocaleString("ko-KR");
+
+/** 기록 전체를 파일로 저장하고, 그 파일로 되살린다(서버가 없어 휴대폰을 바꿀 때 유일한 이전 방법). */
 export function BackupScreen() {
   const session = useSession();
   const toast = useToast();
-  const [reminder, setReminder] = useState(false);
-  const [details, setDetails] = useState<BackupDetails>();
-  const automatic = details?.status ?? "off";
-  const refreshAutomatic = () => backupDetails().then(setDetails);
+  const android = ANDROID;
   const [lastBackup, setLastBackup] = useState<string | null>(null);
+  const [details, setDetails] = useState<BackupDetails>();
+  const [folder, setFolder] = useState<string | null>(null);
+  const [reminder, setReminder] = useState(false);
+  const [locked, setLocked] = useState<boolean>();
+  const apply = (state: Awaited<ReturnType<typeof loadState>>) => {
+    setLastBackup(state.last);
+    setDetails(state.details);
+    setFolder(state.folder);
+    setLocked(state.locked);
+    setReminder(state.reminder);
+  };
+  const refresh = () => loadState().then(apply);
   useEffect(() => {
-    let active = true;
-    if (Platform.OS === "android") {
-      void reminderEnabled().then(v => { if (active) setReminder(v); }).catch(() => {});
-      void backupDetails().then(v => { if (active) setDetails(v); }).catch(() => {});
-    }
-    void readStorage("flexable.lastBackup").then(value => {
-      if (active && value && Number.isFinite(Date.parse(value))) setLastBackup(current => current ?? value);
-    }).catch(() => {});
-    return () => { active = false; };
+    let alive = true;
+    void loadState().then((state) => { if (alive) apply(state); }).catch(() => {});
+    return () => { alive = false; };
   }, []);
-  const [password, setPassword] = useState("");
-  const [again, setAgain] = useState("");
+  const automatic = !!details && details.status !== "off";
+
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step | null>(null);
+  const shownStep = useDelayed(step);
   const [message, setMessage] = useState("");
-  const [pending, setPending] = useState<{ rows: Change[]; file: BackupSummary; current: BackupSummary }>();
   const lock = useRef(false);
-  const run = async (action: () => Promise<void>, restoring: boolean) => {
+  /** 한 번에 하나만. 실패·취소 뒤에도 버튼이 다시 눌리게 finally에서 푼다 */
+  const run = async (action: () => Promise<void>, restoring: boolean, onError?: (text: string) => void) => {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
@@ -95,144 +110,234 @@ export function BackupScreen() {
     try {
       await action();
     } catch (e) {
-      setMessage(failure(e, restoring));
+      (onError ?? setMessage)(failure(e, restoring));
     } finally {
       lock.current = false;
       setBusy(false);
+      setStep(null);
     }
   };
-  const backup = () =>
-    run(async () => {
-      const rows = await exportRows();
-      const bytes = await sealBackup(rows, password, getRandomBytesAsync);
-      const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-      await saveFile(`teongjang-backup-${date}.tjl`, bytes);
-      if (Platform.OS === "android") {
-        const savedAt = new Date().toISOString();
-        setLastBackup(savedAt);
-        await writeStorage("flexable.lastBackup", savedAt).catch(() => {});
+
+  // 암호 없는 백업 첫 안내: 확인하면 이어서 한다
+  const [plainNext, setPlainNext] = useState<() => void>();
+  const withPlainNotice = async (next: () => void) => {
+    if (locked || (await readStorage(PLAIN_OK))) return next();
+    setPlainNext(() => next);
+  };
+
+  const backupNow = () => withPlainNotice(() => run(async () => {
+    const saved = await saveBackup(backupName(), setStep);
+    if (!saved) return;
+    setMessage(`거래 ${saved.transactions.toLocaleString("ko-KR")}건과 설정을 백업했어요.`);
+    await refresh();
+  }, false));
+
+  const toggleAutomatic = () => automatic
+    ? run(async () => { await disableAutomatic(); await refresh(); }, false)
+    : withPlainNotice(() => run(async () => {
+      try {
+        if (await enableAutomatic()) setMessage("자동 백업을 켰어요.");
+      } finally {
+        await refresh();
       }
-      setPassword("");
-      setAgain("");
-      setMessage(`거래 ${countTransactions(rows).toLocaleString("ko-KR")}건과 설정을 백업했어요. 새 기기에서 같은 암호로 복원할 수 있어요.`);
-    }, false);
-  const pick = () =>
-    run(async () => {
-      const bytes = await readPicked();
-      if (!bytes) return;
-      const rows = await unsealBackup(bytes, password);
-      setPending({ rows, file: backupSummary(rows), current: backupSummary(await exportRows()) });
-    }, true);
-  const restore = () =>
-    run(async () => {
-      const rows = pending!.rows;
-      setPending(undefined);
-      await session.restore(rows);
-      setPassword("");
-      toast("백업 파일로 복원했어요");
-      router.replace("/");
-    }, true);
-  const valid = checkPassword(password);
+    }, false));
+
+  // 백업 파일 암호
+  const [passwordSheet, setPasswordSheet] = useState(false);
+  const [confirmPlain, setConfirmPlain] = useState(false);
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [pwError, setPwError] = useState("");
+  const closePasswordSheet = () => { setPasswordSheet(false); setPw(""); setPw2(""); setPwError(""); };
+
+  // 불러오기
+  const [pending, setPending] = useState<{ rows: Change[]; file: BackupSummary; current: BackupSummary }>();
+  const [lockedFile, setLockedFile] = useState<Uint8Array>();
+  const [openPw, setOpenPw] = useState("");
+  const [openError, setOpenError] = useState("");
+  const compare = async (rows: Change[]) =>
+    setPending({ rows, file: backupSummary(rows), current: backupSummary(await exportRows()) });
+  const pick = () => run(async () => {
+    const bytes = await pickBackup();
+    if (!bytes) return;
+    setStep("read");
+    try {
+      await compare(await readBackup(bytes));
+    } catch (e) {
+      if (e instanceof BackupError && e.reason === "password") {
+        setLockedFile(bytes);
+        return;
+      }
+      throw e;
+    }
+  }, true);
+  const openLocked = () => run(async () => {
+    setStep("read");
+    const rows = await readBackup(lockedFile!, openPw);
+    setLockedFile(undefined);
+    setOpenPw("");
+    setOpenError("");
+    await compare(rows);
+  }, true, setOpenError);
+  const restore = () => run(async () => {
+    const rows = pending!.rows;
+    setPending(undefined);
+    setStep("restore");
+    await session.restore(rows);
+    toast("백업 파일로 복원했어요");
+    router.replace("/");
+  }, true);
+
   return (
     <Page title="백업·복원">
-      {Platform.OS === "android" && (
-        <T>{lastBackup ? "이 기기에서 마지막으로 백업한 시각 " + new Date(lastBackup).toLocaleString("ko-KR") : "이 기기에서 만든 백업 기록이 없어요."}</T>
+      <View style={{ gap: 4 }}>
+        <T size={14} color={colors.textSub}>마지막 백업</T>
+        <T size={18} weight="700">{lastBackup ? timeText(lastBackup) : "아직 없어요"}</T>
+      </View>
+      <Button label="지금 백업하기" disabled={busy || locked === undefined} onPress={() => void backupNow()} />
+      {(!!shownStep || !!message) && (
+        <T size={14} color={shownStep ? colors.textSub : colors.text} accessibilityLiveRegion="polite">
+          {shownStep ? STEP_TEXT[shownStep] : message}
+        </T>
       )}
-      <T>
-        기록은 이 기기에만 저장돼요. 휴대폰을 바꾸거나 앱을 지우기 전에 백업해 주세요. 암호를 잊으면 복원할 수 없어요.
-      </T>
-      <Field
-        label="백업 암호 (10자 이상)"
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        maxLength={128}
-        value={password}
-        onChangeText={setPassword}
-        editable={!busy}
-      />
-      <Field
-        label="암호 확인 (새 백업을 만들 때만)"
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        maxLength={128}
-        value={again}
-        onChangeText={setAgain}
-        editable={!busy}
-      />
-      <Button
-        label={busy ? "처리 중이에요" : "백업 파일 만들기"}
-        disabled={busy || !valid || password !== again}
-        onPress={backup}
-      />
-      <Button label="백업 파일로 복원" variant="neutral" disabled={busy || !valid} onPress={pick} />
-      <T size={13} accessibilityLiveRegion="polite">
-        {message}
-      </T>
-      {Platform.OS === "android" && <>
-        <Button variant="soft" disabled={busy} label={reminder ? "주간 백업 알림 끄기" : "주간 백업 알림 켜기"}
-          onPress={() => run(async () => {
-            const enabled = await backupReminder(!reminder);
-            setReminder(enabled);
-            if (!reminder && !enabled) setMessage("알림 권한을 허용해 주세요.");
-          }, false)} />
-        <T weight="700">선택한 폴더에 주간 자동 백업</T>
-        {/* 켜기 전에만 무엇을 보관하는지 알린다. 켠 뒤에는 상태만 보인다 */}
-        {(!details || details.status === "off") && (
-          <T>7일마다 앱을 열 때 고른 폴더에 새 백업을 만들고 최근 3개만 남겨요. 암호와 폴더 위치는 이 기기 보안 저장소에 보관해요. 휴대폰을 잃어버려도 열 수 있게 클라우드 드라이브 같은 폴더를 골라 주세요.</T>
+
+      <Card style={{ padding: 0, overflow: "hidden" }}>
+        {android && (
+          <Row
+            first
+            label="자동 백업"
+            caption={automatic ? (details!.lastSuccess ? "7일마다 · 최근 3개 보관" : "아직 저장한 파일이 없어요") : undefined}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: automatic, disabled: busy || !details }}
+            aria-checked={automatic}
+            disabled={busy || !details || locked === undefined}
+            right={<SwitchMark on={automatic} />}
+            onPress={() => void toggleAutomatic()}
+          />
         )}
-        {details && details.status !== "off" && (
-          <T>{details.lastSuccess
-            ? "마지막 자동 백업 " + new Date(details.lastSuccess).toLocaleString("ko-KR")
-            : "아직 성공한 자동 백업이 없어요."}</T>
-        )}
-        {details?.status === "failed" && <>
-          <T accessibilityRole="alert" color={colors.danger}>
-            {details.folderMissing
-              ? "백업 폴더에 접근할 수 없어요. 폴더가 지워졌거나 접근 권한이 사라졌을 수 있어요. 폴더를 다시 선택해 주세요."
-              : `자동 백업을 ${details.failures}번 연속 저장하지 못했어요. 6시간이 지난 뒤 앱을 열 때 다시 시도해요.`}
-            {details.failedAt ? ` (마지막 실패 ${new Date(details.failedAt).toLocaleString("ko-KR")})` : ""}
-          </T>
-          {!details.folderMissing && <Button variant="soft" label="지금 다시 시도" disabled={busy}
+        {android && automatic && (
+          <Row
+            label="백업 폴더"
+            value={(folder && folderLabel(folder)) || "선택한 폴더"}
+            disabled={busy}
             onPress={() => run(async () => {
               try {
-                await retryAutomatic();
-                setLastBackup(await readStorage("flexable.lastBackup"));
-                setMessage("자동 백업 파일을 저장하고 확인했어요.");
+                if (await changeAutomaticFolder()) setMessage("새 폴더에 저장했어요.");
               } finally {
-                await refreshAutomatic();
+                await refresh();
               }
-            }, false)} />}
-          <Button variant={details.folderMissing ? "primary" : "soft"} label="폴더 다시 선택" disabled={busy}
+            }, false)}
+          />
+        )}
+        {android && details?.status === "failed" && (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 10 }}>
+            <T accessibilityRole="alert" color={colors.danger}>
+              {details.folderMissing
+                ? "백업 폴더에 접근할 수 없어요. 백업 폴더를 다시 선택해 주세요."
+                : `자동 백업을 저장하지 못했어요${details.failedAt ? ` (${timeText(new Date(details.failedAt).toISOString())})` : ""}.`}
+            </T>
+            {!details.folderMissing && (
+              <Button variant="soft" label="다시 시도" disabled={busy} onPress={() => run(async () => {
+                try {
+                  await retryAutomatic();
+                  setMessage("자동 백업을 저장했어요.");
+                } finally {
+                  await refresh();
+                }
+              }, false)} />
+            )}
+          </View>
+        )}
+        {android && !automatic && (
+          <Row
+            label="주간 백업 알림"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: reminder, disabled: busy }}
+            aria-checked={reminder}
+            disabled={busy}
+            right={<SwitchMark on={reminder} />}
             onPress={() => run(async () => {
-              try {
-                await changeAutomaticFolder();
-                setLastBackup(await readStorage("flexable.lastBackup"));
-                setMessage("새 폴더에 저장하고 확인했어요.");
-              } finally {
-                await refreshAutomatic();
-              }
-            }, false)} />
-        </>}
-        {automatic === "off" ? <Button label="동의하고 암호 저장 · 백업 폴더 선택" variant="soft"
-          disabled={busy || !valid || password !== again} onPress={() => run(async () => {
-            await enableAutomatic(password);
-            await refreshAutomatic();
-            setLastBackup(await readStorage("flexable.lastBackup"));
-            setPassword(""); setAgain("");
-            setMessage("첫 파일을 확인했어요. 주간 자동 백업이 켜졌어요.");
-          }, false)} /> : <Button variant="soft" label="자동 백업 끄고 저장된 암호 삭제" disabled={busy}
-            onPress={() => run(async () => { await disableAutomatic(); await refreshAutomatic(); }, false)} />}
-      </>}
+              const enabled = await backupReminder(!reminder);
+              setReminder(enabled);
+              if (!reminder && !enabled) setMessage("알림 권한을 허용해 주세요.");
+            }, false)}
+          />
+        )}
+        <Row
+          first={!android}
+          label="백업 파일 암호"
+          accessibilityRole="switch"
+          accessibilityState={{ checked: !!locked, disabled: busy || locked === undefined }}
+          aria-checked={!!locked}
+          disabled={busy || locked === undefined}
+          right={<SwitchMark on={!!locked} />}
+          onPress={() => (locked ? setConfirmPlain(true) : setPasswordSheet(true))}
+        />
+      </Card>
+
+      <Button label="백업 파일 불러오기" variant="neutral" disabled={busy} onPress={pick} />
+
+      <ConfirmModal
+        visible={!!plainNext}
+        title="암호 없이 백업할까요?"
+        message={PLAIN_NOTICE}
+        confirmLabel="계속"
+        onCancel={() => setPlainNext(undefined)}
+        onConfirm={() => {
+          const next = plainNext;
+          setPlainNext(undefined);
+          void writeStorage(PLAIN_OK, "1").catch(() => {});
+          next?.();
+        }}
+      />
+      <ConfirmModal
+        visible={confirmPlain}
+        title="백업 파일 암호를 끌까요?"
+        message={`다음 백업부터 암호 없이 저장해요. ${PLAIN_NOTICE}`}
+        confirmLabel="끄기"
+        onCancel={() => setConfirmPlain(false)}
+        onConfirm={() => {
+          setConfirmPlain(false);
+          void run(async () => {
+            await setBackupPassword(null);
+            await writeStorage(PLAIN_OK, "1").catch(() => {});
+            await refresh();
+          }, false);
+        }}
+      />
+      <Sheet visible={passwordSheet} onClose={closePasswordSheet} title="백업 파일 암호">
+        <View style={{ gap: 14 }}>
+          <Field label="암호 (10자 이상)" secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={128}
+            value={pw} onChangeText={setPw} editable={!busy} />
+          <Field label="암호 확인" secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={128}
+            value={pw2} onChangeText={setPw2} editable={!busy} />
+          <T size={13} color={colors.textSub}>암호를 잊으면 이 암호로 만든 백업 파일을 열 수 없어요. 암호는 이 기기 보안 저장소에 보관해요.</T>
+          {!!pwError && <T size={13} color={colors.danger} accessibilityRole="alert">{pwError}</T>}
+          <Button label="암호 켜기" disabled={busy || !checkPassword(pw) || pw !== pw2}
+            onPress={() => run(async () => {
+              await setBackupPassword(pw);
+              closePasswordSheet();
+              await refresh();
+            }, false, setPwError)} />
+        </View>
+      </Sheet>
+      <Sheet visible={!!lockedFile} onClose={() => { setLockedFile(undefined); setOpenPw(""); setOpenError(""); }} title="암호가 걸린 백업 파일">
+        <View style={{ gap: 14 }}>
+          <Field label="백업 암호" secureTextEntry autoCapitalize="none" autoCorrect={false} maxLength={128}
+            value={openPw} onChangeText={setOpenPw} editable={!busy} />
+          {!!shownStep && lockedFile && <T size={13} color={colors.textSub}>{STEP_TEXT[shownStep]}</T>}
+          {!!openError && <T size={13} color={colors.danger} accessibilityRole="alert">{openError}</T>}
+          <Button label="열기" disabled={busy || !openPw} onPress={openLocked} />
+        </View>
+      </Sheet>
       <ConfirmModal
         visible={!!pending}
         title="이 기기의 기록을 바꿀까요?"
         message={pending ? <RestoreCompare {...pending} busy={busy} backupFirst={() => run(async () => {
-          const rows = await exportRows();
-          const date = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-          await saveFile(`teongjang-backup-${date}-before-restore.tjl`, await sealBackup(rows, password, getRandomBytesAsync));
-          setMessage(`복원 전에 지금 기록(거래 ${countTransactions(rows).toLocaleString("ko-KR")}건)을 이 백업과 같은 암호로 저장했어요.`);
+          const saved = await saveBackup(backupName("-before-restore"), setStep);
+          if (!saved) return;
+          setMessage(`복원 전에 지금 기록(거래 ${saved.transactions.toLocaleString("ko-KR")}건)을 저장했어요.`);
+          await refresh();
         }, false)} /> : ""}
         confirmLabel="바꾸고 복원"
         onCancel={() => setPending(undefined)}
