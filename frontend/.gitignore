@@ -45,3 +45,6 @@ yarn-error.*
 /playwright-report/
 
 /dist-android/
+
+# EAS local signing credentials (keystore lives outside the repo)
+credentials.json
