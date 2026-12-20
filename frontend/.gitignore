@@ -45,3 +45,6 @@ yarn-error.*
 /playwright-report/
 
 /dist-android/
+
+# Gradle output of local Expo modules
+/modules/*/android/build/
