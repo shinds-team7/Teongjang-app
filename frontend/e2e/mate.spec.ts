@@ -74,6 +74,7 @@ test("AI 메이트 (fake model): a downloadable model offers 준비하기, not '
   await expect(page).toHaveURL(/\/home$/);
   await openMate(page);
   await expect(page.getByText("22MB 받음")).toBeVisible();
+  await expect(page.getByRole("button", { name: "상태 확인" })).toBeVisible();
   await page.evaluate(() => {
     const now = Date.now;
     Date.now = () => now() + 61000;

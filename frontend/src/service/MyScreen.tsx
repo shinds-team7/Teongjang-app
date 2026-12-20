@@ -30,7 +30,7 @@ import { readStorage } from "./storage";
 import { usePaymentImportState } from "./paymentNotifications/usePaymentImport";
 import { addSampleLedger } from "./mate/sampleLedger";
 import { seoulDate } from "./ui";
-import { AI_PREVIEW } from "./variant";
+import { AI_PREVIEW, AI_TEST_VERSION } from "./variant";
 /**
  * 앱 버전. 개발자 빌드(preview·development 채널)에서만 3초 안에 7번 누르면 숨은 개발자용 알림 원문 확인으로 간다.
  * 운영 앱에서는 눌러도 아무 일도 없다.
@@ -39,7 +39,7 @@ function VersionText() {
   const taps = useRef<number[]>([]);
   const label = (
     <T size={13} color={colors.textMuted}>
-      앱 버전 {APP_VERSION}
+      앱 버전 {APP_VERSION}{AI_TEST_VERSION ? "\n" + AI_TEST_VERSION : ""}
     </T>
   );
   if (!devToolsAvailable()) return label;

@@ -25,7 +25,7 @@ import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
 import { readStorage, writeStorage } from "../storage";
 import type { Category, Today } from "../types";
-import { AI_TEST_BUILD } from "../variant";
+import { AI_TEST_BUILD, AI_TEST_VERSION } from "../variant";
 import { seoulDate } from "../ui";
 import type { Card } from "./answer";
 import { runTurn } from "./engine";
@@ -85,8 +85,9 @@ export function MateScreen() {
           {ask ? "AI 메이트는 만 18세 이상만 사용할 수 있어요" : copy.title}
         </T>
         {!ask && copy.body ? <T color={colors.textSub} style={{ textAlign: "center" }}>{copy.body}</T> : null}
-        {!ask && (ready.kind === "checking" || (ready.kind === "downloading" && !action)) ? <ActivityIndicator color={colors.brand} /> : null}
-        {AI_TEST_BUILD && ready.kind === "downloading" && action ? (
+        {AI_TEST_VERSION ? <T size={12} color={colors.textSub} style={{ textAlign: "center" }} selectable>{AI_TEST_VERSION}</T> : null}
+        {!ask && ready.kind === "checking" ? <ActivityIndicator color={colors.brand} /> : null}
+        {AI_TEST_BUILD && ready.kind === "downloading" ? (
           <T size={12} color={colors.textSub} style={{ textAlign: "center" }} accessibilityLiveRegion="polite">
             {ready.source === "system" ? "기기에서 진행 중" : ready.source === "started" ? "시작 신호 받음" : "시작 신호 대기"}
             {ready.bytes > 0 ? ' · ' + ready.bytes + 'B' : ''}

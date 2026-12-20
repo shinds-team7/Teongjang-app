@@ -115,3 +115,21 @@ test("progress takes priority over stale manual status, and resets the waiting i
   await tick();
   close();
 });
+test("a fresh download immediately offers a status check with no progress event", () => {
+  const r = loadTs("service/mate/readiness.ts");
+  const copy = r.readinessText({kind: "downloading", source: "requested", bytes: 0});
+  assert.equal(copy.action, "상태 확인");
+  assert.equal(copy.title, "다운로드를 기다리고 있어요");
+});
+
+test("only internal builds show the running OTA, never the pending update", () => {
+  function label(appVariant, isEmbeddedLaunch = false) {
+    return loadTs("service/variant.ts", {
+      "expo-constants": { __esModule: true, default: { expoConfig: { extra: { appVariant } } } },
+      "expo-updates": { runtimeVersion: "3.1.0.34", isEmbeddedLaunch, updateId: "01a294da-68be-741d-b61b-d67ac99fa8f8" },
+    }).AI_TEST_VERSION;
+  }
+  assert.equal(label("ai-internal"), "빌드 34 · OTA 01a294da");
+  assert.equal(label("ai-internal", true), "빌드 34 · 기본 내장본");
+  assert.equal(label(undefined), "");
+});

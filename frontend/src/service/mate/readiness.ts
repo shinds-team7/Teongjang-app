@@ -68,7 +68,11 @@ export function readinessText(r: Readiness): { title: string; body?: string; act
           action: "상태 확인",
         };
       }
-      return { title: "AI 메이트 준비 중", body: r.bytes > 0 ? `${mb(r.bytes)} 받음` : undefined };
+      return {
+        title: r.bytes > 0 ? "AI 모델을 받고 있어요" : "다운로드를 기다리고 있어요",
+        body: r.bytes > 0 ? mb(r.bytes) + " 받음" : "이 창을 닫고 가계부를 사용해도 돼요.",
+        action: "상태 확인",
+      };
     case "unsupported":
       return { title: "이 기기에서는 AI 메이트를 지원하지 않아요" };
     case "missing":
