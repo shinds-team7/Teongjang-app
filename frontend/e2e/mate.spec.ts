@@ -5,11 +5,11 @@
 import { test, expect, type Page } from "@playwright/test";
 import { closeGift, onboard, rows } from "./helpers";
 
-type FakeOptions = { status?: string; intents?: Record<string, unknown> };
+type FakeOptions = { status?: string; intents?: Record<string, unknown>; comment?: string };
 
-async function fakeNano(page: Page, { status = "AVAILABLE", intents = {} }: FakeOptions) {
+async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, comment = "천천히 써 봐요." }: FakeOptions) {
   await page.addInitScript(
-    ({ status, intents }) => {
+    ({ status, intents, comment }) => {
       (globalThis as Record<string, unknown>).__flexableE2ENano = {
         present: true,
         status: async () => status,
@@ -17,15 +17,14 @@ async function fakeNano(page: Page, { status = "AVAILABLE", intents = {} }: Fake
         release: async () => {},
         async generate(input: { system: string; prompt: string; onChunk?: (t: string) => void }) {
           if (input.system.includes("입력 해석기")) return JSON.stringify(intents[input.prompt] ?? { intent: "OTHER" });
-          // Re-wording: repeat the first fact as is (a real model writes its own sentence).
-          const fact = input.prompt.split("\n").find((l) => l.startsWith("- "))?.slice(2) ?? "";
-          input.onChunk?.(fact);
-          return fact;
+          // The comment after the app's sentence (a real model writes its own).
+          input.onChunk?.(comment);
+          return comment;
         },
       };
       localStorage.setItem("chatbot.mate", "ANALYST");
     },
-    { status, intents },
+    { status, intents, comment },
   );
 }
 
@@ -81,12 +80,23 @@ test("AI 메이트 (fake model): two records become two cards and nothing is sav
   expect(await rows(page, "transactions")).toHaveLength(1);
 });
 
-test("AI 메이트 (fake model): today's budget comes from the ledger", async ({ page }) => {
+test("AI 메이트 (fake model): today's budget comes from the ledger, the comment has no numbers", async ({ page }) => {
   const text = "오늘 얼마까지 써도 돼?";
   await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } } });
   await onboard(page);
   await closeGift(page);
   await openMate(page);
   await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
-  await expect(page.getByText(/^오늘 쓸 수 있는 돈 [\d,]+원$/)).toBeVisible();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.\n천천히 써 봐요\.$/)).toBeVisible();
+});
+
+test("AI 메이트 (fake model): a comment with numbers is dropped and only the app's sentence shows", async ({ page }) => {
+  const text = "오늘 얼마까지 써도 돼?";
+  await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } }, comment: "오늘 999,999원 남았어요." });
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.$/)).toBeVisible();
+  await expect(page.getByText(/999,999/)).toHaveCount(0);
 });

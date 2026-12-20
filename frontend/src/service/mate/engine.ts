@@ -1,9 +1,9 @@
-// One AI 메이트 turn: intent (Nano) → validated action → ledger answer → optional re-wording (Nano).
+// One AI 메이트 turn: intent (Nano) → validated action → ledger answer (app sentence + card) → optional number-free comment (Nano).
 // Nothing here writes to the ledger: proposals come back as cards the user confirms on screen.
 import type { MateId } from "../chatbot/model";
 import { answer, type Answer, type Data } from "./answer";
 import { intentSystem, parseModelJson, resolve, type Action, type Ctx } from "./intent";
-import { acceptReply, narratePrompt, narrateSystem } from "./narrate";
+import { acceptComment, narratePrompt, narrateSystem, withComment } from "./narrate";
 import { NanoError, type Nano } from "./nanoTypes";
 
 export const MAX_QUESTION = 300;
@@ -31,6 +31,8 @@ export async function runTurn(args: {
   if (signal.aborted) throw new NanoError("CANCELLED");
   if (!result.facts?.length) return { action, answer: result, reply: result.text };
   let reply = result.text;
+  // The app's sentence (with the numbers) shows right away; the comment streams after it only while it passes.
+  args.onChunk?.(result.text);
   try {
     let sofar = "";
     const raw = await nano.generate({
@@ -38,16 +40,16 @@ export async function runTurn(args: {
       prompt: narratePrompt(text, result.facts),
       temperature: 0.3,
       topK: 8,
-      maxOutputTokens: 200,
+      maxOutputTokens: 120,
       signal,
       onChunk: (chunk) => {
         sofar += chunk;
-        args.onChunk?.(sofar);
+        args.onChunk?.(withComment(result.text, acceptComment(sofar, result.direction)));
       },
     });
-    reply = acceptReply(raw, result.facts, result.text);
+    reply = withComment(result.text, acceptComment(raw, result.direction));
   } catch (e) {
-    // The numbers are already on the card; a failed re-wording only keeps the app's sentence.
+    // The numbers are already in the app's sentence and card; a failed comment is simply left out.
     if (signal.aborted || (e instanceof NanoError && e.code === "CANCELLED")) throw e;
   }
   return { action, answer: result, reply };

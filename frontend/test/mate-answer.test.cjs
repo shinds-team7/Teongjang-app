@@ -58,7 +58,7 @@ test("no-record days are never called no-spend days", async () => {
   const { data, spend } = await setup();
   await spend("2026-12-02", 30000, "점심");
   const a = plain(await answer({ kind: "spending", focus: "norecord", from: "2026-12-01", to: "2026-12-20", label: "이번 달" }, data, "2026-12-20"));
-  assert.match(a.text, /기록이 없는 날은 19일이에요/);
+  assert.equal(a.text, "이번 달에는 지출 기록이 없는 날이 19일이에요.");
   assert.doesNotMatch(a.text + a.facts.join(" "), /무지출/);
 });
 
@@ -108,14 +108,84 @@ test("simulation uses the ledger's calculator and changes nothing in the ledger"
   assert.match(later.text, /다음 수입일/);
 });
 
-test("narration keeps only sentences whose numbers are all in the facts", () => {
-  const facts = ["오늘 쓸 수 있는 돈 38,000원", "오늘 하루 예산 50,000원"];
-  assert.equal(n.acceptReply("오늘은 **38,000원**까지 쓸 수 있어요.", facts, "F"), "오늘은 **38,000원**까지 쓸 수 있어요.");
-  assert.equal(n.acceptReply("오늘은 40,000원까지 쓸 수 있어요.", facts, "F"), "F");
-  assert.equal(n.acceptReply("지출을 기록했어요. 38,000원", facts, "F"), "F");
-  assert.equal(n.acceptReply("계좌 연결로 확인했어요", facts, "F"), "F");
-  assert.equal(n.acceptReply("", facts, "F"), "F");
-  assert.equal(n.acceptReply("- 오늘 38,000원 🙂", facts, "F"), "오늘 38,000원");
+// 12-23(수) ~ 12-27(일): 5 days before the next payday (12-25 is a holiday → payday 12-28). Balance 100,000
+// entered at 09:00, no fixed costs, plans, savings or card bills, even split unless said otherwise.
+async function spendToday(amount, { today = "2026-12-23", spent = 0, plan, fixed = [], preset } = {}) {
+  const env = await setup(today);
+  env.clock.now = Date.parse(today + "T09:00:00+09:00");
+  await env.api("/budget/settings", { method: "PUT", body: { ...settings, balance: 100000, fixedExpenses: fixed } });
+  if (preset) await env.api("/budget/day-weights", { method: "PUT", body: { preset } });
+  env.clock.now = Date.parse(today + "T12:00:00+09:00");
+  if (spent) await env.spend(today, spent, "점심");
+  if (plan) {
+    const cat = env.id("여가");
+    await env.api("/scheduled-expenses", { method: "POST", body: { title: "약속", amount: plan.amount, categoryId: cat, date: plan.date } });
+  }
+  await env.api("/budget/today"); // the home's normal read, which records today's daily budget once
+  const snapshot = JSON.stringify(await env.store.snapshot());
+  const a = plain(await answer({ kind: "simulate", mode: "spend", amount, date: today }, env.data, today));
+  assert.equal(JSON.stringify(await env.store.snapshot()), snapshot, "ledger, budget history and plans unchanged");
+  return { a, today: await env.api("/budget/today") };
+}
+const tomorrowRow = (a) => a.card.rows.find((r) => r.label === "내일 하루 예산");
+
+test("spending today: tomorrow is recomputed from what is left after today's spending", async () => {
+  const { a, today } = await spendToday(40000);
+  assert.equal(today.dailyBudget, 20000);
+  assert.deepEqual(a.card.rows[0], { label: "오늘 쓸 수 있는 돈", before: 20000, after: -20000 });
+  // before: 100,000 over 4 days from tomorrow = 25,000 · after: (100,000 - 40,000) / 4 = 15,000
+  assert.deepEqual(tomorrowRow(a), { label: "내일 하루 예산", before: 25000, after: 15000 });
+  assert.equal(a.direction, "over");
+});
+
+test("spending today with an existing expense, a plan and a fixed cost", async () => {
+  // already spent 10,000 today: (100,000 - 10,000) / 4 = 22,500 → (100,000 - 40,000) / 4 = 15,000
+  assert.deepEqual(tomorrowRow((await spendToday(30000, { spent: 10000 })).a), { label: "내일 하루 예산", before: 22500, after: 15000 });
+  // a 20,000 plan on 12-26 is set aside for that day: (60,000 - 20,000) / 4 = 10,000 on a plain day
+  assert.deepEqual(tomorrowRow((await spendToday(40000, { plan: { date: "2026-12-26", amount: 20000 } })).a), { label: "내일 하루 예산", before: 20000, after: 10000 });
+  // a 10,000 fixed cost on the 26th is reserved too: (60,000 - 10,000) / 4 = 12,500
+  assert.deepEqual(tomorrowRow((await spendToday(40000, { fixed: [{ name: "통신비", amount: 10000, day: 26 }] })).a), { label: "내일 하루 예산", before: 22500, after: 12500 });
+});
+
+test("spending today with day weights and on the day before payday", async () => {
+  // weekend-heavy weights: tomorrow (Thursday) keeps its share of what is left (60% of before, floor)
+  const w = tomorrowRow((await spendToday(40000, { preset: "WEEKEND" })).a);
+  assert.ok(Math.abs(w.after - Math.floor(w.before * 0.6)) <= 1, JSON.stringify(w));
+  // 12-27 is the last day before payday: there is no "tomorrow" in this budget
+  const { a } = await spendToday(5000, { today: "2026-12-27" });
+  assert.equal(tomorrowRow(a), undefined);
+  assert.equal(a.card.rows.length, 1);
+});
+
+test("the model's comment may carry no numbers, no false claims and no opposite meaning", () => {
+  const ok = "조금 아껴 쓰면 주말까지 여유 있게 갈 수 있어요.";
+  assert.equal(n.acceptComment(ok, "room"), ok);
+  for (const t of ["천천히 쓰면 충분해요.", "이만큼이면 괜찮아요.", "한 번 줄여 볼까요?", "일일이 적느라 고생했어요."]) assert.equal(n.acceptComment(t, "room"), t);
+  assert.equal(n.acceptComment("- **좋아요** 🙂", undefined), "좋아요");
+  // Facts: budget 30,000, spent 20,000, left 10,000. Swapped numbers, any number at all → dropped.
+  const dropped = [
+    "오늘 10,000원을 지출해서 20,000원이 남았어요.", // numbers re-arranged
+    "오늘 10000원 남았어요.", // a true number is still not allowed in the comment
+    "만 원 남았어요.", // Korean numerals
+    "이만 원 정도 썼네요.",
+    "삼만원 예산 중에 아직 여유가 있어요.",
+    "1만원 남았어요.", // unit changed
+    "예산의 33퍼센트를 썼어요.",
+    "이번 달 카페에 세 번 갔어요.", // counts are numbers too
+    "오천 원 정도 여유가 있어요.",
+    "12월 20일까지는 괜찮아요.", // dates are numbers too
+    "지출을 기록했어요.", // false completion
+    "예정 지출에 넣어 뒀어요.",
+    "계좌 연결로 확인해 보세요.",
+    "",
+  ];
+  for (const t of dropped) assert.equal(n.acceptComment(t, "room"), null, t);
+  // Opposite meaning: over budget but "남았어요"; spent more but "아꼈어요"; minus sign gone → "여유".
+  assert.equal(n.acceptComment("아직 여유가 있어요.", "over"), null);
+  assert.equal(n.acceptComment("예산을 조금 넘었어요. 내일 조금 줄여 봐요.", "room"), null);
+  assert.equal(n.acceptComment("지난번보다 아꼈어요.", "more"), null);
+  assert.equal(n.acceptComment("지난번보다 더 많이 썼네요.", "less"), null);
+  assert.equal(n.acceptComment("지난번보다 늘었어요. 카페를 한 번 줄여 볼까요?", "more"), "지난번보다 늘었어요. 카페를 한 번 줄여 볼까요?");
 });
 
 function fakeNano(outputs) {
@@ -141,18 +211,23 @@ test("a whole turn: intent JSON → ledger numbers → re-worded reply that keep
   await api("/budget/settings", { method: "PUT", body: settings });
   const today = await api("/budget/today");
   const categories = (await api("/categories")).map((c) => ({ id: c.id, name: c.name, type: c.type }));
-  const nano = fakeNano(['{"intent":"BUDGET","scope":"today"}', `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어요.`]);
+  const comment = "천천히 쓰면 충분해요.";
+  const nano = fakeNano(['{"intent":"BUDGET","scope":"today"}', comment]);
   const chunks = [];
   const turn = plain(await runTurn({ text: "오늘 얼마까지 써도 돼?", mate: "FRIEND", ctx: { today: "2026-12-20", categories }, data, nano, signal: new AbortController().signal, onChunk: (s) => chunks.push(s) }));
-  assert.equal(turn.reply, `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어요.`);
+  // The app's sentence with the ledger number comes first, the comment after it.
+  assert.equal(turn.reply, `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어요.\n${comment}`);
   assert.equal(turn.answer.card.kind, "budget");
-  assert.ok(chunks.length > 1, "streamed");
+  assert.equal(chunks[0], turn.answer.text, "the app sentence shows before the comment");
+  assert.ok(chunks.length > 2, "streamed");
   // The ledger rows never go into the prompt; the question goes in as quoted data after the facts.
   assert.doesNotMatch(nano.calls[1].prompt, /occurredAt|memo/);
-  // A reply with an invented number falls back to the app's sentence.
-  const bad = fakeNano(['{"intent":"BUDGET","scope":"today"}', "오늘은 999,999원 쓸 수 있어요."]);
-  const t2 = plain(await runTurn({ text: "오늘 얼마?", mate: "COACH", ctx: { today: "2026-12-20", categories }, data, nano: bad, signal: new AbortController().signal }));
+  // A comment with numbers (even swapped true ones) is dropped, and never shown while streaming.
+  const bad = fakeNano(['{"intent":"BUDGET","scope":"today"}', "오늘 999,999원 쓸 수 있어요."]);
+  const seen = [];
+  const t2 = plain(await runTurn({ text: "오늘 얼마?", mate: "COACH", ctx: { today: "2026-12-20", categories }, data, nano: bad, signal: new AbortController().signal, onChunk: (s) => seen.push(s) }));
   assert.equal(t2.reply, t2.answer.text);
+  assert.ok(seen.every((x) => !x.includes("999")));
 });
 
 test("a proposal turn never writes and asks the model only once", async () => {

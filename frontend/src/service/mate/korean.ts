@@ -95,6 +95,8 @@ export function amounts(text: string): Money[] {
       i++;
       continue;
     }
+    // "오천 원", "12000 원": one space before 원 still belongs to the amount.
+    if (toks[j]?.kind === "space" && toks[j + 1]?.kind === "won") j++;
     const won = toks[j]?.kind === "won";
     const hasDigit = group.some((g) => g.kind === "num");
     const hasUnit = group.some((g) => g.kind === "small" || g.kind === "large");

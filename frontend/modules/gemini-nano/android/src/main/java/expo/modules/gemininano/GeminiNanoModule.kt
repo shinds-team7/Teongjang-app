@@ -45,8 +45,8 @@ class GeminiNanoModule : Module() {
 
   /** "retryMs=1234" when AICore says how long to wait (quota / busy). */
   private fun retryText(e: GenAiException): String {
-    if (Build.VERSION.SDK_INT < 26) return "retryMs=0"
-    val ms = e.retryDelay?.toMillis() ?: 0L
+    // No java.time reference in this class: it is loaded at app start on every Android version.
+    val ms = if (Build.VERSION.SDK_INT >= 26) NanoRetry.millis(e) else 0L
     return "retryMs=$ms"
   }
 

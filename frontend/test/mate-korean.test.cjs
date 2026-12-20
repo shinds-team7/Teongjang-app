@@ -31,6 +31,10 @@ test("Korean numerals and mixed units", () => {
   assert.equal(one("1,234,000원"), 1234000);
   assert.equal(one("2.5만원"), 25000);
   assert.equal(one("점심 12000"), 12000);
+  assert.equal(one("오천 원"), 5000);
+  assert.equal(one("만 원"), 10000);
+  assert.equal(one("12000 원"), 12000);
+  assert.equal(one("만 이천 원"), 12000);
 });
 
 test("dates: past records never land in the future and plans never today", () => {

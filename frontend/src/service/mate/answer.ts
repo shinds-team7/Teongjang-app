@@ -1,6 +1,7 @@
 // Step 2 of a turn: run the allowed ledger query for the action and build what the screen shows.
-// Every number on a card comes from the on-device ledger (src/local). Gemini Nano may only re-word the
-// `facts` into a short reply (narrate.ts), and a reply with any number not in the facts is thrown away.
+// Every number on a card and in `text` comes from the on-device ledger (src/local). `text` is always shown.
+// Gemini Nano may only add a short comment without numbers (narrate.ts); `direction` lets the app reject a
+// comment that says the opposite (e.g. "덜 썼어요" when the user spent more).
 import type { Ledger } from "@/local/ledger";
 import * as q from "@/local/mate";
 import type { Store } from "@/local/store";
@@ -22,11 +23,16 @@ export type Card =
   | { kind: "plan"; draft: PlanDraft; basis?: string }
   | { kind: "setup" };
 
+/** room: money left · over: over budget/short · more/less: spent more/less than before */
+export type Direction = "room" | "over" | "more" | "less";
+
 export type Answer = {
   /** Shown as is when the model is not asked to re-word it (proposals, questions). */
   text: string;
-  /** Plain facts with exact numbers. When set, Nano writes the reply from these and nothing else. */
+  /** Plain facts with exact numbers. When set, Nano may add a comment based on these (never repeating numbers). */
   facts?: string[];
+  /** What the facts say, so a comment saying the opposite is dropped. */
+  direction?: Direction;
   card?: Card;
 };
 
@@ -104,6 +110,7 @@ async function budget(scope: "today" | "week" | "payday", data: Data): Promise<A
     return {
       text: `이번 주 쓸 수 있는 돈은 ${W(t.weekAvailable)}이에요.`,
       facts: [`이번 주 쓸 수 있는 돈 ${W(t.weekAvailable)}`, `이번 주 쓴 돈 ${W(t.weekSpent)}`, `이번 주 남은 날 ${t.weekDaysLeft}일`],
+      direction: t.weekAvailable > 0 ? "room" : "over",
       card: { kind: "budget" },
     };
   }
@@ -116,6 +123,7 @@ async function budget(scope: "today" | "week" | "payday", data: Data): Promise<A
         t.remaining < 0 ? `생활비 부족 ${W(-t.remaining)}` : `남은 생활비 ${W(t.remaining)}`,
         `오늘 하루 예산 ${W(t.dailyBudget)}`,
       ],
+      direction: t.remaining < 0 ? "over" : "room",
       card: { kind: "budget" },
     };
   }
@@ -126,6 +134,7 @@ async function budget(scope: "today" | "week" | "payday", data: Data): Promise<A
       `오늘 하루 예산 ${W(t.dailyBudget)}`,
       `오늘 쓴 돈 ${W(t.todaySpent)}`,
     ],
+    direction: t.todayAvailable >= 0 ? "room" : "over",
     card: { kind: "budget" },
   };
 }
@@ -157,19 +166,26 @@ async function simulate(a: Extract<Action, { kind: "simulate" }>, data: Data, to
     return { text: `${md(date)}은 다음 수입일(${md(t.nextPayday)}) 이후라 이번 예산에는 들어가지 않아요.` };
   }
   if (date === today) {
-    const [now, plan] = await data.run((_, ledger) => [ledger.simulate({ spendNow: a.amount }), ledger.simulate({ plan: { date: today, amount: a.amount } })]);
+    // Spend X now as a real expense, then compute tomorrow with the same engine before and after: today's
+    // spending is then in the past, so tomorrow shares (remaining - X) over the days left (policies §2).
     const tomorrow = addDays(today, 1);
-    const i = (new Date(tomorrow + "T00:00:00Z").getUTCDay() + 6) % 7; // dayBudgets: Monday first
+    const hasTomorrow = tomorrow < t.nextPayday;
+    const [now, base, next] = await data.run((_, ledger) => [
+      ledger.simulate({ spendNow: a.amount }),
+      hasTomorrow ? ledger.simulate({ on: tomorrow }) : null,
+      hasTomorrow ? ledger.simulate({ spendNow: a.amount, on: tomorrow }) : null,
+    ]);
     const rows = [{ label: "오늘 쓸 수 있는 돈", before: t.todayAvailable, after: now.todayAvailable }];
     const facts = [`쓸 금액 ${W(a.amount)}`, `오늘 쓸 수 있는 돈 ${W(t.todayAvailable)} → ${W(now.todayAvailable)}`];
-    if (tomorrow < t.nextPayday) {
-      rows.push({ label: "내일부터 하루 예산", before: t.dayBudgets[i], after: plan.dayBudgets[i] });
-      facts.push(`내일부터 하루 예산 ${W(t.dayBudgets[i])} → ${W(plan.dayBudgets[i])}`);
+    if (base && next) {
+      rows.push({ label: "내일 하루 예산", before: base.dailyBudget, after: next.dailyBudget });
+      facts.push(`내일 하루 예산 ${W(base.dailyBudget)} → ${W(next.dailyBudget)}`);
     }
     if (now.todayAvailable < 0) facts.push(`오늘 예산 초과 ${W(-now.todayAvailable)}`);
     return {
       text: now.todayAvailable >= 0 ? `쓰고 나도 오늘 ${W(now.todayAvailable)}이 남아요.` : `오늘 예산을 ${W(-now.todayAvailable)} 넘게 돼요.`,
       facts,
+      direction: now.todayAvailable >= 0 ? "room" : "over",
       card: { kind: "change", title: `오늘 ${W(a.amount)} 쓰면`, rows, note },
     };
   }
@@ -181,6 +197,7 @@ async function simulate(a: Extract<Action, { kind: "simulate" }>, data: Data, to
   return {
     text: `${md(date)}에 ${W(a.amount)}을 쓰면 오늘 하루 예산은 ${W(after.dailyBudget)}이 돼요.`,
     facts,
+    direction: after.shortage > 0 ? "over" : undefined,
     card: {
       kind: "change",
       title: `${md(date)}(${dayName(date)}) ${W(a.amount)} 쓰면`,
@@ -205,11 +222,12 @@ async function spending(a: Extract<Action, { kind: "spending" }>, data: Data, to
   if (a.focus === "day" || a.focus === "norecord") {
     const d = await data.run((s) => q.days(s, p));
     if (a.focus === "norecord") {
-      const facts = [`${label} ${d.days}일 중 기록이 없는 날 ${d.noRecord}일`, `지출 없이 수입만 기록한 날 ${d.recordedNoExpense}일`];
+      const noSpend = d.noRecord + d.recordedNoExpense;
+      const facts = [`${label} ${d.days}일 중 지출 기록이 없는 날 ${noSpend}일(실제로 안 쓴 날인지는 모름)`];
       return {
-        text: `${label} 기록이 없는 날은 ${d.noRecord}일이에요. 기록이 없는 날은 실제로 안 쓴 날인지 알 수 없어요.`,
+        text: `${label}에는 지출 기록이 없는 날이 ${noSpend}일이에요.`,
         facts,
-        card: { kind: "rows", title: `${label} 기록`, rows: [{ label: "기록이 없는 날", value: `${d.noRecord}일` }, { label: "지출 기록이 있는 날", value: `${d.spent.length}일` }] },
+        card: { kind: "rows", title: `${label} 기록`, rows: [{ label: "지출 기록이 없는 날", value: `${noSpend}일` }, { label: "지출 기록이 있는 날", value: `${d.spent.length}일` }] },
       };
     }
     if (!d.spent.length) return { text: `${label} 지출 기록이 없어요.` };
@@ -244,6 +262,7 @@ async function spending(a: Extract<Action, { kind: "spending" }>, data: Data, to
   return {
     text: a.focus === "compare" && prev.count ? `${topic(label)} 직전 같은 기간보다 ${diffText}.` : first,
     facts,
+    direction: prev.count && diff !== 0 ? (diff > 0 ? "more" : "less") : undefined,
     card: { kind: "rows", title: `${label} ${what}지출 ${W(cur.total)}`, rows, note: "고정지출 자동 기록 제외" },
   };
 }
@@ -271,6 +290,7 @@ async function habit(cur: q.Spending, prev: q.Spending, prevLabel: string, label
       ? `직전 같은 기간보다 ${rise.name}에 ${W(rise.delta)} 더 썼어요.`
       : `직전 같은 기간보다 늘어난 카테고리는 없어요.`,
     facts,
+    direction: cur.total > prev.total ? "more" : cur.total < prev.total ? "less" : undefined,
     card: { kind: "rows", title: "소비 습관", rows, note: "입력한 기록 기준이에요" },
   };
 }
