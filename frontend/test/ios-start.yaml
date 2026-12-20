@@ -1,13 +1,26 @@
+# iPhone Release smoke test (Maestro, .github/workflows/ios.yml). 3.0 has no account: the app opens on the
+# start screen, starts recording without sign-up and reaches the empty transaction list.
 appId: com.flexable.app
 ---
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "이메일로 로그인"
-    timeout: 60000
+    visible: "바로 기록하기"
+    timeout: 90000
+# Start screen of the device ledger: no login of any kind, restore and policies reachable.
+- assertNotVisible: "이메일로 로그인"
 - assertNotVisible: "카카오 로그인"
 - assertNotVisible: "Google 계정으로 로그인"
-- tapOn: "이메일로 로그인"
-- tapOn: "회원가입"
-- assertVisible: "비밀번호 확인"
-- assertVisible: "서비스 이용약관 보기"
+- assertVisible: "생활비 간편 설정"
+- assertVisible: "백업 파일로 복원하기"
+- assertVisible: "개인정보처리방침"
+# Start recording without sign-up and land on the main screen (transactions, empty).
+- tapOn: "바로 기록하기"
+- extendedWaitUntil:
+    visible: "거래내역이 없어요"
+    timeout: 30000
+- assertVisible: "거래 기록하기"
+- tapOn: "거래 기록하기"
+- extendedWaitUntil:
+    visible: "금액"
+    timeout: 15000
