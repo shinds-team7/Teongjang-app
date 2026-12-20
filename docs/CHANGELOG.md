@@ -6,7 +6,7 @@
 
 ## 2026-12-20
 
-- [#PR] 3.1 AI 메이트를 기기 안 Gemini Nano(ML Kit GenAI Prompt API)로 다시 열기로 결정, Android 로컬 모듈 `gemini-nano`·준비 상태 추가(화면은 아직 업데이트 중 안내) — 영향: 앱 화면(새 빌드)
+- [#484] 3.1 AI 메이트를 기기 안 Gemini Nano(ML Kit GenAI Prompt API)로 다시 열기로 결정, Android 로컬 모듈 `gemini-nano`·준비 상태 추가(화면은 아직 업데이트 중 안내) — 영향: 앱 화면(새 빌드)
 
 ## 2026-12-19
 
