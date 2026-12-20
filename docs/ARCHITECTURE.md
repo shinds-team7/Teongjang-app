@@ -33,7 +33,7 @@ docs/                     API 계약, 기능 기준표, 운영 인수인계, Pla
 
 | 바뀐 것 | 반영 방법 |
 |---|---|
-| 웹(공개 페이지만: 개인정보처리방침·약관·고객지원·기록 삭제 안내·`app-version.json`) | `main`에 머지하면 Vercel이 자동 배포 |
+| 웹(공개 페이지만: 개인정보처리방침·약관·고객지원·기록 삭제 안내·`app-version.json`) + 서버리스 함수 `/api/ai-report`(AI 답변 신고 → 운영자 Gmail, `frontend/api/`) | `main`에 머지하면 Vercel이 자동 배포 |
 | 앱 JS·이미지 | EAS 원격 업데이트(새 설치 없이 반영) |
 | 앱 네이티브(패키지, `app.json` 권한·아이콘·플러그인, SDK) | `app.json` `version`을 올리고 새 빌드 → Play 업로드 |
 | 백엔드 | 3.0 앱은 쓰지 않는다. 2.x 운영 서버가 남아 있는 동안만 `backend/deploy/deploy.sh` |

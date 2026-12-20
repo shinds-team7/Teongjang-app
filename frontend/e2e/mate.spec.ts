@@ -123,3 +123,126 @@ test("AI 메이트 (fake model): plain text input works from the menu and the ch
   await expect(page.getByRole("button", { name: /음성|마이크/ })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "AI 음성 답변" })).toHaveCount(0);
 });
+
+// AI 답변 신고: the request to /api/ai-report is MOCKED here (no mail). The real function is unit-tested with a mocked Gmail.
+function reportRoute(page: Page, statuses: (number | "offline")[]) {
+  const bodies: Record<string, unknown>[] = [];
+  const raw: string[] = [];
+  let n = 0;
+  page.on("request", (r) => {
+    if (r.url().includes("/api/ai-report")) raw.push(r.postData() ?? "");
+  });
+  void page.route("**/api/ai-report", (route) => {
+    const s = statuses[Math.min(n++, statuses.length - 1)];
+    bodies.push(JSON.parse(route.request().postData() ?? "{}"));
+    if (s === "offline") return route.abort("internetdisconnected");
+    return route.fulfill({ status: s, contentType: "application/json", body: s === 200 ? '{"ok":true}' : '{"error":"send"}' });
+  });
+  return { bodies, raw };
+}
+
+test("AI 메이트 (fake model): report the newest answer from the header, nothing sent before 신고하기", async ({ page }) => {
+  const text = "오늘 얼마까지 써도 돼?";
+  await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } } });
+  const sent = reportRoute(page, [200]);
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toBeVisible();
+  const flag = page.getByRole("button", { name: "AI 답변 신고", exact: true });
+  await expect(flag).toBeEnabled();
+  await flag.click();
+  await expect(page.getByRole("heading", { name: "AI 답변 신고" })).toBeVisible();
+  const send = page.getByRole("button", { name: "신고하기", exact: true });
+  await expect(send).toBeDisabled();
+  await page.getByRole("radio", { name: "잘못된 정보" }).click();
+  await expect(page.getByText("답변 원문 · 보내지 않음", { exact: true })).toBeVisible();
+  await page.getByLabel("추가 설명 (선택)", { exact: true }).fill("숫자가 이상해요");
+  await expect(page.getByText("추가 설명 · 숫자가 이상해요", { exact: true })).toBeVisible();
+  // Using the AI 메이트 and opening the sheet sends nothing.
+  expect(sent.raw).toHaveLength(0);
+  await send.click();
+  await expect(page.getByText("신고를 보냈어요", { exact: true })).toBeVisible();
+  expect(sent.bodies).toHaveLength(1);
+  const body = sent.bodies[0];
+  expect(Object.keys(body).sort()).toEqual(["appVersion", "detail", "id", "reason"]);
+  expect(body).toMatchObject({ reason: "WRONG", detail: "숫자가 이상해요" });
+  expect(sent.raw[0]).not.toContain(text);
+  // The only answer is reported: the button turns off.
+  await expect(flag).toBeDisabled();
+});
+
+test("AI 메이트 (fake model): report an older answer with its text; a failure keeps the sheet for retry", async ({ page }) => {
+  const budget = "오늘 얼마까지 써도 돼?";
+  const record = "점심 12000원 저녁 18000원 썼어";
+  await fakeNano(page, {
+    intents: {
+      [budget]: { intent: "BUDGET", scope: "today" },
+      [record]: { intent: "RECORD", items: [{ type: "EXPENSE", title: "점심", amount: 12000, category: "식비" }, { type: "EXPENSE", title: "저녁", amount: 18000, category: "식비" }] },
+    },
+  });
+  const sent = reportRoute(page, [502, 200]);
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const input = page.getByLabel("AI 메이트에게 질문");
+  await input.fill(budget);
+  await input.press("Enter");
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toBeVisible();
+  await input.fill(record);
+  await input.press("Enter");
+  await expect(page.getByText("2건으로 나눠 봤어요. 확인하고 기록해 주세요.")).toBeVisible();
+  await page.getByRole("button", { name: "AI 답변 신고", exact: true }).click();
+  const answers = page.getByRole("radiogroup", { name: "신고할 답변" }).getByRole("radio");
+  await expect(answers).toHaveCount(2);
+  await expect(answers.first()).toBeChecked();
+  await expect(answers.first()).toContainText("2건으로 나눠 봤어요");
+  await answers.nth(1).click();
+  await page.getByRole("radio", { name: "기타" }).click();
+  await page.getByRole("switch", { name: "답변 원문 함께 보내기" }).click();
+  await expect(page.getByText(/^답변 원문 · 오늘은 [\d,]+원까지/)).toBeVisible();
+  const send = page.getByRole("button", { name: "신고하기", exact: true });
+  await send.click();
+  await expect(page.getByText("보내지 못했어요. 다시 시도해 주세요.", { exact: true })).toBeVisible();
+  await expect(page.getByText("신고를 보냈어요", { exact: true })).toHaveCount(0);
+  await send.click();
+  await expect(page.getByText("신고를 보냈어요", { exact: true })).toBeVisible();
+  expect(sent.bodies).toHaveLength(2);
+  // The retry is the same report (the server sends one mail per id).
+  expect(sent.bodies[1].id).toBe(sent.bodies[0].id);
+  expect(sent.bodies[1]).toMatchObject({ reason: "OTHER" });
+  expect(String(sent.bodies[1].answer)).toMatch(/^오늘은 [\d,]+원까지 쓸 수 있어요\./);
+  expect(sent.raw.join("")).not.toContain(record);
+  // One answer is left to report; nothing was saved to the ledger by reporting.
+  await page.getByRole("button", { name: "AI 답변 신고", exact: true }).click();
+  await expect(page.getByRole("radiogroup", { name: "신고할 답변" })).toHaveCount(0);
+  expect(await rows(page, "transactions")).toHaveLength(0);
+});
+
+test("AI 메이트 (fake model): offline report fails without breaking the chat; no AI answer means no report", async ({ page }) => {
+  const text = "오늘 얼마까지 써도 돼?";
+  await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } } });
+  reportRoute(page, ["offline"]);
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  await page.getByRole("button", { name: "지출 기록", exact: true }).click();
+  const flag = page.getByRole("button", { name: "AI 답변 신고", exact: true });
+  await expect(flag).toBeDisabled();
+  const input = page.getByLabel("AI 메이트에게 질문");
+  await input.fill(text);
+  await input.press("Enter");
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toBeVisible();
+  await flag.click();
+  await page.getByRole("radio", { name: "개인정보 관련 문제" }).click();
+  await page.getByRole("button", { name: "신고하기", exact: true }).click();
+  await expect(page.getByText("인터넷 연결을 확인하고 다시 시도해 주세요.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "닫기" }).last().click();
+  await expect(page.getByRole("heading", { name: "AI 답변 신고" })).toHaveCount(0);
+  // The AI 메이트 keeps working and the answer can still be reported later.
+  await input.fill(text);
+  await input.press("Enter");
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toHaveCount(2);
+  await expect(flag).toBeEnabled();
+});

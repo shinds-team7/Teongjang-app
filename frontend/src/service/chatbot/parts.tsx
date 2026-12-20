@@ -78,16 +78,34 @@ function BackButton({ onPress }: { onPress: () => void }) {
 export function RoomHeader({
   onBack,
   onSettings,
+  report,
 }: {
   onBack: () => void;
   onSettings?: () => void;
+  /** AI 답변 신고(대화 화면). 신고할 답변이 없으면 disabled */
+  report?: { onPress: () => void; disabled: boolean };
 }) {
   return (
     <View style={styles.roomHeader}>
       <BackButton onPress={onBack} />
+      {/* 오른쪽 버튼이 둘이면 왼쪽에도 자리를 둬 제목을 가운데에 맞춘다 */}
+      {report && <View style={styles.backBtn} />}
       <T size={17} weight="800" style={[styles.center, { flex: 1 }]}>
         AI 메이트
       </T>
+      {report && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="AI 답변 신고"
+          accessibilityState={{ disabled: report.disabled }}
+          disabled={report.disabled}
+          onPress={report.onPress}
+          hitSlop={10}
+          style={[styles.backBtn, report.disabled && { opacity: 0.35 }]}
+        >
+          <Ionicons name="flag-outline" size={22} color={colors.text} />
+        </Pressable>
+      )}
       {onSettings ? (
         <SettingsButton onPress={onSettings} />
       ) : (

@@ -9,6 +9,7 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
 import { goBack } from "@/components/SubHeader";
+import { useToast } from "@/components/Toast";
 import { Button, T } from "@/components/ui";
 import { mateRead } from "@/local";
 import { colors } from "@/theme";
@@ -32,8 +33,10 @@ import { ChangeCard, EditCard, RecordCard, RowsCard, SetupCard } from "./MateCar
 import { nano } from "./nano";
 import { NanoError, toNanoError } from "./nanoTypes";
 import { fromError, fromStatus, readinessText, type Readiness } from "./readiness";
+import { ReportSheet } from "./ReportSheet";
 
-type Msg = { id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean };
+/** ai: an answer from a model turn (can be reported). reported: already reported from this screen. */
+type Msg = { id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean; ai?: boolean; reported?: boolean };
 type Step = "loading" | "select" | "menu" | "chat";
 
 /**
@@ -126,6 +129,9 @@ function Room() {
   const pending = useRef<AbortController | null>(null);
   const plan = useRef<PlanDraft | null>(null);
   const focus = useRef(0);
+  const [reporting, setReporting] = useState(false);
+  const [reportKey, setReportKey] = useState(0);
+  const toast = useToast();
 
   const update = (fn: (m: Msg[]) => Msg[]) => {
     list.current = fn(list.current);
@@ -198,7 +204,7 @@ function Room() {
       });
       if (stale()) return;
       if (turn.answer.card?.kind === "plan") plan.current = turn.answer.card.draft;
-      push({ from: "bot", text: turn.reply, card: turn.answer.card });
+      push({ from: "bot", text: turn.reply, card: turn.answer.card, ai: true });
     } catch (e) {
       if (stale()) return;
       push({ from: "bot", text: errorMessage(e), quick: ["다시 시도"] });
@@ -289,39 +295,63 @@ function Room() {
         onSend={(text) => void ask(text)}
       />
     );
+  const reportable = msgs
+    .filter((m) => m.ai && !m.reported)
+    .reverse()
+    .map((m) => ({ id: m.id, text: m.text }));
   return (
-    <Chat
-      msgs={msgs}
-      busy={busy}
-      streaming={streaming}
-      onBack={() => {
-        cancel();
-        setStep("menu");
-      }}
-      onSettings={() => {
-        setSettingsFrom("chat");
-        setStep("select");
-      }}
-      onStop={cancel}
-      onQuick={(msgId, q) => {
-        if (lock.current) return;
-        update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
-        if (q === "다시 시도") {
-          const lastMine = [...list.current].reverse().find((x) => x.from === "me");
-          if (lastMine) {
-            update((m) => m.filter((x) => x.id !== lastMine.id));
-            void ask(lastMine.text);
-          }
-        } else void ask(q);
-      }}
-      onSchedule={(msgId, title, v) => void register(msgId, title, v)}
-      onSend={(text) => void ask(text)}
-    />
+    <>
+      <Chat
+        msgs={msgs}
+        canReport={reportable.length > 0}
+        onReport={() => {
+          setReportKey((k) => k + 1);
+          setReporting(true);
+        }}
+        busy={busy}
+        streaming={streaming}
+        onBack={() => {
+          cancel();
+          setStep("menu");
+        }}
+        onSettings={() => {
+          setSettingsFrom("chat");
+          setStep("select");
+        }}
+        onStop={cancel}
+        onQuick={(msgId, q) => {
+          if (lock.current) return;
+          update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
+          if (q === "다시 시도") {
+            const lastMine = [...list.current].reverse().find((x) => x.from === "me");
+            if (lastMine) {
+              update((m) => m.filter((x) => x.id !== lastMine.id));
+              void ask(lastMine.text);
+            }
+          } else void ask(q);
+        }}
+        onSchedule={(msgId, title, v) => void register(msgId, title, v)}
+        onSend={(text) => void ask(text)}
+      />
+      <ReportSheet
+        key={reportKey}
+        visible={reporting}
+        answers={reportable}
+        onClose={() => setReporting(false)}
+        onSent={(id) => {
+          update((m) => m.map((x) => (x.id === id ? { ...x, reported: true } : x)));
+          setReporting(false);
+          toast("신고를 보냈어요", undefined, "top");
+        }}
+      />
+    </>
   );
 }
 
 function Chat({
   msgs,
+  canReport,
+  onReport,
   busy,
   streaming,
   onBack,
@@ -332,6 +362,8 @@ function Chat({
   onSend,
 }: {
   msgs: Msg[];
+  canReport: boolean;
+  onReport: () => void;
   busy: boolean;
   streaming: string;
   onBack: () => void;
@@ -350,7 +382,7 @@ function Chat({
   }, []);
   return (
     <KeyboardFrame>
-      <RoomHeader onBack={onBack} onSettings={onSettings} />
+      <RoomHeader onBack={onBack} onSettings={onSettings} report={{ onPress: onReport, disabled: !canReport || busy }} />
       <EnterView style={{ backgroundColor: "#F6F8FC" }}>
         <ScrollView
           ref={scroll}
