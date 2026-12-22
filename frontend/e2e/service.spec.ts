@@ -479,11 +479,86 @@ test("re-entering the balance in settings does not subtract earlier spending aga
     name: "생활비 잔액 (원)",
     exact: true,
   });
-  await expect(balance).toHaveValue("1,000,000");
+  // #500: the field shows today's estimate (same as home), not the last typed 1,000,000
+  await expect(balance).toHaveValue("900,000");
   await balance.fill("900000");
   await page.getByRole("button", { name: "저장하기", exact: true }).click();
   await expect(page).toHaveURL(/\/my$/);
   expect(await estimated(page)).toBe(900000);
+});
+
+test("budget settings show the current estimate and keep the saved balance time when only other values change (#500)", async ({
+  page,
+}) => {
+  await start(page);
+  await page.getByLabel("생활비 잔액 (원)", { exact: true }).fill("70000");
+  for (let i = 0; i < 3; i++)
+    await page.getByRole("button", { name: "다음", exact: true }).click();
+  await page.getByRole("button", { name: "완료", exact: true }).click();
+  await page.getByRole("button", { name: "홈으로", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await closeGift(page);
+  const spend = async (amount: string) => {
+    await page.getByRole("button", { name: "거래 추가", exact: true }).click();
+    await page.getByLabel("금액", { exact: true }).fill(amount);
+    await page.getByRole("radio", { name: "생활", exact: true }).click();
+    await page.getByLabel("어디에 썼나요?", { exact: true }).fill("장보기");
+    await page.getByRole("button", { name: SAVE }).click();
+    await expect(page).toHaveURL(/\/home$/);
+  };
+  await spend("15000");
+  expect(await estimated(page)).toBe(55000);
+  const before = await savedSettings(page);
+  const open = async () => {
+    await page.getByRole("tab", { name: "마이", exact: true }).click();
+    await page.getByRole("button", { name: "예산 설정", exact: true }).click();
+    await expect(page).toHaveURL(/\/budget\/settings$/);
+    return page.getByRole("textbox", { name: "생활비 잔액 (원)", exact: true });
+  };
+  let balance = await open();
+  await expect(balance).toHaveValue("55,000");
+  await expect(page.getByText("입력한 잔액과 기록으로 추정한 지금 잔액이에요").last()).toBeVisible();
+  // Change only the payday: the saved 70,000 and its time are sent back untouched, so 15,000 is not taken twice.
+  await page.getByRole("button", { name: /^수입일 선택, / }).click();
+  await page.getByRole("button", { name: "10일", exact: true }).click();
+  await page.getByRole("button", { name: "10일로 정하기", exact: true }).click();
+  await page.getByRole("button", { name: "저장하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  const after = await savedSettings(page);
+  expect(after.balance).toBe(before.balance);
+  expect(after.balanceAt).toBe(before.balanceAt);
+  expect(after.payday).toBe(10);
+  expect(await estimated(page)).toBe(55000);
+  // Re-entering shows the same estimate again.
+  balance = await open();
+  await expect(balance).toHaveValue("55,000");
+  await page.goto("/home");
+
+  // Overspent: the estimate goes below zero. The field is left empty, the note shows the estimate,
+  // and saving another value still works with the old balance and time.
+  await spend("80000");
+  expect(await estimated(page)).toBe(-25000);
+  balance = await open();
+  await expect(balance).toHaveValue("");
+  await expect(page.getByText(/추정한 지금 잔액이 -25,000원이에요/).last()).toBeVisible();
+  await page.getByLabel("예정 수입액 (원)", { exact: true }).last().fill("2000000");
+  await page.getByRole("button", { name: "저장하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  const negative = await savedSettings(page);
+  expect(negative.balance).toBe(before.balance);
+  expect(negative.balanceAt).toBe(before.balanceAt);
+  expect(await estimated(page)).toBe(-25000);
+
+  // Correcting the balance explicitly starts a new base time: later records count from there.
+  balance = await open();
+  await balance.fill("30000");
+  await page.getByRole("button", { name: "저장하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/my$/);
+  expect(await estimated(page)).toBe(30000);
+  await spend("5000");
+  expect(await estimated(page)).toBe(25000);
+  balance = await open();
+  await expect(balance).toHaveValue("25,000");
 });
 
 test("onboarding has five steps: balance with savings, income with card bills, and quick fixed-expense chips", async ({
