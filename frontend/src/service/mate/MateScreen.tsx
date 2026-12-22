@@ -1,7 +1,7 @@
 /**
  * AI 메이트(3.1, 기기 안 Gemini Nano). 만 18세 이상 확인(처음 한 번, ageGate.ts) → 준비 확인 → 스타일 선택(처음 한 번) → 메뉴 → 대화.
  * - 지원 여부는 AICore 상태로만 판단한다(readiness.ts). 미지원 기기는 안내와 닫기만.
- * - 한 번에 질문 하나. 답변 중 [멈추기], 화면을 떠나거나 앱이 백그라운드로 가면 취소하고 늦은 답은 버린다.
+ * - 한 번에 질문 하나. 답변 중 입력창 버튼이 멈춤(■)으로 바뀌고, 화면을 떠나거나 앱이 백그라운드로 가면 취소하고 늦은 답은 버린다.
  * - 모델은 말을 이해하고 설명만 한다. 금액은 기기 원장 값으로 카드에 보이고, 저장은 카드 버튼으로만 한다.
  * - 대화는 이 화면에만 있다(영구 저장 없음). 모델에는 이번 질문과 필요한 계산 결과만 넣는다.
  */
@@ -23,13 +23,14 @@ import { EnterView, MateSelect, Menu, RoomHeader } from "../chatbot/parts";
 import { styles } from "../chatbot/styles";
 import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
+import { DAY_KEY, personalDay } from "./anniversary";
 import { readStorage, writeStorage } from "../storage";
 import type { Category, Today } from "../types";
 import { AI_TEST_BUILD, AI_TEST_VERSION } from "../variant";
 import { seoulDate } from "../ui";
 import type { Card } from "./answer";
-import { runTurn } from "./engine";
-import type { Cat, PlanDraft } from "./intent";
+import { nextContext, runTurn } from "./engine";
+import type { Cat } from "./intent";
 import { ChangeCard, EditCard, RecordCard, RowsCard, SetupCard } from "./MateCards";
 import { nano } from "./nano";
 import { observePreparation, checkPreparation, startPreparation } from "./preparation";
@@ -86,6 +87,7 @@ export function MateScreen() {
         </T>
         {!ask && copy.body ? <T color={colors.textSub} style={{ textAlign: "center" }}>{copy.body}</T> : null}
         {AI_TEST_VERSION ? <T size={12} color={colors.textSub} style={{ textAlign: "center" }} selectable>{AI_TEST_VERSION}</T> : null}
+        {!ask && ready.kind === "downloading" && <Progress state={ready} />}
         {!ask && ready.kind === "checking" ? <ActivityIndicator color={colors.brand} /> : null}
         {AI_TEST_BUILD && ready.kind === "downloading" ? (
           <T size={12} color={colors.textSub} style={{ textAlign: "center" }} accessibilityLiveRegion="polite">
@@ -113,6 +115,20 @@ function errorMessage(e: unknown) {
   return "답변을 만들지 못했어요. 다시 시도해 주세요.";
 }
 
+function Progress({ state }: { state: { bytes: number; total?: number } }) {
+  if (!state.total || state.total < state.bytes) return <ActivityIndicator color={colors.brand} />;
+  const percent = Math.floor(100 * state.bytes / state.total);
+  return (
+    <View style={{ width: "100%", gap: 6 }}>
+      <View accessibilityRole="progressbar" accessibilityLabel={percent + "%"} accessibilityValue={{ min: 0, max: 100, now: percent }}
+        style={{ height: 6, borderRadius: 3, backgroundColor: colors.line }}>
+        <View style={{ width: `${percent}%`, height: 6, borderRadius: 3, backgroundColor: colors.brand }} />
+      </View>
+      <T style={{ textAlign: "center" }}>{percent}% · 전체 {Math.ceil(state.total / 1000000)}MB</T>
+    </View>
+  );
+}
+
 function Room() {
   const params = useLocalSearchParams<{ question?: string }>();
   const session = useSession();
@@ -120,13 +136,14 @@ function Room() {
   const [mate, setMate] = useState<MateId>("ANALYST");
   const [settingsFrom, setSettingsFrom] = useState<"menu" | "chat" | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [task, setTask] = useState<"answer" | "save" | null>(null);
+  const busy = task !== null;
   const [streaming, setStreaming] = useState("");
   const list = useRef<Msg[]>([]);
   const nextId = useRef(1);
   const lock = useRef(false);
   const pending = useRef<AbortController | null>(null);
-  const plan = useRef<PlanDraft | null>(null);
+  const context = useRef<Partial<ReturnType<typeof nextContext>>>({});
   const focus = useRef(0);
   const [reporting, setReporting] = useState(false);
   const [reportKey, setReportKey] = useState(0);
@@ -143,7 +160,7 @@ function Room() {
     pending.current?.abort();
     pending.current = null;
     lock.current = false;
-    setBusy(false);
+    setTask(null);
     setStreaming("");
   }, []);
 
@@ -172,7 +189,7 @@ function Room() {
     const text = raw.trim().slice(0, 300);
     if (lock.current || !text) return;
     lock.current = true;
-    setBusy(true);
+    setTask("answer");
     setStep("chat");
     push({ from: "me", text });
     const started = ++focus.current;
@@ -183,12 +200,26 @@ function Room() {
     const mine = () => started === focus.current;
     const stale = () => !mine() || generation !== sessionGeneration() || controller.signal.aborted;
     try {
+      if (__DEV__ && /^\/mate-eval(?: (?:[1-9]|1\d|2[0-3]))?$/.test(text)) {
+        const { benchmark } = await import("./benchmark");
+        if (stale()) return;
+        const result = await benchmark(nano, controller.signal, s => !stale() && setStreaming(s), Number(text.split(" ")[1] ?? 0));
+        if (!stale()) push({ from: "bot", text: result });
+        return;
+      }
+      const personal = /생일|기념일/.test(text) ? personalDay(text, await readStorage(DAY_KEY)) : null;
+      if (stale()) return;
+      if (personal?.reply) {
+        if (personal.value !== undefined) await writeStorage(DAY_KEY, personal.value);
+        if (!stale()) push({ from: "bot", text: personal.reply });
+        return;
+      }
       const cats = await api<Category[]>("/categories");
       const categories: Cat[] = cats.map((c) => ({ id: c.id, name: c.name, type: c.type as Cat["type"] }));
       const turn = await runTurn({
-        text,
+        text: personal?.question ?? text,
         mate,
-        ctx: { today: seoulDate(), categories, pendingPlan: plan.current },
+        ctx: { today: seoulDate(), categories, ...context.current },
         data: {
           run: mateRead,
           today: () =>
@@ -202,15 +233,18 @@ function Room() {
         onChunk: (s) => !stale() && setStreaming(s),
       });
       if (stale()) return;
-      if (turn.answer.card?.kind === "plan") plan.current = turn.answer.card.draft;
-      push({ from: "bot", text: turn.reply, card: turn.answer.card, ai: true });
+      const a = turn.action;
+      context.current = nextContext(turn);
+      const proposal = a.kind === "simulate" && a.mode === "spend" && a.date && a.date > seoulDate() && turn.answer.card?.kind === "change"
+        ? a.date.slice(0, 4) + "년 " + a.date.slice(5, 7) + "월 " + a.date.slice(8) + "일 " + a.amount + "원 예정 지출로 등록해 줘" : undefined;
+      push({ from: "bot", text: turn.reply, card: turn.answer.card, ai: true, quick: proposal ? [proposal] : undefined });
     } catch (e) {
       if (stale()) return;
       push({ from: "bot", text: errorMessage(e), quick: ["다시 시도"] });
     } finally {
       if (mine()) {
         lock.current = false;
-        setBusy(false);
+        setTask(null);
         setStreaming("");
         pending.current = null;
       }
@@ -221,7 +255,7 @@ function Room() {
   const register = async (msgId: number, title: string, s: ScheduleSubmit) => {
     if (lock.current) return;
     lock.current = true;
-    setBusy(true);
+    setTask("save");
     update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
     const started = focus.current;
     const generation = sessionGeneration();
@@ -230,13 +264,13 @@ function Room() {
     try {
       await api("/scheduled-expenses", { method: "POST", body: { amount: s.amount, categoryId: s.categoryId, title, date: s.date } });
       if (stale()) return;
-      plan.current = null;
+      context.current = {};
       session.invalidate();
       let text = `${whenText(s.date)} ${title} ${won(s.amount)}원을 예정 지출로 등록했어요.`;
       try {
         const t = await api<Today>("/budget/today");
         const day = t.dayPlans.find((p) => p.date === s.date);
-        text += day ? `\n그날 하루 예산은 ${won(day.budget)}원이에요.` : "\n다음 수입일 이후라 지금 예산에는 아직 반영되지 않아요.";
+        text += day ? `\n그날 하루 예산은 ${won(day.budget)}원이에요.` : "\n다음 수입일부터는 지금 예산에 아직 들어가지 않아요.";
       } catch {
         // 등록은 끝났으니 예산 숫자만 생략한다
       }
@@ -246,7 +280,7 @@ function Room() {
     } finally {
       if (mine()) {
         lock.current = false;
-        setBusy(false);
+        setTask(null);
       }
     }
   };
@@ -317,7 +351,7 @@ function Room() {
           setSettingsFrom("chat");
           setStep("select");
         }}
-        onStop={cancel}
+        onStop={task === "answer" ? cancel : undefined}
         onQuick={(msgId, q) => {
           if (lock.current) return;
           update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
@@ -367,7 +401,7 @@ function Chat({
   streaming: string;
   onBack: () => void;
   onSettings: () => void;
-  onStop: () => void;
+  onStop?: () => void;
   onQuick: (msgId: number, q: string) => void;
   onSchedule: (msgId: number, title: string, v: ScheduleSubmit) => void;
   onSend: (text: string) => void;
@@ -411,7 +445,7 @@ function Chat({
                         style={[styles.action, i === 0 && styles.actionMain, busy && { opacity: 0.5 }]}
                       >
                         <T size={13} weight="700" color={i === 0 ? colors.onBrand : colors.brand}>
-                          {q}
+                          {q.endsWith("원 예정 지출로 등록해 줘") ? "예정 지출로 등록" : q}
                         </T>
                       </Pressable>
                     ))}
@@ -429,12 +463,11 @@ function Chat({
               ) : (
                 <TypingBubble />
               )}
-              <Button label="멈추기" variant="neutral" onPress={onStop} style={{ height: 36, paddingHorizontal: 16 }} />
             </View>
           ) : null}
         </ScrollView>
       </EnterView>
-      <Composer busy={busy} onSend={onSend} />
+      <Composer onStop={onStop} busy={busy} onSend={onSend} />
     </KeyboardFrame>
   );
 }

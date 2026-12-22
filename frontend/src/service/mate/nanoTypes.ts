@@ -29,7 +29,7 @@ export class NanoError extends Error {
 }
 
 export type DownloadEvent =
-  | { state: "started" }
+  | { state: "started"; total?: number }
   | { state: "progress"; bytes: number }
   | { state: "completed" }
   | { state: "failed"; code: NanoErrorCode; sdkCode?: number };

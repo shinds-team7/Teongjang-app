@@ -34,7 +34,7 @@ const FORBIDDEN = /계좌\s?연결|자동\s?수집|최근\s?6개월|투자|대�
 const NUMBER = /\d|퍼센트|%|(?:^|\s)(두|세|네|다섯|여섯|일곱|여덟|아홉|열|[이삼사오육칠팔구십백]+)\s?(번|건|곳|개|군데|배|일|주|달)(?=\s|[을를이가에은는도요]|$)/;
 const SAYS: Record<Direction, RegExp> = {
   room: /남(아|았|을|는)|여유|넉넉|아직\s?(괜찮|쓸 수)/,
-  over: /넘(었|어|게|는|을)|초과|부족|모자(라|랐)/,
+  over: /넘(었|어|게|는|을)|초과|부족|모자(라|랐)|빠듯|여유가?\s*없/,
   more: /더\s?(많이\s?)?썼|늘었|늘어났|증가|많아졌/,
   less: /덜\s?썼|줄었|줄어들|감소|적어졌|아꼈/,
 };
@@ -49,7 +49,9 @@ export function acceptComment(reply: string, direction?: Direction): string | nu
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
     .replace(/\s+/g, " ")
     .trim();
-  if (!text || text.length > 200) return null;
+  if (!text || text.length > 200 || /한심|정신\s*차|낭비벽|왜\s*그렇게\s*썼|무책임|참으세요|굶으세요/.test(text)) return null;
+  // A conversational aside must not switch register mid-answer or echo a tautology.
+  if (/(?:같아|겠네|을까|떨까|하자|해봐|거야|괜찮아|하면 돼)(?:[.?!]|$)|보여줍니다|보여 줍니다/.test(text)) return null;
   if (PROMISE.test(text) || FORBIDDEN.test(text)) return null;
   if (NUMBER.test(text) || amounts(text).length) return null;
   if (direction && SAYS[OPPOSITE[direction]].test(text)) return null;
@@ -57,4 +59,5 @@ export function acceptComment(reply: string, direction?: Direction): string | nu
 }
 
 /** What the bubble shows: the app's sentence, then the comment when there is one. */
-export const withComment = (text: string, comment: string | null) => (comment ? `${text}\n${comment}` : text);
+export const withComment = (text: string, comment: string | null) =>
+  comment && !text.includes(comment) ? `${text}\n${comment}` : text;

@@ -5,6 +5,27 @@
 import { test, expect, type Page } from "@playwright/test";
 import { closeGift, onboard, rows } from "./helpers";
 
+test("composer stops generation, preserves draft and ignores late result", async ({ page }) => {
+  await fakeNano(page, {});
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const field = page.getByLabel("AI 메이트에게 질문");
+  const send = page.getByRole("button", { name: "보내기", exact: true });
+  await field.fill("멈춤 테스트");
+  await send.click();
+  await page.waitForFunction(() => "__resume" in window);
+  await expect(send).toHaveCount(0);
+  await field.fill("내일 얼마 써도 돼?");
+  await page.getByRole("button", { name: "멈추기", exact: true }).click();
+  await page.evaluate(() => (window as unknown as { __resume: () => void }).__resume());
+  await expect(send).toBeEnabled();
+  await expect(field).toHaveValue("내일 얼마 써도 돼?");
+  await send.click();
+  await expect(page.getByText(/가계부 이야기를 도와드릴게요/)).toHaveCount(0);
+  await expect(send).toBeVisible();
+});
+
 type FakeOptions = { status?: string; intents?: Record<string, unknown>; comment?: string; adult?: boolean };
 
 async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, comment = "천천히 써 봐요.", adult = true }: FakeOptions) {
@@ -29,11 +50,13 @@ async function fakeNano(page: Page, { status = "AVAILABLE", intents = {}, commen
             status = "DOWNLOADABLE";
             emit({ state: "failed", code: "DISK" });
           };
+          emit({ state: "started", total: 100000000 });
           emit({ state: "progress", bytes: 22000000 });
           return () => { delete g.__finish; };
         },
         release: async () => {},
         async generate(input: { system: string; prompt: string; onChunk?: (t: string) => void }) {
+          if (input.prompt === "멈춤 테스트") await new Promise(resolve => { g.__resume = resolve; });
           if (input.system.includes("입력 해석기")) return JSON.stringify(intents[input.prompt] ?? { intent: "OTHER" });
           // The comment after the app's sentence (a real model writes its own).
           input.onChunk?.(comment);
@@ -74,6 +97,8 @@ test("AI 메이트 (fake model): a downloadable model offers 준비하기, not '
   await expect(page).toHaveURL(/\/home$/);
   await openMate(page);
   await expect(page.getByText("22MB 받음")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toBeVisible();
+  await expect(page.getByText("22% · 전체 100MB")).toBeVisible();
   await expect(page.getByRole("button", { name: "상태 확인" })).toBeVisible();
   await page.evaluate(() => {
     const now = Date.now;

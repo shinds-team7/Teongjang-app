@@ -42,7 +42,7 @@ export function spending(s: Store, p: Period, opts: { categoryId?: number; inclu
 export type Merchant = { title: string; amount: number; count: number };
 
 /** Places paid most often (same title, spaces and case ignored). Ties: larger total first. */
-export function merchants(s: Store, p: Period, limit = 3): Merchant[] {
+export function merchants(s: Store, p: Period, limit = 3, order: "amount" | "count" = "count"): Merchant[] {
   const by = new Map<string, Merchant>();
   const within = inPeriod(p);
   s.scan<TxRow>(C.transactions, (t) => {
@@ -54,7 +54,9 @@ export function merchants(s: Store, p: Period, limit = 3): Merchant[] {
     row.count++;
     by.set(key, row);
   });
-  return [...by.values()].sort((a, b) => b.count - a.count || b.amount - a.amount).slice(0, limit);
+  return [...by.values()].sort((a, b) => order === "amount"
+    ? b.amount - a.amount || b.count - a.count
+    : b.count - a.count || b.amount - a.amount).slice(0, limit);
 }
 
 export type Days = {
