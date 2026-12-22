@@ -7,7 +7,7 @@ export type Readiness =
   | { kind: "ready" }
   /** Supported device, model not on it yet: the user starts the download. */
   | { kind: "download" }
-  | { kind: "downloading"; bytes: number; slow?: boolean; source?: "system" | "started" | "requested"; checks?: number }
+  | { kind: "downloading"; bytes: number; total?: number; slow?: boolean; source?: "system" | "started" | "requested"; checks?: number }
   | { kind: "unsupported" }
   /** No Gemini Nano module in this app build (3.0 binaries, web, iOS): keep the "업데이트 중" notice. */
   | { kind: "missing" }
@@ -56,7 +56,7 @@ export function readinessText(r: Readiness): { title: string; body?: string; act
     case "ready":
       return { title: "AI 메이트" };
     case "download":
-      return { title: "AI 메이트 준비하기", body: "AI 모델을 이 기기에 내려받아요. 와이파이에서 받는 걸 권해요.", action: "준비하기" };
+      return { title: "AI 메이트 준비하기", body: "기기에 따라 용량과 시간이 달라요. 저장 공간을 확인하고 와이파이와 충전기를 연결해 주세요.", action: "준비하기" };
     case "downloading":
       if (r.slow || r.source === "system" || r.checks) {
         const progress = r.bytes > 0

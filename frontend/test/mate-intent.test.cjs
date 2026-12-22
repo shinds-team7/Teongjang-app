@@ -89,6 +89,47 @@ test("plan edit changes only the last proposed plan", () => {
   assert.equal(run({ intent: "PLAN_EDIT", amount: 50000 }, "5만원으로 바꿔줘").kind, "ask");
 });
 
+test("fresh spending questions recover scope even when Nano supplies only a total", () => {
+  for (const [question, focus, from] of [
+    ["어제보다 오늘 소비가 늘었니?", "compare", "2026-12-20"],
+    ["지난 달 대비 이번 달 식비 지출이 줄었어?", "compare", "2026-12-01"],
+    ["이번 주랑 지난주 지출 비교 부탁해", "compare", "2026-12-14"],
+    ["지난 주 분류별 지출 순서가 궁금해", "category", "2026-12-07"],
+    ["어제 어느 항목에 돈이 몰렸지?", "category", "2026-12-19"],
+    ["지난 달 가맹점별로 정렬해줘", "merchant", "2026-11-01"],
+    ["이번 달 가장 자주 간 가게가 어디야?", "merchant", "2026-12-01"],
+  ]) {
+    const a = run({ intent:"SPENDING", focus:"total" },question);
+    assert.deepEqual([a.focus,a.from],[focus,from],question);
+  }
+  assert.equal(run({intent:"OTHER"},"이번 달 식비가 늘었어?").categoryName,"식비");
+  assert.equal(run({intent:"OTHER"},"가장 자주 간 가게가 궁금해").order,undefined);
+  assert.equal(run({intent:"OTHER"},"어제 어느 가게에 제일 많이 썼지?").order,"amount");
+});
+
+test("new single-item requests use user values, preserve intent and never auto-save", () => {
+  assert.equal(run(null,"어제 분식집 6200원 기록해 줘").items[0].date,"2026-12-19");
+  assert.equal(run({intent:"OTHER"},"샌드위치 7400원 지출 추가해 줘").items[0].title,"샌드위치");
+  assert.equal(run(null,"방금 거래 금액 9500원이야").change.amount,9500);
+  assert.equal(run({intent:"OTHER"},"내일 독서모임 23000원 예정으로 기록해").draft.title,"독서모임");
+  assert.equal(run(null,"지금 남은 돈 좀 보여줘").scope,"today");
+  assert.equal(run(null,"다음 수입일 전까지 통신비 제외한 생활비는?").scope,"payday");
+  for (const text of ["점심 6200원 기록하지 말아줘","방금 거래 금액 9500원이야?", "내일 점심 1만원 적어줘", "저축 3만원 적어줘", "밥 1만원 커피 2천원 적어줘"]) {
+    assert.equal(run(null,text).kind,"ask",text);
+  }
+});
+
+test("device follow-up: correct only the amount and preserve the merchant", () => {
+  const correction = run({intent: "EDIT", amount: 15000, title:"임의 변경"}, "제일 마지막에 쓴 내역 금액만 오천원으로 변경 부탁해");
+  assert.deepEqual(correction, {kind:"edit", target:{last:true}, change:{amount:5000}});
+  const entry = run(null, "문구점에서 카드로 60,000원 나갔으니 적어 둘래");
+  assert.equal(entry.items[0].amount, 60000);
+  assert.equal(entry.items[0].title,"문구점");
+  assert.equal(run(null,"오늘 남은 시간 내가 자유롭게 쓸 몫만 알려 줄래?").scope,"today");
+  assert.equal(run(null,"지난주 돈이 제일 많이 들어간 항목이 뭐였더라?").focus,"category");
+  assert.equal(run(null,"어제 결제액 큰 순으로 가게 좀 뽑아줘").order,"amount");
+});
+
 test("budget, simulate and spending questions", () => {
   assert.deepEqual(run({ intent: "BUDGET", scope: "today" }, "오늘 얼마까지 써도 돼?"), { kind: "budget", scope: "today" });
   assert.equal(run({ intent: "BUDGET" }, "다음 월급일까지 하루에 얼마씩 써야 해?").scope, "payday");

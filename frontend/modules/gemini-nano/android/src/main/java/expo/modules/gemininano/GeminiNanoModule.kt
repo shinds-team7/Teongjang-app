@@ -84,7 +84,7 @@ class GeminiNanoModule : Module() {
         try {
           nano.download().collect { status ->
             when (status) {
-              is DownloadStatus.DownloadStarted -> sendEvent("onDownload", mapOf("state" to "started"))
+              is DownloadStatus.DownloadStarted -> sendEvent("onDownload", mapOf("state" to "started", "total" to status.bytesToDownload))
               is DownloadStatus.DownloadProgress ->
                 sendEvent("onDownload", mapOf("state" to "progress", "bytes" to status.totalBytesDownloaded.toDouble()))
               is DownloadStatus.DownloadCompleted -> sendEvent("onDownload", mapOf("state" to "completed"))

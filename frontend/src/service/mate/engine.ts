@@ -10,6 +10,16 @@ export const MAX_QUESTION = 300;
 
 export type Turn = { action: Action; answer: Answer; reply: string };
 
+export function nextContext({ action, answer }: Pick<Turn, "action" | "answer">) {
+  const pendingPlan = answer.card?.kind === "plan" ? answer.card.draft : null;
+  const focusDate = action.kind === "datedBudget" || action.kind === "simulate"
+    ? action.date ?? undefined : pendingPlan?.date;
+  const budgetFollowUp = action.kind === "datedBudget" || (action.kind === "budget" && action.scope === "today");
+  const lastSpend = action.kind === "simulate" && action.mode === "spend" && answer.card?.kind === "change"
+    ? { amount: action.amount, date: action.date } : undefined;
+  return { pendingPlan, focusDate, budgetFollowUp, lastSpend, offer: action.kind === "ask" ? action.offer : undefined };
+}
+
 export async function runTurn(args: {
   text: string;
   mate: MateId;
@@ -29,7 +39,9 @@ export async function runTurn(args: {
   const action = resolve(json, text, ctx);
   const result = await answer(action, args.data, ctx.today);
   if (signal.aborted) throw new NanoError("CANCELLED");
-  if (!result.facts?.length) return { action, answer: result, reply: result.text };
+  // Nano can mistake a hypothetical shortfall for money already spent or claim tomorrow's
+  // budget is empty. The comparison card and ledger sentence already cover both outcomes.
+  if (action.kind === "simulate" || !result.facts?.length) return { action, answer: result, reply: result.text };
   let reply = result.text;
   // The app's sentence (with the numbers) shows right away. The comment is checked only once it is complete
   // and then appears whole, so a sentence never shows up and vanishes mid-way.

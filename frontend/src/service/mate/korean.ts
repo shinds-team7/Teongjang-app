@@ -1,3 +1,5 @@
+import { dayIndex, isHoliday } from "@/local/budget";
+
 // Korean money and date expressions in what the user typed. The app reads amounts and dates itself and
 // accepts a model's number only if it appears here, so the model can never invent an amount.
 // Dates use the app's Seoul calendar dates ("YYYY-MM-DD") and weeks that start on Monday.
@@ -75,6 +77,13 @@ export function amounts(text: string): Money[] {
       i++;
       continue;
     }
+    // The particle in "이번 한 번만 오천원" must not become a leading 10,000.
+    // Inspect tokens rather than original string offsets: commas have already been removed.
+    if (start.text === "만" && toks[i + 1]?.kind === "space" && toks[i + 2]?.kind !== "won"
+        && /(?:번|오늘|이번|나|금액|액수|가격|비용|내역|값|지출|수입|거래|부분|합계|총액)$/.test(toks.slice(Math.max(0, i - 2), i).map(t => t.text).join(""))) {
+      i++;
+      continue;
+    }
     // A Korean digit or unit counts only right before another unit ("삼만", "오천") or 원 ("만원").
     let j = i;
     const group: Tok[] = [];
@@ -143,14 +152,53 @@ function ymd(y: number, m: number, d: number) {
  * The date the user meant. `past` for things that happened (records: nearest past or today),
  * `future` for plans (nearest day after today). Returns null when no date is mentioned.
  */
+function fixedDay(text: string) {
+  const days: [RegExp, string][] = [
+    [/(크리스마스|성탄절|클스마스|X-?mas)\s*(이브|전날)/i, "12-24"],
+    [/크리스마스|성탄절|클스마스|X-?mas/i, "12-25"],
+    [/신정|새해(?:\s*첫날)?(?!\s*목표)/, "01-01"], [/[발밸]렌타인\s*데이/, "02-14"],
+    [/화이트\s*데이/, "03-14"], [/빼빼로\s*데이/, "11-11"], [/어린이날/, "05-05"],
+    [/어버이날/, "05-08"], [/광복절/, "08-15"], [/한글날/, "10-09"], [/개천절/, "10-03"],
+    [/현충일/, "06-06"], [/삼일절/, "03-01"], [/연말|올해 마지막 날/, "12-31"],
+  ];
+  return days.find(([pattern]) => pattern.test(text))?.[1];
+}
+
 export function dateIn(text: string, today: string, mode: "past" | "future"): string | null {
   const t = text.replace(/\s+/g, " ");
   const [y, m] = today.split("-").map(Number);
 
+  // Use the ledger's holiday table. Only count complete stretches of at least three days.
+  if (mode === "future" && /(?:다음|다가오는)\s*연휴/.test(t) && !/\d+\s*월/.test(t)) {
+    const off = (d: string) => dayIndex(d) >= 5 || isHoliday(d);
+    for (let i = 1; i <= 366; i++) {
+      const d = addDays(today, i);
+      if (!off(addDays(d, -1)) && off(d) && off(addDays(d, 1)) && off(addDays(d, 2))) return d;
+    }
+    return null;
+  }
+  if (!/\d+\s*월|작년|내년|올해|\d{4}년/.test(t) && /설날|설\s*연휴|추석/.test(t)) {
+    const d = /추석/.test(t) ? (/연휴/.test(t) ? "2027-09-14" : "2027-09-15") : (/연휴/.test(t) ? "2027-02-06" : "2027-02-07");
+    return (mode === "future" ? today >= "2026-10-01" && today <= d : today >= d && today <= "2027-12-31") ? d : null;
+  }
+  const holiday = fixedDay(t);
+  if (holiday && !/\d+\s*월\s*\d+\s*일/.test(t)) {
+    const year = Number(t.match(/(\d{4})년/)?.[1] ?? y);
+    const date = year + "-" + holiday;
+    if (/\d{4}년/.test(t)) return date;
+    if (/내년/.test(t)) return (y + 1) + "-" + holiday;
+    if (/작년/.test(t)) return (y - 1) + "-" + holiday;
+    if (/올해/.test(t)) return date;
+    if (mode === "future" && date < today) return (y + 1) + "-" + holiday;
+    if (mode === "past" && date > today) return (y - 1) + "-" + holiday;
+    return date;
+  }
   let mm = t.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
   if (mm) {
+    const year = t.match(/(\d{4})\s*년/);
+    if (year) return ymd(+year[1], +mm[1], +mm[2]);
     let date = ymd(y, +mm[1], +mm[2]);
-    if (date && mode === "future" && date <= today) date = ymd(y + 1, +mm[1], +mm[2]);
+    if (date && mode === "future" && date < today) date = ymd(y + 1, +mm[1], +mm[2]);
     if (date && mode === "past" && date > today) date = ymd(y - 1, +mm[1], +mm[2]);
     return date;
   }
@@ -202,7 +250,7 @@ export function dateIn(text: string, today: string, mode: "past" | "future"): st
   mm = t.match(/(?:^|[^\d월])(\d{1,2})\s*일(?![요간])/);
   if (mm) {
     let date = ymd(y, m, +mm[1]);
-    if (date && mode === "future" && date <= today) {
+    if (date && mode === "future" && date < today) {
       const n = new Date(Date.UTC(y, m, 1));
       date = ymd(n.getUTCFullYear(), n.getUTCMonth() + 1, +mm[1]);
     }
@@ -218,6 +266,12 @@ export function dateIn(text: string, today: string, mode: "past" | "future"): st
 /** Period words for questions about spending. Defaults to this month (1st ~ today). */
 export function periodIn(text: string, today: string): { from: string; to: string; label: string } {
   const [y, m] = today.split("-").map(Number);
+  // "지난달보다 이번 달" refers to this month, with last month as the reference.
+  if (/비교|보다|대비|차이/.test(text)) {
+    if (/이번\s?달/.test(text) && /(지난|저번)\s?달/.test(text)) text = "이번 달";
+    else if (/이번\s?주/.test(text) && /(지난|저번)\s?주/.test(text)) text = "이번 주";
+    else if (/오늘/.test(text) && /어제/.test(text)) text = "오늘";
+  }
   const first = (yy: number, mm: number) => new Date(Date.UTC(yy, mm - 1, 1)).toISOString().slice(0, 10);
   if (/지난\s?달|저번\s?달|전\s?달/.test(text)) {
     const from = first(y, m - 1);

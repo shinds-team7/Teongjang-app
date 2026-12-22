@@ -81,14 +81,18 @@ export function KeyboardFrame({ children }: { children: ReactNode }) {
 export function Composer({
   initial,
   busy,
+  onStop,
   onSend,
 }: {
   initial?: string;
   busy?: boolean;
+  onStop?: () => void;
   onSend: (text: string) => void;
 }) {
   const [draft, setDraft] = useState(initial ?? "");
   const ready = !!draft.trim() && !busy;
+  const stop = busy ? onStop : undefined;
+  const enabled = ready || !!stop;
   const send = () => {
     if (!ready) return;
     onSend(draft.trim());
@@ -110,16 +114,16 @@ export function Composer({
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="보내기"
-          accessibilityState={{ disabled: !ready }}
-          onPress={send}
-          disabled={!ready}
+          accessibilityLabel={stop ? "멈추기" : "보내기"}
+          accessibilityState={{ disabled: !enabled }}
+          onPress={stop ?? send}
+          disabled={!enabled}
           style={[
             styles.send,
-            { backgroundColor: ready ? colors.brand : "#A9C3FF" },
+            { backgroundColor: enabled ? colors.brand : "#A9C3FF" },
           ]}
         >
-          <Ionicons name="arrow-up" size={20} color={colors.onBrand} />
+          <Ionicons name={stop ? "stop" : "arrow-up"} size={20} color={colors.onBrand} />
         </Pressable>
       </View>
     </View>

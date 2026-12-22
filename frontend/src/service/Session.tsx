@@ -112,6 +112,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (id !== null) await clearInbox(id).catch(() => {});
     await api("/me", { method: "DELETE" });
     setRecording(false);
+    await writeStorage("mate.anniversaries", null);
     await writeStorage("flexable.lastBackup", null).catch(() => {});
     const value = await api<User>("/me");
     userId.current = value.id;
@@ -125,6 +126,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await clearBackupSchedule(false);
     await importRows(rows);
     setRecording(await recordsOnly());
+    await writeStorage("mate.anniversaries", null);
     await writeStorage("flexable.lastBackup", null).catch(() => {});
     const value = await api<User>("/me");
     userId.current = value.id;

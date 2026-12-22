@@ -29,6 +29,19 @@ async function setup(today = "2026-12-20") {
   return { api, store, data, id, spend, clock };
 }
 
+test("dated budgets respect planned money, payday and missing setup", async () => {
+  const { api, data, id } = await setup();
+  const ask = date => answer({kind:"datedBudget", date}, data, "2026-12-20");
+  assert.equal((await ask("2026-12-24")).card.kind, "setup");
+  await api("/budget/settings", { method: "PUT", body: settings });
+  await api("/scheduled-expenses", { method: "POST", body: { title:"약속", amount:50000, categoryId:id("식비"), date:"2026-12-24" } });
+  const result = await ask("2026-12-24");
+  assert.match(result.text, /168,750원/);
+  assert.match(result.text, /118,750원/);
+  assert.match((await ask("2026-12-28")).text, /^12월 28일은 다음 수입일이라 /);
+  assert.match((await ask("2026-12-29")).text, /다음 수입일 이후라/);
+});
+
 const settings = { balance: 1000000, payday: 25, incomeAmount: 0, cardUnpaid: 0, seedBase: 0, fixedExpenses: [], protectedItems: [] };
 
 test("§8 estimate: median of day totals in the last 90 days, rounded down to 100 won", async () => {
@@ -62,6 +75,17 @@ test("no-record days are never called no-spend days", async () => {
   assert.doesNotMatch(a.text + a.facts.join(" "), /무지출/);
 });
 
+test("compare needs both periods and describes equal totals without claiming an increase", async () => {
+  const { data, spend } = await setup();
+  const ask = () => answer({kind:"spending",focus:"compare",from:"2026-12-20",to:"2026-12-20",label:"오늘"}, data, "2026-12-20");
+  await spend("2026-12-19", 5000, "점심");
+  assert.match((await ask()).text, /기록이 없어/);
+  await spend("2026-12-20", 5000, "식사");
+  assert.match((await ask()).text, /같은 금액/);
+  await spend("2026-12-20", 1100, "우유");
+  assert.match((await ask()).text, /1,100원 더/);
+});
+
 test("merchants, busiest days and a habit answer that needs enough records", async () => {
   const { data, spend } = await setup();
   await spend("2026-12-02", 4500, "스타벅스", "카페");
@@ -69,6 +93,9 @@ test("merchants, busiest days and a habit answer that needs enough records", asy
   await spend("2026-12-05", 30000, "점심");
   const m = plain(await answer({ kind: "spending", focus: "merchant", from: "2026-12-01", to: "2026-12-20", label: "이번 달" }, data, "2026-12-20"));
   assert.equal(m.text, "이번 달 가장 자주 결제한 곳은 스타벅스예요.");
+  const byAmount = await answer({ kind:"spending", focus:"merchant", order:"amount", from:"2026-12-01", to:"2026-12-20", label:"이번 달" }, data,"2026-12-20");
+  assert.equal(byAmount.card.rows[0].label, "점심");
+  assert.match(byAmount.text, /30,000원/);
   const d = plain(await answer({ kind: "spending", focus: "day", from: "2026-12-01", to: "2026-12-20", label: "이번 달" }, data, "2026-12-20"));
   assert.equal(d.card.rows[0].label, "12월 5일(토)");
   const h = plain(await answer({ kind: "spending", focus: "habit", from: "2026-12-01", to: "2026-12-20", label: "이번 달" }, data, "2026-12-20"));
@@ -105,7 +132,10 @@ test("simulation uses the ledger's calculator and changes nothing in the ledger"
   assert.ok(c.card.rows[0].after < c.card.rows[0].before);
   // a date on/after the next payday (12-25 is a holiday, so 12-28) is not in this budget
   const later = plain(await answer({ kind: "simulate", mode: "spend", amount: 5000, date: "2026-12-30" }, data, "2026-12-20"));
-  assert.match(later.text, /다음 수입일/);
+  assert.match(later.text, /다음 수입일\(12월 28일\) 이후라/);
+  // the payday itself is not "after" it (device run: "12월 22일은 다음 수입일(12월 22일) 이후라")
+  const payday = plain(await answer({ kind: "simulate", mode: "spend", amount: 5000, date: "2026-12-28" }, data, "2026-12-20"));
+  assert.equal(payday.text, "12월 28일은 다음 수입일이라 이번 예산에는 들어가지 않아요.");
 });
 
 // 12-23(수) ~ 12-27(일): 5 days before the next payday (12-25 is a holiday → payday 12-28). Balance 100,000
@@ -182,6 +212,11 @@ test("the model's comment may carry no numbers, no false claims and no opposite 
   for (const t of dropped) assert.equal(n.acceptComment(t, "room"), null, t);
   // Opposite meaning: over budget but "남았어요"; spent more but "아꼈어요"; minus sign gone → "여유".
   assert.equal(n.acceptComment("아직 여유가 있어요.", "over"), null);
+  assert.equal(n.acceptComment("맥주까지 생각하면 조금 빠듯하겠네.", "room"), null);
+  assert.equal(n.acceptComment("오늘은 조금 빠듯해요.", "room"), null);
+  assert.equal(n.acceptComment("그 정도면 괜찮을 것 같아."), null);
+  assert.equal(n.acceptComment("사용하신 금액은 지출이 있었다는 것을 보여줍니다."), null);
+  assert.equal(n.withComment("지출 기록이 없어요.", "지출 기록이 없어요."), "지출 기록이 없어요.");
   assert.equal(n.acceptComment("예산을 조금 넘었어요. 내일 조금 줄여 봐요.", "room"), null);
   assert.equal(n.acceptComment("지난번보다 아꼈어요.", "more"), null);
   assert.equal(n.acceptComment("지난번보다 더 많이 썼네요.", "less"), null);
@@ -252,4 +287,15 @@ test("broken JSON is retried once, then the mate asks again; a cancelled turn re
   const c = new AbortController();
   c.abort();
   await assert.rejects(runTurn({ text: "오늘 얼마?", mate: "ANALYST", ctx: { today: "2026-12-20", categories }, data, nano: fakeNano([]), signal: c.signal }));
+});
+
+test("an empty living budget until payday is not room for a comment", async () => {
+  // Device run: with 0원 left Nano added "현재 예산대로 관리하시면 좋을 것 같아요" under a room direction.
+  const { api, data } = await setup();
+  await api("/budget/settings", { method: "PUT", body: { ...settings, balance: 0 } });
+  const a = await answer({ kind: "budget", scope: "payday" }, data, "2026-12-20");
+  assert.match(a.text, /남은 생활비는 0원/);
+  assert.equal(a.direction, "over");
+  assert.equal(n.acceptComment("아직 여유가 있으니 계획대로 쓰셔도 돼요.", a.direction), null);
+  assert.ok(n.acceptComment("수입일까지 지출을 조금 줄여 보는 건 어떨까요.", a.direction));
 });

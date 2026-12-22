@@ -4,7 +4,7 @@ import { fromError, fromStatus, type Readiness } from "./readiness";
 
 // The model download belongs to the app, not the route. Only attach after the age gate.
 let view: ((state: Readiness) => void) | undefined;
-type Job = { external?: boolean; checks?: number; started?: boolean; bytes: number; changed: number; off?: () => void };
+type Job = { external?: boolean; checks?: number; started?: boolean; total?: number; bytes: number; changed: number; off?: () => void };
 let active: Job | undefined;
 let pendingFailure: Readiness | undefined;
 // Safe to show in version details. No raw exception or user content.
@@ -34,7 +34,7 @@ function showProgress() {
   lastStage = [active.external ? "시스템 다운로드 중" : active.started ? "시작 신호 받음" : "시작 신호 대기",
     active.bytes ? active.bytes + "B" : "진행량 미수신"].join(" · ");
   view?.({
-    kind: "downloading", bytes: active.bytes,
+    kind: "downloading", bytes: active.bytes, ...(active.total ? { total: active.total } : {}),
     slow: Date.now() - active.changed >= 60000,
     source: active.external ? "system" : active.started ? "started" : "requested",
     checks: active.checks ?? 0,
@@ -64,7 +64,8 @@ export function startPreparation() {
     if (active !== job) return;
     if (event.state === "failed") fail(new NanoError(event.code), "download", event.sdkCode);
     else if (event.state === "started") {
-      if (!job.started) {
+      if (!job.started || event.total) {
+        job.total = event.total;
         job.started = true;
         showProgress();
       }
