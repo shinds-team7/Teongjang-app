@@ -23,10 +23,15 @@ test("record income before setting a budget and keep it through quick setup", as
   await page.getByRole("button", { name: "확인", exact: true }).click({ timeout: 12000 });
   await expect(page.getByRole("button", { name: "계산 근거 보기" })).toBeVisible();
   expect(await rows(page, "transactions")).toMatchObject([{ type: "INCOME", amount: 2500000 }]);
-  const spending = page.getByRole("button", { name: "오늘 지출과 거래내역 보기" });
-  await expect(spending).toContainText("오늘 지출 0원");
-  await expect(spending).toContainText("하루 예산");
-  await spending.click();
+  const hero = page.getByLabel("오늘 예산 카드", { exact: true });
+  await expect(hero).toBeVisible();
+  await expect(hero).not.toContainText(/오늘 지출|하루 예산|마지막 확인|기준 추정|월 .*일/);
+  await page.getByRole("button", { name: "계산 근거 보기" }).click();
+  const basis = page.getByRole("dialog").last();
+  await expect(basis.getByText("하루 예산", { exact: true })).toBeVisible();
+  await expect(basis.getByText("오늘 지출", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "닫기", exact: true }).last().click();
+  await page.getByRole("tab", { name: "내역", exact: true }).click();
   await expect(page).toHaveURL(/transactions/);
 });
 

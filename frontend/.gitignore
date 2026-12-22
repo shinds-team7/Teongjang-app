@@ -45,3 +45,9 @@ yarn-error.*
 /playwright-report/
 
 /dist-android/
+
+# Gradle output of local Expo modules
+/modules/*/android/build/
+
+# EAS 로컬 서명 정보(ai-preview 테스트 앱). 공개 저장소에 올리지 않는다
+credentials.json

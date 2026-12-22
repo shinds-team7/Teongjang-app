@@ -3,7 +3,32 @@ import { expect, test } from "@playwright/test";
 // 고정된 Date.now()에서도 JS 시트 애니메이션이 멈추지 않게 한다.
 test.use({ reducedMotion: "reduce" });
 
-import { session } from "./ui-ux-fixtures";
+import { session, todayAnswer } from "./ui-ux-fixtures";
+
+for (const points of [0, 500]) {
+  test(`level cat stays on the gauge edge at ${points} points`, async ({ page }) => {
+    await session(page);
+    await page.route("**/api/v1/budget/today*", route =>
+      route.fulfill({ json: { ...todayAnswer(), characterPoints: points } }),
+    );
+    await page.goto("/home");
+    const gauge = page.getByRole("progressbar").first();
+    const cat = page.getByTestId("level-cat");
+    const card = page.getByLabel("오늘 예산 카드", { exact: true });
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(cat).toBeVisible();
+      await expect.poll(async () => {
+        const marker = await cat.boundingBox();
+        const edge = await (points ? gauge : card).boundingBox();
+        if (!marker || !edge) return Infinity;
+        return Math.abs(points
+          ? marker.x + marker.width - edge.x - edge.width
+          : marker.x - edge.x);
+      }).toBeLessThan(1);
+    }
+  });
+}
 
 test("home help, weekly expenses and seed history use recorded data", async ({
   page,
@@ -56,8 +81,8 @@ test("home help, weekly expenses and seed history use recorded data", async ({
   await page
     .getByRole("button", { name: "계산 근거 보기" })
     .scrollIntoViewIfNeeded();
-  await page.getByRole("button", { name: "오늘 예산 초과 도움말" }).click();
-  // AI 메이트가 쉬는 3.0에서는 초과 도움말이 계산 근거를 연다
+  await expect(page.getByLabel("오늘 예산 카드", { exact: true })).not.toContainText("오늘 예산을 넘었어요");
+  await page.getByRole("button", { name: "계산 근거 보기" }).click();
   await expect(page.getByText("오늘 예산의 계산 근거", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/home$/);
 });

@@ -2,18 +2,6 @@ import { StyleSheet } from "react-native";
 import { colors, elevation1, radius, space, type } from "@/theme";
 
 export const styles = StyleSheet.create({
-  listening: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    minHeight: 40,
-  },
-  listeningDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.onBrand,
-  },
   root: { flex: 1, backgroundColor: colors.card },
   center: { textAlign: "center" },
   roomHeader: {
@@ -103,14 +91,6 @@ export const styles = StyleSheet.create({
     backgroundColor: "#EEF3FF",
   },
   topicIconCompact: { width: 36, height: 36, marginBottom: 0 },
-  voiceStatus: {
-    flexDirection: "row",
-    paddingHorizontal: space[4],
-    paddingVertical: space[2],
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    backgroundColor: colors.card,
-  },
   composer: {
     flexShrink: 0,
     flexDirection: "row",

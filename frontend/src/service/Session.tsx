@@ -122,7 +122,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     bumpSession();
     clearPending();
     await clearPaymentNotifications();
-    await clearBackupSchedule();
+    await clearBackupSchedule(false);
     await importRows(rows);
     setRecording(await recordsOnly());
     await writeStorage("flexable.lastBackup", null).catch(() => {});

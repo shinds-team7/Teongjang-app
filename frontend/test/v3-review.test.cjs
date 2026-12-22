@@ -95,6 +95,14 @@ test("monthly report distinguishes missing days, excludes adjustments and rememb
   });
 });
 
+const backupStubs = {
+  "expo-crypto": { getRandomBytesAsync: async n => new Uint8Array(n).fill(0xab) },
+  "@/local": { exportRows: async () => [] },
+  "@/local/backup": { sealBackup: async () => new Uint8Array([1]), checkPassword: () => true },
+  "./backupTools": { backupTools: async () => ({}) },
+  "./backupNative": { backupNative: null },
+};
+
 test("automatic backup is opt-in, verifies bytes, respects seven days and forgets settings", async () => {
   const kv = new Map();
   let writes = 0;
@@ -103,17 +111,16 @@ test("automatic backup is opt-in, verifies bytes, respects seven days and forget
     "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
     "expo-file-system": { Directory: class {
       static async pickDirectoryAsync() { return { uri:"test-folder" }; }
-      createFile() { return { write() { writes++; }, bytes: async () => new Uint8Array([1]) }; }
+      createFile() { return { write() { writes++; }, bytes: async () => new Uint8Array([1]), delete() {} }; }
     } },
-    "expo-crypto": {}, "@/local": { exportRows: async () => [] },
-    "@/local/backup": { sealBackup: async () => new Uint8Array([1]) },
+    ...backupStubs,
     "./localNotifications": {}, "./storage": {
       readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
     },
   });
   await mod.runBackupIfDue();
   assert.equal(writes, 0);
-  await mod.enableAutomatic("test password");
+  await mod.enableAutomatic();
   await mod.runBackupIfDue();
   assert.equal(writes, 1);
   const key = "flexable.autoBackup";
@@ -124,10 +131,13 @@ test("automatic backup is opt-in, verifies bytes, respects seven days and forget
   assert.ok(!kv.has(key));
 });
 
-test("automatic backup keeps only the newest three automatic files and never touches manual backups", async () => {
+test("automatic backup keeps only this device's newest three automatic files and never touches other files", async () => {
   const kv = new Map();
   const deleted = [];
-  const names = ["teongjang-auto-100.tjl", "teongjang-auto-400.tjl", "teongjang-auto-200.tjl", "teongjang-auto-300.tjl",
+  // Tag "abababab" comes from the stubbed random bytes. Other devices' files, 3.0 files without a tag and
+  // manual backups stay, even in a folder shared with another phone.
+  const names = ["teongjang-auto-abababab-100.tjl", "teongjang-auto-abababab-400.tjl", "teongjang-auto-abababab-200.tjl",
+    "teongjang-auto-abababab-300.tjl", "teongjang-auto-cdcdcdcd-50.tjl", "teongjang-auto-100.tjl",
     "teongjang-backup-2026-12-01.tjl", "teongjang-backup-2026-12-01-before-restore.tjl", "notes.txt"];
   const file = name => ({ name, delete() { deleted.push(name); } });
   const mod = loadTs("service/backupSchedule.ts", {
@@ -135,19 +145,74 @@ test("automatic backup keeps only the newest three automatic files and never tou
     "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
     "expo-file-system": { Directory: class {
       static async pickDirectoryAsync() { return { uri:"test-folder" }; }
-      createFile(name) { names.push(name); return { write() {}, bytes: async () => new Uint8Array([1]) }; }
+      createFile(name) { names.push(name); return { uri: name, write() {}, bytes: async () => new Uint8Array([1]) }; }
       list() { return names.map(file); }
     } },
-    "expo-crypto": {}, "@/local": { exportRows: async () => [] },
-    "@/local/backup": { sealBackup: async () => new Uint8Array([1]) },
+    ...backupStubs,
     "./localNotifications": {}, "./storage": {
       readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
     },
   });
   assert.equal(mod.KEEP_AUTO, 3);
-  await mod.enableAutomatic("test password");
-  assert.deepEqual(deleted.sort(), ["teongjang-auto-100.tjl", "teongjang-auto-200.tjl"]);
-  assert.ok(!deleted.some(n => n.startsWith("teongjang-backup-")));
+  assert.equal(await mod.enableAutomatic(), true);
+  assert.match(names.at(-1), /^teongjang-auto-abababab-\d+\.tjl$/);
+  assert.deepEqual(deleted.sort(), ["teongjang-auto-abababab-100.tjl", "teongjang-auto-abababab-200.tjl"]);
+});
+
+test("the backup file password: off by default, a 3.0 automatic backup password counts as on and survives turning automatic backup off", async () => {
+  const kv = new Map();
+  const sealed = [];
+  const mod = loadTs("service/backupSchedule.ts", {
+    "react-native": { Platform:{ OS:"android" } },
+    "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
+    "expo-file-system": { Directory: class {
+      static async pickDirectoryAsync() { return { uri:"test-folder" }; }
+      createFile(name) { return { uri: name, write() {}, bytes: async () => new Uint8Array([1]) }; }
+      list() { return []; }
+    } },
+    ...backupStubs,
+    "@/local/backup": { sealBackup: async (_rows, password) => { sealed.push(password); return new Uint8Array([1]); }, checkPassword: p => p.trim().length >= 10 },
+    "./localNotifications": {}, "./storage": {
+      readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
+    },
+  });
+  assert.equal(await mod.backupPassword(), null);
+  await mod.enableAutomatic();
+  assert.deepEqual(sealed, [null]);                      // no password: TJP1
+  // A 3.0 user: automatic backup with a password, no separate setting yet.
+  kv.set("flexable.autoBackup", JSON.stringify({ uri: "test-folder", password: "old password 1234", time: 0 }));
+  assert.equal(await mod.backupPassword(), "old password 1234");
+  await mod.runBackupIfDue();
+  assert.equal(sealed.at(-1), "old password 1234");    // still encrypted without asking
+  await mod.disableAutomatic();
+  assert.equal(await mod.backupPassword(), "old password 1234");
+  // Turning the password off is the person's own choice and applies to automatic backup too.
+  await mod.enableAutomatic();
+  await mod.setBackupPassword(null);
+  assert.equal(await mod.backupPassword(), null);
+  assert.equal(JSON.parse(kv.get("flexable.autoBackup")).password, "");
+  await assert.rejects(mod.setBackupPassword("short"));
+  await mod.clearBackupSchedule();
+  assert.ok(!kv.has("flexable.backupPassword") && !kv.has("flexable.autoBackup"));
+});
+
+test("cancelling the folder picker is not an error and changes nothing", async () => {
+  const kv = new Map();
+  const mod = loadTs("service/backupSchedule.ts", {
+    "react-native": { Platform:{ OS:"android" } },
+    "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
+    "expo-file-system": { Directory: class {
+      static async pickDirectoryAsync() { throw Object.assign(new Error("The file picker was cancelled by the user"), { code: "ERR_PICKER_CANCELLED" }); }
+    } },
+    ...backupStubs,
+    "./localNotifications": {}, "./storage": {
+      readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
+    },
+  });
+  assert.equal(await mod.enableAutomatic(), false);
+  assert.equal((await mod.backupDetails()).status, "off");
+  assert.equal(mod.folderLabel("content://com.android.externalstorage.documents/tree/primary%3ADocuments%2F%ED%85%85%EC%9E%A5"), "Documents/텅장");
+  assert.equal(mod.folderLabel("content://com.android.externalstorage.documents/tree/primary%3A"), "내장 저장공간");
 });
 
 test("a failed automatic backup keeps retrying every six hours and records when the folder is gone", async () => {
@@ -159,16 +224,16 @@ test("a failed automatic backup keeps retrying every six hours and records when 
     "expo-file-system": { Directory: class {
       static async pickDirectoryAsync() { return { uri:"other-folder" }; }
       get exists() { return !missing; }
-      createFile() { if (fail) throw new Error("denied"); return { write() { writes++; }, bytes: async () => new Uint8Array([1]) }; }
+      createFile() { if (fail) throw new Error("denied"); return { write() { writes++; }, bytes: async () => new Uint8Array([1]), delete() {} }; }
     } },
-    "expo-crypto": {}, "@/local": { exportRows: async () => [] },
-    "@/local/backup": { sealBackup: async () => new Uint8Array([1]) },
+    ...backupStubs,
     "./localNotifications": { notificationsAllowed: async () => true, ensureChannel: async () => {} },
     "./storage": { readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v) },
   });
   const key = "flexable.autoBackup";
   const patch = v => kv.set(key, JSON.stringify({ ...JSON.parse(kv.get(key)), ...v }));
-  await mod.enableAutomatic("test password");
+  kv.set("flexable.backupPassword", "test password");
+  await mod.enableAutomatic();
   const firstSuccess = (await mod.backupDetails()).lastSuccess;
   assert.ok(firstSuccess > 0);
   fail = true; missing = true;
@@ -219,4 +284,23 @@ test("native optional payment sources and review-only list stay in sync", () => 
     "../modules/payment-notifications/android/src/main/java/expo/modules/paymentnotifications/PaymentStore.kt"), "utf8");
   const names = [...kotlin.match(/val wallets = setOf\(([^)]+)\)/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(names.sort(), Object.keys(WALLETS).sort());
+});
+
+test("restoring a backup turns automatic backup off but keeps the backup file password; wiping forgets it", async () => {
+  const kv = new Map();
+  const mod = loadTs("service/backupSchedule.ts", {
+    "react-native": { Platform:{ OS:"android" } },
+    "expo-notifications": { cancelScheduledNotificationAsync: async () => {} },
+    "expo-file-system": { Directory: class {} },
+    ...backupStubs,
+    "./localNotifications": {}, "./storage": {
+      readStorage: async k => kv.get(k), writeStorage: async (k,v) => v === null ? kv.delete(k) : kv.set(k,v),
+    },
+  });
+  kv.set("flexable.autoBackup", JSON.stringify({ uri: "f", password: "old password 1234", time: 1 }));
+  await mod.clearBackupSchedule(false);
+  assert.equal((await mod.backupDetails()).status, "off");
+  assert.equal(await mod.backupPassword(), "old password 1234");
+  await mod.clearBackupSchedule();
+  assert.equal(await mod.backupPassword(), null);
 });

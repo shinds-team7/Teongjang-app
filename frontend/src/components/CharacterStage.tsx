@@ -104,7 +104,11 @@ function Gauge({ status }: { status: PaceStatus }) {
     };
   }, [progress, reduced, fill, railWidth]);
   const pct = Math.round(progress * 100);
-  const at = fill.interpolate({ inputRange: [0, 1], outputRange: [0, railWidth] });
+  const at = fill.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, Math.max(0, railWidth - MARK)],
+    extrapolate: 'clamp',
+  });
   return (
     <View
       style={styles.gauge}
@@ -113,14 +117,14 @@ function Gauge({ status }: { status: PaceStatus }) {
       accessibilityLabel={top ? `최고 단계, ${label}` : `${levelName(level)} 단계, 승급 게이지 ${pct}%, ${label}`}
       accessibilityValue={{ min: 0, max: 100, now: pct }}
     >
-      <View style={styles.track} onLayout={(event) => setRailWidth(Math.max(0, event.nativeEvent.layout.width - INSET * 2))}>
+      <View style={styles.track} onLayout={(event) => setRailWidth(event.nativeEvent.layout.width)}>
         <Animated.View style={[styles.bar, { transform: [{ scaleX: fill }] }]}>
           <View style={styles.shine} />
         </Animated.View>
       </View>
       {/* 채움 끝을 따라가는 단계 아이콘 */}
-      <View style={styles.markRail} pointerEvents="none">
-        <Animated.View style={[styles.mark, { transform: [{ translateX: at }] }]}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Animated.View testID="level-cat" style={[styles.mark, { transform: [{ translateX: at }] }]}>
           <Image source={WALKING_CAT} style={styles.cat} resizeMode="cover" accessible={false} />
         </Animated.View>
       </View>
@@ -153,7 +157,7 @@ const styles = StyleSheet.create({
   attendance: { position: 'absolute', top: 12, left: 16 },
   char: { width: '100%', maxWidth: 640, aspectRatio: 16 / 9 },
   help: { alignSelf: 'center', marginTop: 2, marginBottom: -11 },
-  // 홈은 카드 양 끝까지. 끝에 선 고양이 원은 반쯤 바깥(wrap 좌우 여백 16 안)으로 나간다
+  // 진행률 0%와 100%에서 고양이 원의 바깥 테두리가 각각 게이지 양 끝에 맞는다.
   gauge: { alignSelf: 'stretch', height: MARK, justifyContent: 'center' },
   // 연회색 홈: 위쪽 안 그림자로 파인 느낌, 아래 흰 선으로 떠오른 가장자리
   track: {
@@ -176,15 +180,12 @@ const styles = StyleSheet.create({
   },
   // 채움 위쪽의 밝은 띠(시안의 광택)
   shine: { position: 'absolute', top: 2, left: 5, right: 5, height: '38%', borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.28)' },
-  // 홈 안쪽(채움이 움직이는 폭)과 같은 폭의 레일 위에서 아이콘 중심을 채움 끝에 맞춘다
-  markRail: { position: 'absolute', left: INSET, right: INSET, top: 0, bottom: 0 },
   mark: {
     position: 'absolute',
     left: 0,
     top: 0,
     width: MARK,
     height: MARK,
-    marginLeft: -MARK / 2,
     borderRadius: MARK / 2,
     backgroundColor: colors.card,
     borderWidth: 2,

@@ -4,6 +4,22 @@
 
 형식: `- [#223] 무엇이 바뀌었나 — 영향: 앱 화면·앱 서버·웹·전체`
 
+## 2026-12-21
+
+- Android 3.1.0 출시 후보에 마이 앱 버전 길게 눌러 업데이트·AI 준비 진단 확인 기능 추가. 신고 서버가 명시적으로 접수한 경우에만 성공 표시.
+
+- AI 메이트 준비 화면을 중앙 모달로 변경하고 내려받는 동안 가계부 사용, 진행 지연 시 상태 재확인 지원 — 영향: Android 3.1 앱 화면
+
+- [#494] AI 메이트만 만 18세 이상 확인(가계부 만 14세 그대로), 면책 문구 넣지 않기로 결정 기록 갱신, 개인정보처리방침(신고·Vercel·Gmail·음성 문장)·이용약관 제3조 제3항 3.1 문안, Play 데이터 보안 3.1 신고값 안, `policies.md` §8 — 영향: 앱 화면·약관/방침(공개는 main 병합 때)
+- [#493] AI 메이트 답변 신고(대화 화면 아이콘·시트, Vercel 함수 `/api/ai-report` → 운영자 Gmail), `policies.md` §8 신고 규칙, [결정](decisions/2026-12-21-ai-answer-report.md) — 영향: 앱 화면·웹(Vercel 함수)
+- [#492] 음성 입력·AI 음성 답변 삭제(코드·`expo-speech`·`expo-speech-recognition`·config plugin), FEATURES·PRD·결정 기록 2026-12-20 보충 — 영향: 앱 화면(새 빌드)
+
+## 2026-12-20
+
+- [#485] 3.1 AI 메이트 화면·기기 원장 답변·거래 기록/수정·예정 지출·시뮬레이션. `policies.md` §8에 기기 안 AI 메이트 규칙, `PRD.md`·`FEATURES.md` 행, 개인정보처리방침(`play-store/privacy-policy.md`, 웹 `legal.ts`) 3.1 개정 문안(2·3·6·11·14장, ML Kit 기능 사용 정보), `play-store/README.md` 데이터 보안 후보 행, 결정 기록 [2026-12-20-on-device-ai-mate](decisions/2026-12-20-on-device-ai-mate.md) 보충(리뷰 반영: 내일 예산 재계산, 숫자 없는 한마디, 이용 연령·재무 조언 약관, ai-preview 테스트 앱, API 24·25 CI) — 영향: 앱 화면(새 네이티브 빌드)·공개 방침(웹, main 병합 때)
+- [#484] 3.1 AI 메이트를 기기 안 Gemini Nano(ML Kit GenAI Prompt API)로 다시 열기로 결정, Android 로컬 모듈 `gemini-nano`·준비 상태 추가(화면은 아직 업데이트 중 안내) — 영향: 앱 화면(새 빌드)
+- [#488] 백업 파일 암호 선택(암호 없는 `TJP1` 추가, `TJL3` 유지)·저장 화면 먼저·Android 네이티브 PBKDF2/AES-GCM·백업 화면 간소화, 개인정보처리방침 백업 문장, [결정](decisions/2026-12-20-backup-optional-password.md) — 영향: 앱 화면(새 빌드·원격 업데이트)·약관/방침
+
 ## 2026-12-19
 
 - [#479] 자동 기록 끄기 확인 우회 수정, 연결 끊김 상태·펼침 화살표 — 영향: 앱 화면
