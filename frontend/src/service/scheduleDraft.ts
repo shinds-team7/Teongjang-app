@@ -1,4 +1,4 @@
-// 음성·AI 메이트가 제안한 예정 지출 한 줄 카드(날짜 · 금액 · 카테고리)의 규칙.
+// AI 메이트가 제안한 예정 지출 한 줄 카드(날짜 · 금액 · 카테고리)의 규칙.
 // 외부 모듈을 쓰지 않아 단위 테스트(test/schedule-draft.test.cjs)에서 바로 돌린다.
 
 export type ScheduleDraft = {
@@ -54,20 +54,4 @@ export function withRo(word: string) {
   if (code < 0 || code > 11171) return `${word}로`;
   const jong = code % 28;
   return jong === 0 || jong === 8 ? `${word}로` : `${word}으로`;
-}
-
-/**
- * AI 음성 답변으로 읽는 확인 질문. 예정 지출 확인 질문만 읽는다(긴 예산 설명은 읽지 않는다).
- * "11월 7일에 데이트로 56,200원을 등록할까요?"
- */
-export function confirmSpeech(s: {
-  title: string;
-  date: string;
-  amount: number | null;
-}) {
-  const [, m, d] = s.date.split("-").map(Number);
-  const when = `${m}월 ${d}일`;
-  if (!validAmount(s.amount))
-    return `${when} ${s.title}에 쓸 금액을 알려 주세요.`;
-  return `${when}에 ${withRo(s.title)} ${s.amount.toLocaleString("en-US")}원을 등록할까요?`;
 }

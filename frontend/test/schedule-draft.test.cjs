@@ -20,7 +20,7 @@ function load() {
   vm.runInNewContext(js, context);
   return context.exports;
 }
-const { draftButtons, parseAmount, withRo, confirmSpeech } = load();
+const { draftButtons, parseAmount, withRo } = load();
 const plain = (o) => JSON.parse(JSON.stringify(o));
 
 const initial = { date: "2026-11-07", amount: 56200, categoryId: 3 };
@@ -75,12 +75,4 @@ test("the spoken question uses 로/으로 and only the confirm sentence", () => 
   assert.equal(withRo("커피 한 잔"), "커피 한 잔으로");
   assert.equal(withRo("영화관"), "영화관으로");
   assert.equal(withRo("영화 보기"), "영화 보기로");
-  assert.equal(
-    confirmSpeech({ title: "데이트", date: "2026-11-07", amount: 56200 }),
-    "11월 7일에 데이트로 56,200원을 등록할까요?",
-  );
-  assert.equal(
-    confirmSpeech({ title: "술약속", date: "2026-12-24", amount: null }),
-    "12월 24일 술약속에 쓸 금액을 알려 주세요.",
-  );
 });

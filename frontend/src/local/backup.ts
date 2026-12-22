@@ -1,6 +1,11 @@
-// Encrypted backup file of the whole on-device ledger.
-// File = "TJL3" + salt(16) + nonce(12) + AES-256-GCM(JSON {v:1, rows}); key = PBKDF2-SHA256(password, salt, 600k).
-// The password never leaves the device and is not stored; a lost password means the file cannot be opened.
+// Backup file of the whole on-device ledger. Two formats, told apart by the first four bytes:
+// - "TJL3" (with a password): "TJL3" + salt(16) + nonce(12) + AES-256-GCM(JSON {v:1, rows}, aad "TJL3"),
+//   key = PBKDF2-SHA256(password, salt, 600k). The password never leaves the device; a lost password means
+//   the file cannot be opened.
+// - "TJP1" (no password, 3.1): "TJP1" + SHA-256(JSON)(32) + JSON {v:1, rows}. Anyone with the file can read it;
+//   the hash only catches a damaged or cut file. Restoring runs the same checks as TJL3.
+// The slow steps (PBKDF2, AES-GCM, SHA-256) come from `tools`, so the app can use the platform's native code
+// (modules/backup-file, expo-crypto) and tests can use Node. JavaScript fallbacks give the same bytes.
 import { gcm } from "@noble/ciphers/aes.js";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -9,13 +14,24 @@ import { C } from "./ledger";
 import { isDate } from "./time";
 import type { Change } from "./store";
 
-const HEADER = utf8ToBytes("TJL3");
+const LOCKED = utf8ToBytes("TJL3");
+const OPEN = utf8ToBytes("TJP1");
+const ITERATIONS = 600_000;
 export const BACKUP_LIMIT = 32 * 1024 * 1024;
 const COLLECTIONS = new Set<string>([...Object.values(C), "seq"]);
 const ROW_LIMIT = 500_000;
 
+export type BackupTools = {
+  random(n: number): Promise<Uint8Array>;
+  sha256(data: Uint8Array): Promise<Uint8Array>;
+  /** Native PBKDF2-HMAC-SHA256 over the UTF-8 password bytes. Missing: JavaScript (slow on phones). */
+  pbkdf2?(password: Uint8Array, salt: Uint8Array, iterations: number, length: number): Promise<Uint8Array>;
+  /** Native AES-256-GCM, tag appended. Returns null when the tag check fails. Missing: JavaScript. */
+  gcm?(encrypt: boolean, key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, data: Uint8Array): Promise<Uint8Array | null>;
+};
+
 export class BackupError extends Error {
-  constructor(public reason: "password" | "file" | "size") {
+  constructor(public reason: "password" | "file" | "size" | "damaged") {
     super(reason);
   }
 }
@@ -75,52 +91,97 @@ export function checkPassword(password: string) {
   return password.trim().length >= 10 && password.length <= 128;
 }
 
-async function derive(password: string, salt: Uint8Array) {
-  if (!checkPassword(password)) throw new BackupError("password");
-  return pbkdf2Async(sha256, utf8ToBytes(password), salt, { c: 600_000, dkLen: 32, asyncTick: 10 });
+/** Which kind of backup file this is, from its first bytes. "unknown": not a 텅장관리 backup (or too short). */
+export function backupKind(file: Uint8Array): "locked" | "open" | "unknown" {
+  const starts = (h: Uint8Array) => h.every((v, i) => file[i] === v);
+  if (file.length >= 50 && starts(LOCKED)) return "locked";
+  if (file.length >= 38 && starts(OPEN)) return "open";
+  return "unknown";
 }
 
-export async function sealBackup(rows: Change[], password: string, random: (n: number) => Promise<Uint8Array>) {
+async function derive(password: string, salt: Uint8Array, tools: BackupTools) {
+  if (!checkPassword(password)) throw new BackupError("password");
+  const bytes = utf8ToBytes(password);
+  try {
+    return tools.pbkdf2
+      ? await tools.pbkdf2(bytes, salt, ITERATIONS, 32)
+      : await pbkdf2Async(sha256, bytes, salt, { c: ITERATIONS, dkLen: 32, asyncTick: 10 });
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+async function aes(tools: BackupTools, encrypt: boolean, key: Uint8Array, nonce: Uint8Array, data: Uint8Array) {
+  if (tools.gcm) return tools.gcm(encrypt, key, nonce, LOCKED, data);
+  const cipher = gcm(key, nonce, LOCKED);
+  if (encrypt) return cipher.encrypt(data);
+  try {
+    return cipher.decrypt(data);
+  } catch {
+    return null;
+  }
+}
+
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => b[i] === v);
+
+/** Makes a backup file. With a password: TJL3 (encrypted). With null: TJP1 (readable by anyone with the file). */
+export async function sealBackup(rows: Change[], password: string | null, tools: BackupTools) {
+  if (password !== null && !checkPassword(password)) throw new BackupError("password");
   const plain = utf8ToBytes(JSON.stringify({ v: 1, rows: validateRows(rows) }));
   if (plain.length + 48 > BACKUP_LIMIT) throw new BackupError("size");
-  const salt = await random(16);
-  const nonce = await random(12);
-  const key = await derive(password, salt);
+  if (password === null) return concatBytes(OPEN, await tools.sha256(plain), plain);
+  const salt = await tools.random(16);
+  const nonce = await tools.random(12);
+  const key = await derive(password, salt, tools);
   try {
-    return concatBytes(HEADER, salt, nonce, gcm(key, nonce, HEADER).encrypt(plain));
+    const sealed = await aes(tools, true, key, nonce, plain);
+    if (!sealed || sealed.length !== plain.length + 16) throw new Error("Encryption failed");
+    return concatBytes(LOCKED, salt, nonce, sealed);
   } finally {
     key.fill(0);
     plain.fill(0);
   }
 }
 
-export async function unsealBackup(file: Uint8Array, password: string): Promise<Change[]> {
-  if (file.length > BACKUP_LIMIT) throw new BackupError("size");
-  if (file.length < 50 || !HEADER.every((v, i) => file[i] === v)) throw new BackupError("file");
-  const key = await derive(password, file.slice(4, 20));
-  let plain: Uint8Array;
+function readRows(plain: Uint8Array): Change[] {
+  let data: unknown;
   try {
-    plain = gcm(key, file.slice(20, 32), HEADER).decrypt(file.slice(32));
+    data = JSON.parse(new TextDecoder().decode(plain));
   } catch {
-    // A wrong password and a damaged file look the same to AES-GCM.
-    throw new BackupError("password");
+    throw new BackupError("file");
+  }
+  if (!data || typeof data !== "object" || (data as { v?: unknown }).v !== 1) throw new BackupError("file");
+  const rows = validateRows((data as { rows?: unknown }).rows);
+  validateRestore(rows);
+  return rows;
+}
+
+/** Opens a TJL3 file. A wrong password and a damaged file look the same to AES-GCM: both are "password". */
+export async function unsealBackup(file: Uint8Array, password: string, tools: BackupTools): Promise<Change[]> {
+  if (file.length > BACKUP_LIMIT) throw new BackupError("size");
+  if (backupKind(file) !== "locked") throw new BackupError("file");
+  const key = await derive(password, file.slice(4, 20), tools);
+  let plain: Uint8Array | null;
+  try {
+    plain = await aes(tools, false, key, file.slice(20, 32), file.slice(32));
   } finally {
     key.fill(0);
   }
+  if (!plain) throw new BackupError("password");
   try {
-    let data: unknown;
-    try {
-      data = JSON.parse(new TextDecoder().decode(plain));
-    } catch {
-      throw new BackupError("file");
-    }
-    if (!data || typeof data !== "object" || (data as { v?: unknown }).v !== 1) throw new BackupError("file");
-    const rows = validateRows((data as { rows?: unknown }).rows);
-    validateRestore(rows);
-    return rows;
+    return readRows(plain);
   } finally {
     plain.fill(0);
   }
+}
+
+/** Opens a TJP1 file (no password). A changed or cut file fails the hash: "damaged". */
+export async function openBackup(file: Uint8Array, tools: BackupTools): Promise<Change[]> {
+  if (file.length > BACKUP_LIMIT) throw new BackupError("size");
+  if (backupKind(file) !== "open") throw new BackupError("file");
+  const plain = file.slice(36);
+  if (!same(await tools.sha256(plain), file.slice(4, 36))) throw new BackupError("damaged");
+  return readRows(plain);
 }
 
 /** How many transactions a backup holds (shown before replacing). */

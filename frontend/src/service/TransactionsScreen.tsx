@@ -1,7 +1,15 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 import { Button, Card, Screen, Segment, Sheet, T } from "@/components/ui";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { CsvActions } from "./CsvActions";
@@ -17,7 +25,8 @@ import {
 } from "./ui";
 import type { ScheduledExpense, Transaction } from "./types";
 import { dayAmounts, historyGroups } from "./historyRows";
-import { colors } from "@/theme";
+import { colors, floating, pressTransition } from "@/theme";
+import { useTabReselect } from "@/components/tabReselect";
 import { useServerExtensions } from "./serverExtensions";
 import { usePaymentImportState } from "./paymentNotifications/usePaymentImport";
 import { useSession } from "./Session";
@@ -45,6 +54,17 @@ export function TransactionsScreen() {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [pagerWidth, setPagerWidth] = useState(0);
   const pager = useRef<ScrollView>(null);
+  // 바깥 세로 스크롤. 한 화면 넘게 내려가면 오른쪽 아래 [맨 위로]를 띄우고, [내역] 탭을 다시 눌러도 맨 위로 간다
+  const scroll = useRef<ScrollView>(null);
+  const [showTop, setShowTop] = useState(false);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, layoutMeasurement } = event.nativeEvent;
+    setShowTop(contentOffset.y > layoutMeasurement.height);
+  }, []);
+  const scrollTop = useCallback(() => {
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  }, []);
+  useTabReselect("/transactions", scrollTop);
   const mouseStart = useRef<number | null>(null);
   const chooseFilter = (value: Filter) => {
     setFilter(value);
@@ -66,7 +86,7 @@ export function TransactionsScreen() {
   );
   const { displayData } = usePreviousWhileLoading(data, loading);
   const items = displayData?.items ?? NO_TRANSACTIONS;
-  // 예정 지출(음성·AI 메이트·달력에서 등록)은 같은 달 것을 따로 받아 달력과 목록에 "예정"으로 함께 보여 준다.
+  // 예정 지출(AI 메이트·달력에서 등록)은 같은 달 것을 따로 받아 달력과 목록에 "예정"으로 함께 보여 준다.
   // 예정 API가 없는 구버전 서버에서는 부르지 않고, 실패해도 실제 거래 내역은 그대로 보인다.
   const planned = useResource<{ items: ScheduledExpense[] }>(
     extensions.available ? `/scheduled-expenses?from=${from}&to=${to}` : null,
@@ -93,182 +113,228 @@ export function TransactionsScreen() {
   const visibleItems = useMemo(() => day ? items.filter(tx => txDate(tx) === day) : items, [day, items]);
   const visiblePlans = useMemo(() => day ? plans.filter(p => p.date === day) : plans, [day, plans]);
   return (
-    <Screen>
-      {reviewCount > 0 && (
-        <Pressable accessibilityRole="button" onPress={() => router.push("/payment-notifications")}>
-          <Card><T weight="800">확인할 결제 알림 {reviewCount}건 보기 ›</T></Card>
+    <View style={{ flex: 1 }}>
+      <Screen scrollRef={scroll} onScroll={onScroll} accessibilityLabel="내역 내용">
+        {reviewCount > 0 && (
+          <Pressable accessibilityRole="button" onPress={() => router.push("/payment-notifications")}>
+            <Card><T weight="800">확인할 결제 알림 {reviewCount}건 보기 ›</T></Card>
+          </Pressable>
+        )}
+        <Card style={{ paddingTop: 8, gap: 8 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <MonthStep step={-1} onPress={() => setOffset((x) => x - 1)} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${month.getUTCFullYear()}년 ${month.getUTCMonth() + 1}월, 월 선택하기`}
+              onPress={() => setPicking(true)}
+              hitSlop={8}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <T weight="800">
+                {month.getUTCFullYear()}년 {month.getUTCMonth() + 1}월
+              </T>
+            </Pressable>
+            <MonthStep step={1} onPress={() => setOffset((x) => x + 1)} />
+          </View>
+          <View
+            style={{
+              flexDirection: "row",
+              backgroundColor: colors.bg,
+              borderRadius: 16,
+              paddingVertical: 14,
+            }}
+          >
+            {["EXPENSE", "INCOME"].map((type) => (
+              <View key={type} style={{ flex: 1, alignItems: "center", gap: 4 }}>
+                <T size={12}>{type === "EXPENSE" ? "지출" : "수입"}</T>
+                <T
+                  size={18}
+                  weight="800"
+                  color={type === "INCOME" ? colors.brand : colors.text}
+                >
+                  {money(total(type))}원
+                </T>
+              </View>
+            ))}
+          </View>
+          <MonthCalendar
+            year={month.getUTCFullYear()}
+            month={month.getUTCMonth() + 1}
+            today={seoulDate()}
+            totals={daily}
+            selected={day}
+            allowFuture={extensions.available}
+            onSelect={openDay}
+          />
+        </Card>
+        {day && (
+          <Card style={{ gap: 8 }}>
+            <T weight="800">{day} 내역</T>
+            <T>수입 {money(daily.get(day)?.income ?? 0)}원 · 지출 {money(daily.get(day)?.expense ?? 0)}원</T>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 }}>
+              <Pressable accessibilityRole="button" onPress={() => setSelected(undefined)}>
+                <T>월 전체 보기</T>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => router.push({
+                pathname: "/transactions/new", params: { date: day },
+              })}>
+                <T weight="800" color={colors.brand}>+ 이 날짜에 기록</T>
+              </Pressable>
+            </View>
+          </Card>
+        )}
+        <MonthPickerSheet
+          visible={picking}
+          offset={offset}
+          onClose={() => setPicking(false)}
+          onPick={(value) => {
+            setOffset(value);
+            setPicking(false);
+          }}
+        />
+        <Segment
+          animated
+          items={[
+            { key: "ALL", label: "전체" },
+            { key: "EXPENSE", label: "지출" },
+            { key: "INCOME", label: "수입" },
+          ]}
+          value={filter}
+          onChange={chooseFilter}
+        />
+        <ErrorNotice error={error} retry={retry} />
+        {loading && !displayData && <Loading />}
+        {displayData && !error && (
+          <View
+            onLayout={(event) => setPagerWidth(event.nativeEvent.layout.width)}
+          >
+            {pagerWidth > 0 && (
+              <ScrollView
+                ref={pager}
+                accessibilityLabel="거래 종류별 목록"
+                horizontal
+                pagingEnabled
+                snapToInterval={pagerWidth}
+                decelerationRate="fast"
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={(event) => {
+                  const index = Math.round(
+                    event.nativeEvent.contentOffset.x / pagerWidth,
+                  );
+                  if (FILTERS[index] && FILTERS[index] !== filter)
+                    setFilter(FILTERS[index]);
+                }}
+                onPointerDown={
+                  Platform.OS === "web"
+                    ? (event) => {
+                        if (event.nativeEvent.pointerType === "mouse")
+                          mouseStart.current = event.nativeEvent.pageX;
+                      }
+                    : undefined
+                }
+                onPointerUp={
+                  Platform.OS === "web"
+                    ? (event) => {
+                        const start = mouseStart.current;
+                        mouseStart.current = null;
+                        if (start === null) return;
+                        const direction = start - event.nativeEvent.pageX;
+                        if (Math.abs(direction) < 48) return;
+                        const next =
+                          FILTERS[
+                            FILTERS.indexOf(filter) + (direction > 0 ? 1 : -1)
+                          ];
+                        if (next) chooseFilter(next);
+                      }
+                    : undefined
+                }
+                onPointerCancel={() => {
+                  mouseStart.current = null;
+                }}
+                style={
+                  Platform.OS === "web"
+                    ? ({ scrollSnapType: "x mandatory" } as object)
+                    : undefined
+                }
+              >
+                {FILTERS.map((type) => (
+                  <View
+                    key={type}
+                    testID={`transaction-page-${type}`}
+                    aria-hidden={filter !== type}
+                    importantForAccessibility={
+                      filter === type ? "auto" : "no-hide-descendants"
+                    }
+                    style={{
+                      width: pagerWidth,
+                      ...(Platform.OS === "web"
+                        ? ({ scrollSnapAlign: "start" } as object)
+                        : {}),
+                    }}
+                  >
+                    <TransactionList items={visibleItems} plans={visiblePlans} filter={type} />
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+            {!loading && <CsvActions items={items} month={from.slice(0, 7)} />}
+          </View>
+        )}
+        {/* 끝까지 내려도 [맨 위로]가 마지막 줄·CSV 버튼을 가리지 않게 그만큼 비워 둔다 */}
+        <View style={{ height: TOP_BUTTON_SPACE }} />
+      </Screen>
+      {showTop && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="맨 위로"
+          onPress={scrollTop}
+          hitSlop={6}
+          style={({ pressed }) => [
+            styles.top,
+            floating,
+            pressTransition,
+            pressed && styles.topPressed,
+          ]}
+        >
+          <Ionicons name="arrow-up" size={24} color={colors.brand} />
         </Pressable>
       )}
-      <Card style={{ paddingTop: 8, gap: 8 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <MonthStep step={-1} onPress={() => setOffset((x) => x - 1)} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${month.getUTCFullYear()}년 ${month.getUTCMonth() + 1}월, 월 선택하기`}
-            onPress={() => setPicking(true)}
-            hitSlop={8}
-            style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-          >
-            <T weight="800">
-              {month.getUTCFullYear()}년 {month.getUTCMonth() + 1}월
-            </T>
-          </Pressable>
-          <MonthStep step={1} onPress={() => setOffset((x) => x + 1)} />
-        </View>
-        <View
-          style={{
-            flexDirection: "row",
-            backgroundColor: colors.bg,
-            borderRadius: 16,
-            paddingVertical: 14,
-          }}
-        >
-          {["EXPENSE", "INCOME"].map((type) => (
-            <View key={type} style={{ flex: 1, alignItems: "center", gap: 4 }}>
-              <T size={12}>{type === "EXPENSE" ? "지출" : "수입"}</T>
-              <T
-                size={18}
-                weight="800"
-                color={type === "INCOME" ? colors.brand : colors.text}
-              >
-                {money(total(type))}원
-              </T>
-            </View>
-          ))}
-        </View>
-        <MonthCalendar
-          year={month.getUTCFullYear()}
-          month={month.getUTCMonth() + 1}
-          today={seoulDate()}
-          totals={daily}
-          selected={day}
-          allowFuture={extensions.available}
-          onSelect={openDay}
-        />
-      </Card>
-      {day && (
-        <Card style={{ gap: 8 }}>
-          <T weight="800">{day} 내역</T>
-          <T>수입 {money(daily.get(day)?.income ?? 0)}원 · 지출 {money(daily.get(day)?.expense ?? 0)}원</T>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 }}>
-            <Pressable accessibilityRole="button" onPress={() => setSelected(undefined)}>
-              <T>월 전체 보기</T>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.push({
-              pathname: "/transactions/new", params: { date: day },
-            })}>
-              <T weight="800" color={colors.brand}>+ 이 날짜에 기록</T>
-            </Pressable>
-          </View>
-        </Card>
-      )}
-      <MonthPickerSheet
-        visible={picking}
-        offset={offset}
-        onClose={() => setPicking(false)}
-        onPick={(value) => {
-          setOffset(value);
-          setPicking(false);
-        }}
-      />
-      <Segment
-        animated
-        items={[
-          { key: "ALL", label: "전체" },
-          { key: "EXPENSE", label: "지출" },
-          { key: "INCOME", label: "수입" },
-        ]}
-        value={filter}
-        onChange={chooseFilter}
-      />
-      <ErrorNotice error={error} retry={retry} />
-      {loading && !displayData && <Loading />}
-      {displayData && !error && (
-        <View
-          onLayout={(event) => setPagerWidth(event.nativeEvent.layout.width)}
-        >
-          {pagerWidth > 0 && (
-            <ScrollView
-              ref={pager}
-              accessibilityLabel="거래 종류별 목록"
-              horizontal
-              pagingEnabled
-              snapToInterval={pagerWidth}
-              decelerationRate="fast"
-              showsHorizontalScrollIndicator={false}
-              scrollEventThrottle={16}
-              onScroll={(event) => {
-                const index = Math.round(
-                  event.nativeEvent.contentOffset.x / pagerWidth,
-                );
-                if (FILTERS[index] && FILTERS[index] !== filter)
-                  setFilter(FILTERS[index]);
-              }}
-              onPointerDown={
-                Platform.OS === "web"
-                  ? (event) => {
-                      if (event.nativeEvent.pointerType === "mouse")
-                        mouseStart.current = event.nativeEvent.pageX;
-                    }
-                  : undefined
-              }
-              onPointerUp={
-                Platform.OS === "web"
-                  ? (event) => {
-                      const start = mouseStart.current;
-                      mouseStart.current = null;
-                      if (start === null) return;
-                      const direction = start - event.nativeEvent.pageX;
-                      if (Math.abs(direction) < 48) return;
-                      const next =
-                        FILTERS[
-                          FILTERS.indexOf(filter) + (direction > 0 ? 1 : -1)
-                        ];
-                      if (next) chooseFilter(next);
-                    }
-                  : undefined
-              }
-              onPointerCancel={() => {
-                mouseStart.current = null;
-              }}
-              style={
-                Platform.OS === "web"
-                  ? ({ scrollSnapType: "x mandatory" } as object)
-                  : undefined
-              }
-            >
-              {FILTERS.map((type) => (
-                <View
-                  key={type}
-                  testID={`transaction-page-${type}`}
-                  aria-hidden={filter !== type}
-                  importantForAccessibility={
-                    filter === type ? "auto" : "no-hide-descendants"
-                  }
-                  style={{
-                    width: pagerWidth,
-                    ...(Platform.OS === "web"
-                      ? ({ scrollSnapAlign: "start" } as object)
-                      : {}),
-                  }}
-                >
-                  <TransactionList items={visibleItems} plans={visiblePlans} filter={type} />
-                </View>
-              ))}
-            </ScrollView>
-          )}
-          {!loading && <CsvActions items={items} month={from.slice(0, 7)} />}
-        </View>
-      )}
-    </Screen>
+    </View>
   );
 }
+
+const TOP_BUTTON_SIZE = 48;
+const TOP_BUTTON_GAP = 16;
+/** Screen 아래 여백 48·칸 사이 12에 더해, 끝에서 버튼(아래 16 + 48) 위로 12 이상 비게 한다 */
+const TOP_BUTTON_SPACE = 20;
+
+const styles = StyleSheet.create({
+  // 화면 영역은 하단 탭 바 위에서 끝나므로 bottom만 주면 탭 바·+ 버튼과 겹치지 않는다
+  top: {
+    position: "absolute",
+    right: TOP_BUTTON_GAP,
+    bottom: TOP_BUTTON_GAP,
+    width: TOP_BUTTON_SIZE,
+    height: TOP_BUTTON_SIZE,
+    borderRadius: TOP_BUTTON_SIZE / 2,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  topPressed: {
+    transform: [{ scale: 0.94 }],
+    backgroundColor: colors.sunken,
+  },
+});
 
 const NO_TRANSACTIONS: Transaction[] = [];
 const NO_PLANS: ScheduledExpense[] = [];

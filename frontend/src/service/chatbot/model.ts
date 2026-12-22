@@ -76,74 +76,30 @@ export const mates: {
   },
 ];
 
-export type TopicId = "plan" | "budget" | "spend" | "free";
+export type TopicId = "today" | "analysis" | "record" | "plan";
 
-/** soon: 아직 서버 기능이 없어 누르면 '업데이트 예정' 안내만 띄운다. */
+/** 메뉴. ask가 있으면 그 질문을 바로 보내고, 없으면 안내와 예시 질문을 보여 준다. */
 export const topics: {
   id: TopicId;
   title: string;
   desc: string;
   icon: IconName;
-  soon?: boolean;
+  ask?: string;
 }[] = [
-  {
-    id: "plan",
-    title: "약속 설정",
-    desc: "약속을 말하면\n예정 지출로 등록해요",
-    icon: "calendar",
-  },
-  {
-    id: "budget",
-    title: "예산 변경",
-    desc: "요일별 하루 예산을\n내게 맞게 바꿔요",
-    icon: "wallet",
-  },
-  {
-    id: "spend",
-    title: "지출 흐름",
-    desc: "지출증감, 과소비신호,\n추천 등을 알려줘요",
-    icon: "stats-chart",
-  },
-  {
-    id: "free",
-    title: "기타",
-    desc: "궁금한 점을\n자유롭게 물어보세요",
-    icon: "chatbubble-ellipses",
-  },
+  { id: "today", title: "오늘 예산", desc: "오늘 얼마까지\n써도 되는지", icon: "wallet", ask: "오늘 얼마까지 써도 돼?" },
+  { id: "analysis", title: "소비 분석", desc: "이번 달\n어디에 썼는지", icon: "stats-chart", ask: "이번 달 소비 분석해줘" },
+  { id: "record", title: "지출 기록", desc: "말로 쓴 돈을\n기록해요", icon: "create" },
+  { id: "plan", title: "예정 지출", desc: "약속을 말하면\n예정 지출로", icon: "calendar" },
 ];
 
-/** 메뉴를 고르면 화면이 먼저 하는 말과 바로 누를 수 있는 질문. 질문은 그대로 AI 메이트에게 보낸다. */
-export const topicIntro: Record<
-  TopicId,
-  { text: string; quick: { label: string; card?: CardKind }[] }
-> = {
+export const topicIntro: Record<"record" | "plan", { text: string; quick: string[] }> = {
+  record: {
+    text: "쓴 돈을 말해 주세요. 확인한 뒤에 기록해요.",
+    quick: ["점심 12000원", "어제 택시 8500원", "점심 12000원 저녁 18000원 썼어"],
+  },
   plan: {
-    text: "앞으로 있을 약속을 날짜와 함께 말해 주세요. 입력한 기록으로 쓸 돈을 예상해 드리고, [반영]을 누르면 예정 지출로 등록해요.",
-    quick: [
-      { label: "이번 주 금요일에 친구랑 저녁" },
-      { label: "토요일에 영화 보기" },
-      { label: "다음 주 월요일 회식" },
-    ],
-  },
-  spend: {
-    text: "입력한 기록으로 어떤 걸 볼까요?",
-    quick: [
-      { label: "어디에 제일 많이 썼어?", card: "top" },
-      { label: "지난 기간이랑 비교해줘", card: "compare" },
-      { label: "아끼는 방법 알려줘" },
-    ],
-  },
-  budget: {
-    text: "하루 예산을 어떻게 바꾸고 싶으세요? 남은 생활비를 요일별로 어떻게 나눌지 정할 수 있어요.",
-    quick: [
-      { label: "주말에 좀 더 쓰고 싶어" },
-      { label: "평일에 좀 더 쓰고 싶어" },
-      { label: "매일 똑같이 나눠 줘" },
-    ],
-  },
-  free: {
-    text: "궁금한 걸 자유롭게 물어보세요!",
-    quick: [{ label: "오늘 얼마 쓸 수 있어?", card: "budget" }],
+    text: "약속을 날짜와 함께 말해 주세요. 확인한 뒤에 예정 지출로 등록해요.",
+    quick: ["다음 주 금요일 친구랑 술 약속", "이번 주말 데이트 10만원 잡아줘"],
   },
 };
 

@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.gemininano'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.gemininano'
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // On-device Gemini Nano through Android AICore (ML Kit GenAI Prompt API, GA 1.0.0 2026-12-08).
+  // The model is downloaded and run by AICore, not bundled in the APK. The library needs API 26;
+  // the app stays at minSdk 24 (AndroidManifest overrideLibrary) and the module reports UNAVAILABLE below 26.
+  implementation 'com.google.mlkit:genai-prompt:1.0.0'
+  testImplementation 'junit:junit:4.13.2'
+}
