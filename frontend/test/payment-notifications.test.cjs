@@ -775,6 +775,31 @@ test("SMS and card push in the same review batch cannot both be approved", async
   }
 });
 
+test("a confirmed payment blocks automatic or bulk approval of its earlier SMS across midnight", async () => {
+  const sms = { ...notice(), packageName: "com.google.android.apps.messaging",
+    postedAt: Date.parse("2026-12-16T00:00:00+09:00"),
+    body: "삼성카드승인\n12/15 23:59\n5,000원\n가상카페" };
+  const push = { ...sms, id: "b".repeat(64), packageName: "kr.co.samsungcard.mpocket",
+    title: "", body: "삼성카드승인\n12/16 00:00\n5,000원\n결제대행사" };
+  const review = environment();
+  review.deps.review = true;
+  const pending = await importPaymentNotices([push], review.deps);
+  const confirmed = { ...push, prepared: JSON.stringify(pending.problems[0].draft) };
+  for (const pair of [[sms, confirmed], [confirmed, sms]]) {
+    for (const mode of [false, true]) {
+      const e = environment();
+      e.deps.review = mode;
+      const result = await importPaymentNotices(pair, e.deps);
+      assert.equal(result.saved, 1);
+      assert.equal(result.problems.length, 1);
+      assert.equal(result.problems[0].id, sms.id);
+      assert.ok(result.problems[0].duplicate);
+      assert.equal(result.problems[0].draft, undefined);
+      assert.deepEqual(e.calls.filter(c => c[0] === "ack"), [["ack", push.id]]);
+    }
+  }
+});
+
 test("optional wallet sources always require review, never import transfers or show raw notices", async () => {
   for (const packageName of Object.keys(load("paymentNotifications/sources.ts").WALLETS)) {
     const e = environment();

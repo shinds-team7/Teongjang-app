@@ -64,8 +64,10 @@ export function startPreparation() {
     if (active !== job) return;
     if (event.state === "failed") fail(new NanoError(event.code), "download", event.sdkCode);
     else if (event.state === "started") {
-      if (!job.started || event.total) {
-        job.total = event.total;
+      const total = event.total;
+      const validTotal = total !== undefined && Number.isSafeInteger(total) && total > 0;
+      if (!job.started || validTotal) {
+        if (validTotal) job.total = total;
         job.started = true;
         showProgress();
       }

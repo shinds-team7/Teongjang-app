@@ -136,6 +136,22 @@ test("validation errors use the server's messages and fields", async () => {
   await assert.rejects(api("/transactions?from=2026-01-01&to=2027-01-02"), (e) => e.fields.to.includes("366"));
 });
 
+test("replaying a prepared payment after restart only saves once and keeps a separate purchase", async () => {
+  const { api, persistence, clock } = setup();
+  const [food] = await api("/categories?type=EXPENSE");
+  const body = { type: "EXPENSE", amount: 5000, categoryId: food.id, title: "가상카페",
+    occurredAt: "2026-10-01T11:55:00+09:00", memo: "카드 결제 알림에서 자동 기록" };
+  const req = { method: "POST", key: "a".repeat(64), body };
+  const saved = await api("/transactions", req);
+  const reopened = createRouter(new Store(persistence), () => clock.now).handle;
+  assert.equal((await reopened("/transactions", req)).id, saved.id);
+  const other = await reopened("/transactions", { ...req, key: "b".repeat(64),
+    body: { ...body, occurredAt: "2026-10-01T11:59:00+09:00" } });
+  assert.notEqual(other.id, saved.id);
+  const list = await reopened("/transactions?from=2026-10-01&to=2026-10-01");
+  assert.equal(list.items.length, 2);
+});
+
 test("transactions: idempotency key, patch memo, delete, category move on delete", async () => {
   const { api } = setup();
   const [food] = await api("/categories?type=EXPENSE");
@@ -188,6 +204,29 @@ test("fixed expenses are posted once, not again after deletion, and replace a ma
   assert.equal(list.length, 1);
   const t = await api("/budget/today");
   assert.equal(t.reservedFixed, 0);
+});
+
+test("savings corrections preserve history and equipped outfits across restart without attendance or duplicate rewards", async () => {
+  const { api, persistence, clock } = setup();
+  await api("/budget/settings", { method: "PUT", body: { balance: 100000, payday: 25, incomeAmount: 0 } });
+  const post = { method: "POST" };
+  const first = await api("/coins/check-in", post);
+  await api("/coins/rewards/ack", { ...post, body: { ids: first.rewards.map(r => r.id) } });
+  await api("/outfits/outfit-03/purchase", post);
+  await api("/outfits/equipped", { method: "PUT", body: { outfitId: "outfit-03" } });
+  await api("/budget/seed-money/transfers", { ...post, body: { amount: 5000 } });
+  const before = await api("/budget/today");
+  const correction = { method: "PUT", body: { total: 3000 } };
+  await api("/budget/seed-money/total", correction);
+  const reopened = createRouter(new Store(persistence), () => clock.now).handle;
+  const seed = await reopened("/budget/seed-money");
+  assert.equal(seed.total, 3000);
+  assert.deepEqual(seed.entries.map(e => [e.choice, e.amount]), [["ADJUSTMENT", -2000], ["EXTRA", 5000]]);
+  assert.deepEqual(await reopened("/budget/seed-money/total", correction), seed);
+  assert.deepEqual(await reopened("/budget/today"), before);
+  assert.equal((await reopened("/outfits")).equippedOutfitId, "outfit-03");
+  assert.deepEqual((await reopened("/coins/check-in", post)).rewards, []);
+  assert.equal((await reopened("/coins")).balance, 300);
 });
 
 test("coins: check-in, attendance, ad reward and bonus, purchase, equip, ledger", async () => {
