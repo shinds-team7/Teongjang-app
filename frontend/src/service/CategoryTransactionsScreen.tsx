@@ -1,3 +1,4 @@
+import { daysBetween, isDate } from "@/local/time";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, View } from "react-native";
@@ -7,6 +8,7 @@ import { colors } from "@/theme";
 import { api, sessionGeneration } from "./api/client";
 import type { Transaction } from "./types";
 import {
+  useResource,
   CategoryIcon,
   ErrorNotice,
   Loading,
@@ -35,6 +37,48 @@ const shift = (date: string, days: number) =>
  * 끝까지 내리면 더 오래된 구간을 이어서 읽는다(무한 스크롤).
  */
 export function CategoryTransactionsScreen() {
+  const { from, to } = useLocalSearchParams<{ from?: string; to?: string }>();
+  if (from !== undefined || to !== undefined) {
+    return <ReportTransactions from={from} to={to} />;
+  }
+  return <CategoryHistory />;
+}
+
+function ReportTransactions({ from, to }: { from?: string; to?: string }) {
+  const valid = isDate(from) && isDate(to) && from <= to && daysBetween(from, to) < WINDOW_DAYS;
+  const result = useResource<{ items: Transaction[] }>(
+    valid ? `/transactions?from=${from}&to=${to}` : null,
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <SubHeader title="리포트 거래내역" fallback="/analysis" />
+      {!valid ? <T style={{ padding: 20 }}>기간을 다시 선택해 주세요</T> : (
+        <FlatList
+          data={result.data?.items ?? []}
+          keyExtractor={tx => String(tx.id)}
+          contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+          ListHeaderComponent={<>
+            <T weight="700" style={{ marginBottom: 12 }}>{from} ~ {to}</T>
+            <ErrorNotice error={result.error} retry={result.retry} />
+          </>}
+          ListEmptyComponent={result.loading ? <Loading /> : result.error ? null :
+            <T>이 기간에 기록한 거래가 없어요</T>}
+          renderItem={({ item, index }) => {
+            const date = toSeoulInput(item.occurredAt).slice(0, 10);
+            const prev = result.data?.items[index - 1];
+            return <>
+              {(!prev || toSeoulInput(prev.occurredAt).slice(0, 10) !== date) &&
+                <T size={13} style={{ marginVertical: 8 }}>{date}</T>}
+              <TxRow tx={item} />
+            </>;
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+function CategoryHistory() {
   const { categoryId, name } = useLocalSearchParams<{
     categoryId?: string;
     name?: string;

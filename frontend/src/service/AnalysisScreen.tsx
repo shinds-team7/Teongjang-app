@@ -180,7 +180,11 @@ export function AnalysisScreen() {
             </>}
             <Button label="거래내역 보기" onPress={() => {
               setReport(undefined);
-              router.push("/transactions");
+              openedCategory.current = true;
+              router.push({
+                pathname: "/category-transactions",
+                params: { from: range.start, to: range.end },
+              });
             }} />
           </View>
         )}

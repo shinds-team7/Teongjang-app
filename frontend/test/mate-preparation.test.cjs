@@ -98,6 +98,26 @@ test("manual checks show a response even if the system remains DOWNLOADING", asy
   assert.equal(e.calls, 0);
 });
 
+test("unknown download totals never replace a valid size, including after progress", async () => {
+  const e = setup();
+  const close = e.open();
+  await tick();
+  e.start();
+  e.emit({ state: "started", total: -1 });
+  const unknown = e.state.total;
+  e.emit({ state: "progress", bytes: 1500000 });
+  e.emit({ state: "started", total: 4000000000 });
+  e.emit({ state: "started", total: -1 });
+  const progress = e.state;
+  e.status = "AVAILABLE";
+  e.check();
+  await tick();
+  close();
+  assert.equal(unknown, undefined);
+  assert.equal(progress.total, 4000000000);
+  assert.equal(progress.bytes, 1500000);
+});
+
 test("progress takes priority over stale manual status, and resets the waiting indicator", async () => {
   const e = setup();
   const close = e.open();

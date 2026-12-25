@@ -16,6 +16,11 @@ test("record income before setting a budget and keep it through quick setup", as
   await page.goto("/analysis");
   await page.getByRole("button", { name: "이번 달 리포트" }).click();
   await expect(page.getByRole("dialog").getByText("수입 2,500,000원", { exact: true })).toBeVisible();
+  const range = await page.getByRole("dialog").getByText(/^\d{4}-\d{2}-\d{2} ~ /).innerText();
+  await page.getByRole("button", { name: "거래내역 보기" }).click();
+  await expect(page.getByText(range, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /2,500,000원, 상세 보기/ }).click();
+  await expect(page).toHaveURL(/\/transactions\/\d+$/);
   await page.goto("/home");
   await page.getByLabel("지금 쓸 수 있는 생활비").fill("850000");
   await page.getByLabel("매월 수입일").fill("25");
@@ -33,6 +38,15 @@ test("record income before setting a budget and keep it through quick setup", as
   await page.getByRole("button", { name: "닫기", exact: true }).last().click();
   await page.getByRole("tab", { name: "내역", exact: true }).click();
   await expect(page).toHaveURL(/transactions/);
+  await page.goto("/analysis");
+  await page.getByRole("button", { name: "이번 달·수입일 리포트" }).click();
+  await page.getByText("수입일부터", { exact: true }).click();
+  const cycle = page.getByRole("dialog").getByText(/^\d{4}-\d{2}-25 ~ /);
+  await expect(cycle).toBeVisible();
+  const cycleRange = await cycle.innerText();
+  await page.getByRole("button", { name: "거래내역 보기" }).click();
+  await expect(page.getByText(cycleRange, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /2,500,000원, 상세 보기/ })).toBeVisible();
 });
 
 test("+ opens the entry screen and asks before throwing away typed input", async ({ page }) => {
