@@ -2,6 +2,8 @@ import { test, expect } from "@playwright/test";
 import { rows } from "./helpers";
 
 test("record income before setting a budget and keep it through quick setup", async ({ page }) => {
+  // Christmas and the weekend move this month's payday to Monday the 28th.
+  await page.clock.install({ time: new Date("2026-12-29T12:00:00+09:00") });
   await page.goto("/");
   await page.getByRole("button", { name: "바로 기록하기" }).click();
   await expect(page).toHaveURL(/\/transactions$/);
@@ -41,7 +43,7 @@ test("record income before setting a budget and keep it through quick setup", as
   await page.goto("/analysis");
   await page.getByRole("button", { name: "이번 달·수입일 리포트" }).click();
   await page.getByText("수입일부터", { exact: true }).click();
-  const cycle = page.getByRole("dialog").getByText(/^\d{4}-\d{2}-25 ~ /);
+  const cycle = page.getByRole("dialog").getByText("2026-12-28 ~ 2026-12-29", { exact: true });
   await expect(cycle).toBeVisible();
   const cycleRange = await cycle.innerText();
   await page.getByRole("button", { name: "거래내역 보기" }).click();

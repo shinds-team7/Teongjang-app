@@ -219,9 +219,10 @@ test("savings corrections preserve history and equipped outfits across restart w
   const correction = { method: "PUT", body: { total: 3000 } };
   await api("/budget/seed-money/total", correction);
   const reopened = createRouter(new Store(persistence), () => clock.now).handle;
-  const seed = await reopened("/budget/seed-money/total", correction);
+  const seed = await reopened("/budget/seed-money");
   assert.equal(seed.total, 3000);
   assert.deepEqual(seed.entries.map(e => [e.choice, e.amount]), [["ADJUSTMENT", -2000], ["EXTRA", 5000]]);
+  assert.deepEqual(await reopened("/budget/seed-money/total", correction), seed);
   assert.deepEqual(await reopened("/budget/today"), before);
   assert.equal((await reopened("/outfits")).equippedOutfitId, "outfit-03");
   assert.deepEqual((await reopened("/coins/check-in", post)).rewards, []);

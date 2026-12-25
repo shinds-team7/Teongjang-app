@@ -119,7 +119,10 @@ export async function importPaymentNotices(
   const problems: PaymentProblem[] = [];
   const candidates: Existing[] = [];
   let saved = 0;
-  for (const notice of notices) {
+  // Save confirmed/retried bodies first so earlier SMS or push notices also
+  // compare against them. Keep arrival order within each group.
+  const ordered = [...notices.filter(n => n.prepared), ...notices.filter(n => !n.prepared)];
+  for (const notice of ordered) {
     if (!deps.current()) break;
     // Clear explicitly labelled ads left in the queue by older native builds.
     if (!notice.prepared && (isAdNotice(notice) || /[(（]\s*광고\s*[)）]/.test(notice.title + "\n" + notice.body))) {
