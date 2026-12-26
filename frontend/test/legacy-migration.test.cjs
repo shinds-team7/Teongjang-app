@@ -4,7 +4,6 @@ const assert = require("node:assert/strict");
 const { loadTs } = require("./helpers/load-ts.cjs");
 
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
-const { Query } = loadTs("local/query.ts");
 const { openLedger } = require("./helpers/ledger.cjs");
 
 function setup() {
@@ -148,7 +147,7 @@ test("the 2.x account is copied to the device once and the token is forgotten", 
   assert.equal(outfits.equippedOutfitId, "outfit-03");
   assert.ok(outfits.items.find((o) => o.id === "costume-lv2").owned, "unlocked level costume stays");
   // No start gift again, and no reward pop-ups for old coins.
-  const ledger = await ctx.local(ledger => ledger.coinLedger(new Query("")));
+  const ledger = await ctx.local(ledger => ledger.coinLedger());
   assert.deepEqual(ledger.items.map((l) => l.reason), ["PURCHASE", "SIGNUP_GIFT"]);
   const check = await ctx.local(ledger => ledger.checkIn());
   assert.equal(check.wallet.balance, 320);

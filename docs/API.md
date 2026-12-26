@@ -5,13 +5,13 @@
 
 3.0부터 외부 웹 연동 API와 서비스 키 인증을 제공하지 않는다.
 
-**3.0 기기 원장.** 3.0 앱은 서버를 부르지 않는다. `frontend/src/service/api/client.ts`의 `api(path, …)`가 같은 경로를 기기 원장 `frontend/src/local/router.ts`로 보내고, 원장은 이 문서·계약과 같은 모양으로 답한다(오류도 `{ code, message, fields? }`). 아래 서버 설명은 2.x 운영 서버와 기기 계산의 원본으로 남긴다([결정](decisions/2026-12-16-serverless-v3.md)). 3.0에서 달라지는 것:
+**3.x 기기 원장**은 [기능별 함수](decisions/2026-12-26-local-services.md)로 호출한다. 아래 경로는 2.x 서버 계약과 기기 기능을 대조하기 위한 표기다. `service/api/client.ts`의 `runOperation`은 기기 함수를 실행하고 오류를 변환한다. 웹 E2E 대역과 오류 기록에만 경로를 사용한다.
 
 - 2.x 기록 자동 이전: 2.x를 쓰던 휴대폰에서 3.0 첫 실행 때 남은 2.x 토큰으로 기존 서버의 조회 경로(GET만)를 한 번 부르고 기기 원장에 넣는다(`service/legacyMigration.ts`, 기존 서버는 2026-12-30까지).
 - 인증·토큰 없음: `/auth/*`, 소셜 로그인, `/referrals*`, `/client-errors`, 웹 연동 경로는 앱이 부르지 않는다. `GET /me`는 기기 사용자 하나를 돌려주고, 처음 부를 때 시작 선물 500코인을 준다.
 - `DELETE /me`: 기기의 모든 기록을 지운다(다시 시작하면 새 사용자).
-- 쉬는 경로: `POST /chat/messages`, `POST /transactions/statement-import`는 `UPDATING` 오류로 답하고 화면은 "업데이트 중이에요" 안내만 띄운다.
-- 기기 전용 `POST /coins/ad-reward` `{ requestId }` → `CoinWallet`(광고 SDK 보상 이벤트 뒤 10코인, 하루 3번, 같은 `requestId`는 한 번). 서버의 AdMob SSV 콜백을 대신한다. 계약 파일에는 없다(기기 안에서만 쓰는 경로).
+- 예전 서버의 채팅·명세서 업로드 경로는 기기에 구현하지 않는다. AI 메이트 등 현재 제공 범위는 [기능표](FEATURES.md)를 따른다.
+- 기기 전용 `grantAdReward(requestId)`(광고 SDK 보상 이벤트 뒤 10코인, 하루 3번, 같은 `requestId`는 한 번). 서버의 AdMob SSV 콜백을 대신한다. 계약 파일에는 없다(기기 안에서만 쓰는 함수).
 - `Idempotency-Key`는 기기 원장도 같은 규칙으로 지킨다. 요청 하나는 한 번에 저장하고 실패하면 되돌린다.
 
 ## 공통

@@ -7,7 +7,6 @@ const path = require("node:path");
 const { loadTs } = require("./helpers/load-ts.cjs");
 
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
-const { Query } = loadTs("local/query.ts");
 const { openLedger } = require("./helpers/ledger.cjs");
 const policy = (name) =>
   JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../tests/policy", name + ".json"), "utf8"));
@@ -237,10 +236,16 @@ test("coins: check-in, attendance, ad reward and bonus, purchase, equip, ledger"
   await assert.rejects(run(ledger => ledger.purchase("outfit-03")), (e) => e.code === "OUTFIT_OWNED");
   await assert.rejects(run(ledger => ledger.equip({ outfitId: "costume-lv3" })), (e) => e.code === "OUTFIT_LOCKED");
   assert.equal((await run(ledger => ledger.equip({ outfitId: "outfit-03" }))).equippedOutfitId, "outfit-03");
-  const ledger = await run(ledger => ledger.coinLedger(new Query("limit=2")));
+  const ledger = await run(ledger => ledger.coinLedger({ limit: 2 }));
   assert.equal(ledger.items.length, 2);
   assert.equal(ledger.items[0].reason, "PURCHASE");
   assert.ok(ledger.nextBefore);
+  const nextPage = await run(book => book.coinLedger({ before: ledger.nextBefore, limit: 2 }));
+  assert.ok(nextPage.items.length > 0);
+  assert.ok(nextPage.items.every(row => row.id < ledger.nextBefore));
+  for (const invalid of [{ before: -1 }, { before: 0.5 }, { limit: 0 }, { limit: 101 }, { limit: NaN }]) {
+    await assert.rejects(run(book => book.coinLedger(invalid)), (e) => e.code === "VALIDATION_FAILED");
+  }
   // 500 + 5 + 10 + 10 + 20 + 2 - 200
   assert.equal((await run(ledger => ledger.walletResponse())).balance, 347);
 });

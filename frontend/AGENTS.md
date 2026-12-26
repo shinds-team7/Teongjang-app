@@ -22,7 +22,7 @@ npx expo-doctor             # 의존성·설정 진단
 
 - **Expo는 SDK마다 API가 바뀐다. 기억에 기대지 않는다.** `package.json`의 `expo` 주 버전을 보고 그 버전 문서(`https://docs.expo.dev/versions/v<major>.0.0/`)를, 그 밖은 https://docs.expo.dev/llms.txt 를 읽고 쓴다.
 - 경로: 모든 화면 이동은 Expo Router다. 화면 파일은 `src/app/`에만 두고(파일 하나 = 화면 하나, `_layout.tsx`는 네비게이터), 화면 구현·세션·API 호출은 `src/service/`, 공통 UI는 `src/components/`에 둔다. `Link`·`router`·`useLocalSearchParams`는 `expo-router`에서 가져온다.
-- 공통 UI(`src/components`)는 props로 받아 표시한다. 기기 기능은 서비스 함수·훅으로 호출한다. 전환 전 기능은 기존 `api()`를 쓸 수 있다. 서버 계약 타입은 생성된 `src/service/api/schema.d.ts`에서 가져오고 기기 전용 타입은 해당 기능에 둔다.
+- 공통 UI(`src/components`)는 props로 받아 표시한다. 기기 기능은 서비스 함수·훅으로 호출한다. 기기 작업은 `runLedger` 또는 저장소의 전용 작업으로 실행한다. `runOperation`의 경로는 웹 테스트 대역·오류 기록에만 쓴다. 서버 계약 타입은 생성된 `src/service/api/schema.d.ts`에서 가져오고 기기 전용 타입은 해당 기능에 둔다.
 - 금액은 서비스가 준 값(기기 계산 `src/local/budget.ts`)을 그대로 표시하고 화면에서 다시 계산하지 않는다.
 - 기기 원장(`src/local/`)을 고치면 `tests/policy` 예시를 돌리는 `test/local-policy.test.cjs`·`local-ledger.test.cjs`가 통과해야 한다. 저장 형식(컬렉션·필드)을 바꾸면 기존 기기 데이터와 백업 파일(`TJL3`)을 읽을 수 있게 옮기는 코드를 함께 둔다.
 - 웹 E2E 고정 응답은 `e2e/helpers.ts` `routeApi`(웹 전용 `globalThis.__flexableE2EApi`)로 넣는다. 네이티브 앱은 이 값을 보지 않는다.
