@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { router } from "expo-router";
 import { Button, Card, Screen, T } from "@/components/ui";
-import { api } from "./api/client";
+import { saveBudgetSettings } from "./budgetCommands";
 import { useSession } from "./Session";
 import { digits, ErrorNotice, Field, money } from "./ui";
 
@@ -17,9 +17,9 @@ export function QuickBudget() {
     lock.current = true;
     setBusy(true);
     try {
-      await api("/budget/settings", { method: "PUT", body: {
+      await saveBudgetSettings({
         balance: Number(balance), payday: Number(payday), incomeAmount: 0, fixedExpenses: [], protectedItems: [],
-      } });
+      });
       await session.refreshUser();
       session.invalidate();
     } catch (e) {

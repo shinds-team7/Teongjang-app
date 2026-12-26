@@ -14,7 +14,7 @@ import {
 import { Button, RadioMark, Sheet, T } from "@/components/ui";
 import { colors, floating, radius } from "@/theme";
 import { styles as heroStyles } from "@/components/HomeStyles";
-import { api } from "./api/client";
+import { confirmSeed, setSeedTotal, transferSeed } from "./budgetCommands";
 import { ErrorNotice, MoneyField, money } from "./ui";
 import type { SeedChoice, SeedMoney } from "./types";
 import { SeedMoneyHelp } from "./SeedMoneyHelp";
@@ -186,10 +186,7 @@ export function SeedMoneyCard({
           busyLabel="기록하는 중…"
           onClose={() => setTransfer(false)}
           submit={async (amount) => {
-            await api("/budget/seed-money/transfers", {
-              method: "POST",
-              body: { amount },
-            });
+            await transferSeed(amount);
             onChanged();
           }}
         />
@@ -205,10 +202,7 @@ export function SeedMoneyCard({
           busyLabel="저장하는 중…"
           onClose={() => setEdit(false)}
           submit={async (total) => {
-            await api("/budget/seed-money/total", {
-              method: "PUT",
-              body: { total },
-            });
+            await setSeedTotal(total);
             onChanged();
           }}
         />
@@ -347,13 +341,10 @@ function ReflectModal({
     setBusy(true);
     setError(undefined);
     try {
-      await api("/budget/seed-money/entries", {
-        method: "POST",
-        body: {
-          cycleEnd: pending.cycleEnd,
-          choice,
-          ...(choice === "MANUAL" ? { amount } : {}),
-        },
+      await confirmSeed({
+        cycleEnd: pending.cycleEnd,
+        choice,
+        ...(choice === "MANUAL" ? { amount } : {}),
       });
       onDone();
     } catch (e) {

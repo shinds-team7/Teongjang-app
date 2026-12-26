@@ -4,7 +4,7 @@ import { Button, styles as ui, T } from "@/components/ui";
 import { goBack, SubHeader } from "@/components/SubHeader";
 import { useToast } from "@/components/Toast";
 import { colors } from "@/theme";
-import { api } from "./api/client";
+import { saveBudgetSettings } from "./budgetCommands";
 import {
   FixedExpensesEditor,
   PaydayPicker,
@@ -88,7 +88,7 @@ function Form({ initial, estimated }: { initial: Saved; estimated: number }) {
     setBusy(true);
     setError(undefined);
     try {
-      await api("/budget/settings", { method: "PUT", body: v });
+      await saveBudgetSettings(v);
       session.invalidate();
       toast("예산 설정을 저장했어요", undefined, "top");
       goBack("/my");
