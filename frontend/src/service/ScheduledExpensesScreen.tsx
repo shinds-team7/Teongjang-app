@@ -1,10 +1,10 @@
+import { createPlan, deletePlan } from "./recordCommands";
 import { useCategories, usePlans } from "./recordHooks";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { Button, Card, ConfirmModal, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
-import { api } from "./api/client";
 import { DateField } from "./DateField";
 import { CategoryPicker } from "./CategoryPicker";
 import { validDate } from "./occurredAt";
@@ -93,19 +93,16 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
       date,
       categoryId: selectedCategory,
     });
-    if (invalid) {
-      setError(invalid);
+    if (invalid || selectedCategory == null) {
+      setError(invalid ?? "카테고리를 선택해 주세요");
       return;
     }
     void run(async () => {
-      await api("/scheduled-expenses", {
-        method: "POST",
-        body: {
-          amount,
-          categoryId: selectedCategory,
-          title: title.trim(),
-          date,
-        },
+      await createPlan({
+        amount,
+        categoryId: selectedCategory,
+        title: title.trim(),
+        date,
       });
       setActiveDate(date);
       setSubmitted(true);
@@ -198,7 +195,7 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
           setRemove(null);
           if (item)
             void run(async () => {
-              await api(`/scheduled-expenses/${item.id}`, { method: "DELETE" });
+              await deletePlan(item.id);
             });
         }}
       />

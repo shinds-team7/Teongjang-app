@@ -1,3 +1,4 @@
+import { createTransaction, type TransactionInput } from "./recordCommands";
 import { useCategories, useTransactions } from "./recordHooks";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { randomUUID } from "expo-crypto";
@@ -8,7 +9,7 @@ import { Button, Card, ConfirmModal, Segment, Sheet, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
 import { colors, radius } from "@/theme";
-import { api, sessionGeneration } from "./api/client";
+import { sessionGeneration } from "./api/client";
 import { DateField } from "./DateField";
 import { occurredAtFor, seoulDateOf, validDate } from "./occurredAt";
 import { guessCategoryName } from "./receiptImport/guessCategory";
@@ -48,7 +49,7 @@ type Row = {
   status: "idle" | "saved" | "uncertain" | "error";
   message?: string;
   /** 첫 시도에 보낸 본문. 저장 여부를 모를 때는 이 본문 그대로 다시 보낸다 */
-  body?: Record<string, unknown>;
+  body?: TransactionInput;
 };
 
 const toRow = (c: ImportCandidate): Row => ({
@@ -190,7 +191,7 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
     for (const r of targets) {
       if (generation !== sessionGeneration()) return;
       const body = r.body ?? {
-        type: r.type,
+        type: r.type!,
         amount: Number(r.amount),
         categoryId: categoryOf(r)!.id,
         title: r.title.trim() || categoryOf(r)!.name,
@@ -198,7 +199,7 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
         occurredAt: occurredAtFor(r.date, r.approvedAt, new Date()),
       };
       try {
-        await api("/transactions", { method: "POST", body, key: r.key });
+        await createTransaction(body, r.key);
         results.push({ id: r.id, update: { status: "saved", body, message: undefined } });
       } catch (e) {
         failed++;

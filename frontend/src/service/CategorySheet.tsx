@@ -1,7 +1,7 @@
+import { addCategory, updateCategory } from "./recordCommands";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { Button, Sheet, T } from "@/components/ui";
-import { api } from "./api/client";
 import { CategoryIcon, ErrorNotice, Field } from "./ui";
 import { useSession } from "./Session";
 import type { Category, Kind } from "./types";
@@ -70,13 +70,9 @@ export function CategorySheet({
     setBusy(true);
     setError(undefined);
     try {
-      const saved = await api<Category>(
-        category ? `/categories/${category.id}` : "/categories",
-        {
-          method: category ? "PATCH" : "POST",
-          body: { name: name.trim(), ...(!category && { type }), color, icon },
-        },
-      );
+      const saved = category
+        ? await updateCategory(category.id, { name: name.trim(), color, icon })
+        : await addCategory({ name: name.trim(), type, color, icon });
       onCreated(saved);
       session.invalidate();
       setName("");

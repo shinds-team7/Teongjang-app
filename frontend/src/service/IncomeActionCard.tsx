@@ -1,3 +1,4 @@
+import { createTransaction, updateTransaction } from "./recordCommands";
 import { changeIncome } from "./budgetCommands";
 import { getTransaction } from "./recordQueries";
 import { useRef, useState } from "react";
@@ -6,7 +7,7 @@ import * as Crypto from "expo-crypto";
 import { Button, Card, T } from "@/components/ui";
 import { colors } from "@/theme";
 import { won } from "@/utils/format";
-import { api, sessionGeneration } from "./api/client";
+import { sessionGeneration } from "./api/client";
 import { occurredAtFor } from "./occurredAt";
 import { useSession } from "./Session";
 import { errorText, whenText, type Proposal } from "./chatbot/model";
@@ -37,10 +38,10 @@ export function IncomeActionCard({ action, disabled, onSaved }: {
         await changeIncome(settings);
       } else if ((action.type === "INCOME_TRANSACTION" || action.type === "EXPENSE_TRANSACTION") && tx) {
         if (tx.operation === "CREATE") {
-          await api("/transactions", { method: "POST", key, body: {
+          await createTransaction({
             type: kind, title: tx.title, amount: tx.amount, categoryId: tx.categoryId,
             occurredAt: occurredAtFor(tx.date, undefined, new Date()),
-          } });
+          }, key);
         } else {
           // Recheck the type; never convert an expense or replace untouched fields/memo.
           if (tx.transactionId == null) throw new Error(`${label} 제안을 다시 요청해 주세요.`);
@@ -52,7 +53,7 @@ export function IncomeActionCard({ action, disabled, onSaved }: {
             ...(tx.changes.includes("CATEGORY") ? { categoryId: tx.categoryId } : {}),
             ...(tx.changes.includes("DATE") ? { occurredAt: occurredAtFor(tx.date, current.occurredAt, new Date()) } : {}),
           };
-          await api(`/transactions/${tx.transactionId}`, { method: "PATCH", body });
+          await updateTransaction(tx.transactionId, body);
         }
       } else throw new Error(`${label} 제안을 다시 요청해 주세요.`);
       if (generation !== sessionGeneration()) return;

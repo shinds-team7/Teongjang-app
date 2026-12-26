@@ -5,6 +5,7 @@
  * - 모델은 말을 이해하고 설명만 한다. 금액은 기기 원장 값으로 카드에 보이고, 저장은 카드 버튼으로만 한다.
  * - 대화는 이 화면에만 있다(영구 저장 없음). 모델에는 이번 질문과 필요한 계산 결과만 넣는다.
  */
+import { createPlan } from "../recordCommands";
 import { getCategories } from "../recordQueries";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +16,7 @@ import { Button, T } from "@/components/ui";
 import { mateRead } from "@/local";
 import { colors } from "@/theme";
 import { won } from "@/utils/format";
-import { api, getTodayBudget, ApiError, sessionGeneration } from "../api/client";
+import { getTodayBudget, ApiError, sessionGeneration } from "../api/client";
 import { MyBubble, TypingBubble } from "../chatbot/bubbles";
 import { BudgetCard } from "../chatbot/cards";
 import { Composer, KeyboardFrame } from "../chatbot/Composer";
@@ -262,7 +263,7 @@ function Room() {
     const mine = () => started === focus.current;
     const stale = () => !mine() || generation !== sessionGeneration();
     try {
-      await api("/scheduled-expenses", { method: "POST", body: { amount: s.amount, categoryId: s.categoryId, title, date: s.date } });
+      await createPlan({ amount: s.amount, categoryId: s.categoryId, title, date: s.date });
       if (stale()) return;
       context.current = {};
       session.invalidate();
