@@ -12,7 +12,7 @@ const ext = {
 };
 const backup = loadTs("local/backup.ts", ext);
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
-const { createRouter } = loadTs("local/router.ts");
+const { openLedger } = require("./helpers/ledger.cjs");
 const random = async (n) => new Uint8Array(crypto.randomBytes(n));
 const sha256 = async (d) => new Uint8Array(crypto.createHash("sha256").update(d).digest());
 /** JavaScript only (the web, iOS and app builds without modules/backup-file). */
@@ -46,9 +46,9 @@ test("restore refuses missing category references and ids that could overwrite a
 
 async function ledgerWithData() {
   const store = new Store(new MemoryPersistence());
-  const r = createRouter(store, () => Date.parse("2026-12-10T03:00:00Z"));
-  await r.handle("/me");
-  await r.handle("/transactions", { method: "POST", body: { type: "EXPENSE", amount: 4500, categoryId: 1, title: "커피", occurredAt: "2026-12-10T11:00:00+09:00" } });
+  const r = openLedger(store, () => Date.parse("2026-12-10T03:00:00Z"));
+  await r.run(ledger => ledger.me());
+  await r.run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 4500, categoryId: 1, title: "커피", occurredAt: "2026-12-10T11:00:00+09:00" }));
   return { store, r };
 }
 
@@ -61,14 +61,14 @@ test("a backup restores every row into a fresh device", async () => {
   assert.equal(backup.countTransactions(back), 1);
 
   const fresh = new Store(new MemoryPersistence());
-  const r2 = createRouter(fresh, () => Date.parse("2026-12-10T03:00:00Z"));
-  await r2.handle("/me");
+  const r2 = openLedger(fresh, () => Date.parse("2026-12-10T03:00:00Z"));
+  await r2.run(ledger => ledger.me());
   await fresh.replaceAll(back);
-  const list = await r2.handle("/transactions?from=2026-12-01&to=2026-12-31");
+  const list = await r2.run(ledger => ledger.listTransactions({ from: "2026-12-01", to: "2026-12-31" }));
   assert.equal(list.items.length, 1);
   assert.equal(list.items[0].title, "커피");
   // New ids continue after the restored ones.
-  const next = await r2.handle("/transactions", { method: "POST", body: { type: "EXPENSE", amount: 1000, categoryId: 1, title: "버스", occurredAt: "2026-12-10T12:00:00+09:00" } });
+  const next = await r2.run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 1000, categoryId: 1, title: "버스", occurredAt: "2026-12-10T12:00:00+09:00" }));
   assert.notEqual(next.id, list.items[0].id);
 });
 
@@ -185,8 +185,8 @@ test("a wrong password on a TJL3 file is never read as a file without a password
 
 async function bigLedger(n) {
   const store = new Store(new MemoryPersistence());
-  const r = createRouter(store, () => Date.parse("2026-12-10T03:00:00Z"));
-  await r.handle("/me");
+  const r = openLedger(store, () => Date.parse("2026-12-10T03:00:00Z"));
+  await r.run(ledger => ledger.me());
   const base = Date.parse("2024-01-01T00:00:00Z");
   const snap = await store.snapshot();
   const tx = Array.from({ length: n }, (_, i) => ({ col: "transactions", id: String(i + 1), value: {

@@ -5,18 +5,20 @@ const { loadTs } = require("./helpers/load-ts.cjs");
 test("record queries preserve filters, separate plans and return detached records", async (t) => {
   t.mock.method(Date, "now", () => Date.parse("2026-12-24T12:00:00+09:00"));
   const { MemoryPersistence, Store } = loadTs("local/store.ts");
-  const { createRouter } = loadTs("local/router.ts");
+  const { openLedger } = require("./helpers/ledger.cjs");
   const disk = new MemoryPersistence();
-  const { handle } = createRouter(new Store(disk));
-  const [a, b] = await handle("/categories?type=EXPENSE");
+  const { run } = openLedger(new Store(disk));
+  const [a, b] = await run(ledger => ledger.listCategories("EXPENSE"));
   const body = { type: "EXPENSE", title: "Lunch", amount: 5000, categoryId: a.id };
-  const tx = await handle("/transactions", { method: "POST", body });
-  await handle("/transactions", { method: "POST", body: { ...body, categoryId: b.id } });
-  await handle("/scheduled-expenses", { method: "POST", body: { ...body, date: "2026-12-25" } });
+  const tx = await run(ledger => ledger.createTransaction(body));
+  await run(ledger => ledger.createTransaction({ ...body, categoryId: b.id }));
+  await run(ledger => ledger.createPlan({ ...body, date: "2026-12-25" }));
   const queries = loadTs("service/recordQueries.ts", {
     "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } },
   });
   const dates = { from: "2026-12-24", to: "2026-12-25" };
+  const summary = await run(ledger => ledger.summary({ from: "2026-12-24", to: "2026-12-25" }));
+  assert.deepEqual(structuredClone(await queries.getAnalysis(dates)), summary);
   const filtered = await queries.getTransactions({ ...dates, type: "EXPENSE", categoryId: a.id });
   assert.deepEqual(structuredClone(filtered.items), [tx]);
   assert.equal((await queries.getTransactions(dates)).items.length, 2);
@@ -30,7 +32,7 @@ test("record queries preserve filters, separate plans and return detached record
 test("record commands preserve retries and reassign transactions and plans when deleting a category", async (t) => {
   t.mock.method(Date, "now", () => Date.parse("2026-12-24T12:00:00+09:00"));
   const { MemoryPersistence, Store } = loadTs("local/store.ts");
-  const { createRouter } = loadTs("local/router.ts");
+  const { openLedger } = require("./helpers/ledger.cjs");
   const disk = new MemoryPersistence();
   const commands = loadTs("service/recordCommands.ts", {
     "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } },
@@ -43,9 +45,9 @@ test("record commands preserve retries and reassign transactions and plans when 
   const plan = await commands.createPlan({ ...body, date: "2026-12-25" });
   await commands.updatePlan(plan.id, { ...body, amount: 7000, date: "2026-12-25" });
   await commands.deleteCategory(category.id);
-  const { handle } = createRouter(new Store(disk));
-  const records = await handle("/transactions?from=2026-12-24&to=2026-12-25");
-  const plans = await handle("/scheduled-expenses?from=2026-12-24&to=2026-12-25");
+  const { run } = openLedger(new Store(disk));
+  const records = await run(ledger => ledger.listTransactions({ from: "2026-12-24", to: "2026-12-25" }));
+  const plans = await run(ledger => ledger.listPlans({ from: "2026-12-24", to: "2026-12-25" }));
   assert.equal(records.items.length, 1);
   assert.equal(records.items[0].amount, 6000);
   assert.equal(plans.items[0].amount, 7000);

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { loadTs } = require("./helpers/load-ts.cjs");
 
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
-const { createRouter } = loadTs("local/router.ts");
+const { openLedger } = require("./helpers/ledger.cjs");
 
 function setup() {
   const storage = new Map();
@@ -16,7 +16,7 @@ function setup() {
   });
   const clock = { now: Date.parse("2026-12-20T09:00:00+09:00") };
   const store = new Store(new MemoryPersistence());
-  const local = createRouter(store, () => clock.now).handle;
+  const local = openLedger(store, () => clock.now).run;
   return { storage, mig, clock, store, local };
 }
 
@@ -100,7 +100,7 @@ function server({ status = 200, failOn = null } = {}) {
 async function allTransactions(ctx) {
   const out = [];
   for (let year = 2016; year <= 2027; year++)
-    out.push(...(await ctx.local(`/transactions?from=${year}-01-01&to=${year}-12-31`)).items);
+    out.push(...(await ctx.local(ledger => ledger.listTransactions({ from: `${year}-01-01`, to: `${year}-12-31` }))).items);
   return out;
 }
 
@@ -122,37 +122,37 @@ test("the 2.x account is copied to the device once and the token is forgotten", 
   assert.ok(srv.calls.every((c) => c.auth === "Bearer tok"));
   assert.equal(srv.calls[1].path, "/budget/today", "today first so the server records what came due");
 
-  const me = await ctx.local("/me");
+  const me = await ctx.local(ledger => ledger.me());
   assert.equal(me.onboarded, true);
-  const settings = await ctx.local("/budget/settings");
+  const settings = await ctx.local(ledger => ledger.getSettings());
   assert.equal(settings.balance, 800000);
   assert.equal(settings.balanceAt, "2026-12-01T10:00:00.000+09:00");
   assert.deepEqual(settings.fixedExpenses, [{ id: 3, name: "월세", amount: 300000, day: 20 }]);
-  const old = await ctx.local("/transactions?from=2025-01-01&to=2025-12-31");
+  const old = await ctx.local(ledger => ledger.listTransactions({ from: "2025-01-01", to: "2025-12-31" }));
   assert.deepEqual(old.items.map((t) => [t.id, t.title, t.memo]), [[4, "작년 커피", "메모"]]);
   // Today's rent was already recorded by the server: the device must not add it again.
-  const today = await ctx.local("/transactions?from=2026-12-20&to=2026-12-20");
+  const today = await ctx.local(ledger => ledger.listTransactions({ from: "2026-12-20", to: "2026-12-20" }));
   assert.deepEqual(today.items.map((t) => t.id), [11]);
-  const ahead = await ctx.local("/transactions?from=2027-01-01&to=2027-12-31");
+  const ahead = await ctx.local(ledger => ledger.listTransactions({ from: "2027-01-01", to: "2027-12-31" }));
   assert.deepEqual(ahead.items.map((t) => t.id), [12], "a 2.x record dated ahead is not lost");
-  const plans = await ctx.local("/scheduled-expenses?from=2026-12-20&to=2026-12-31");
+  const plans = await ctx.local(ledger => ledger.listPlans({ from: "2026-12-20", to: "2026-12-31" }));
   assert.deepEqual(plans.items.map((p) => p.id), [5]);
-  const seed = await ctx.local("/budget/seed-money");
+  const seed = await ctx.local(ledger => ledger.seedMoney());
   assert.equal(seed.total, 35000, "entries not shown by the server are kept as one correction");
-  const weights = await ctx.local("/budget/day-weights");
+  const weights = await ctx.local(ledger => ledger.dayWeights());
   assert.equal(weights.preset, "WEEKEND");
-  const outfits = await ctx.local("/outfits");
+  const outfits = await ctx.local(ledger => ledger.outfits());
   assert.equal(outfits.balance, 320);
   assert.equal(outfits.peakLevel, 2);
   assert.equal(outfits.equippedOutfitId, "outfit-03");
   assert.ok(outfits.items.find((o) => o.id === "costume-lv2").owned, "unlocked level costume stays");
   // No start gift again, and no reward pop-ups for old coins.
-  const ledger = await ctx.local("/coins/ledger");
+  const ledger = await ctx.local(ledger => ledger.coinLedger());
   assert.deepEqual(ledger.items.map((l) => l.reason), ["PURCHASE", "SIGNUP_GIFT"]);
-  const check = await ctx.local("/coins/check-in", { method: "POST" });
+  const check = await ctx.local(ledger => ledger.checkIn());
   assert.equal(check.wallet.balance, 320);
   // New records continue after the old ids.
-  const tx = await ctx.local("/transactions", { method: "POST", key: "k1", body: { type: "EXPENSE", amount: 1000, categoryId: 1, title: "새 기록", occurredAt: "2026-12-20T09:00:00+09:00" } });
+  const tx = await ctx.local(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 1000, categoryId: 1, title: "새 기록", occurredAt: "2026-12-20T09:00:00+09:00" }, "k1"));
   assert.ok(tx.id > 11);
 });
 
@@ -161,7 +161,7 @@ test("an expired token is forgotten and nothing is copied", async () => {
   ctx.storage.set(ctx.mig.LEGACY_TOKEN_KEY, "old");
   assert.equal(await move(ctx, server({ status: 401 })), "expired");
   assert.equal(ctx.storage.has(ctx.mig.LEGACY_TOKEN_KEY), false);
-  assert.equal((await ctx.local("/me")).onboarded, false);
+  assert.equal((await ctx.local(ledger => ledger.me())).onboarded, false);
 });
 
 test("a network failure keeps the token for the next try and copies nothing", async () => {
@@ -169,7 +169,7 @@ test("a network failure keeps the token for the next try and copies nothing", as
   ctx.storage.set(ctx.mig.LEGACY_TOKEN_KEY, "tok");
   assert.equal(await move(ctx, server({ failOn: "/transactions" })), "failed");
   assert.equal(ctx.storage.get(ctx.mig.LEGACY_TOKEN_KEY), "tok");
-  assert.equal((await ctx.local("/me")).onboarded, false);
+  assert.equal((await ctx.local(ledger => ledger.me())).onboarded, false);
 });
 
 test("records already made on this device are never overwritten", async () => {
@@ -270,7 +270,7 @@ test("a large 2.x account (12,000 records over 8 years) keeps every record and t
     const ms = Date.now() - started;
     const copied = [];
     for (let year = 2019; year <= 2026; year++)
-      copied.push(...(await ctx.local(`/transactions?from=${year}-01-01&to=${year}-12-31`)).items);
+      copied.push(...(await ctx.local(ledger => ledger.listTransactions({ from: `${year}-01-01`, to: `${year}-12-31` }))).items);
     assert.equal(copied.length, many.length);
     const sum = (rows, type) => rows.filter((t) => t.type === type).reduce((a, t) => a + t.amount, 0);
     assert.equal(sum(copied, "EXPENSE"), sum(many, "EXPENSE"));
@@ -293,6 +293,6 @@ test("a 2.x user who never finished budget setup keeps records without a budget"
     return srv.fetcher(url, init);
   } });
   assert.equal(result, "moved");
-  assert.equal((await ctx.local("/me")).onboarded, false);
+  assert.equal((await ctx.local(ledger => ledger.me())).onboarded, false);
   assert.equal((await allTransactions(ctx)).length, 4);
 });

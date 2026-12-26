@@ -4,8 +4,8 @@ import { T } from "@/components/ui";
 import { colors, space, type } from "@/theme";
 import { won } from "@/utils/format";
 import { ApiError } from "../api/client";
-import type { Analysis } from "../types";
-import { CategoryIcon, seoulDate, useResource, useTodayBudget } from "../ui";
+import { useAnalysis } from "../recordHooks";
+import { CategoryIcon, seoulDate, useTodayBudget } from "../ui";
 import { addDays, shortDate } from "./model";
 import { styles } from "./styles";
 
@@ -30,8 +30,8 @@ function usePeriods() {
 }
 
 function useSummary(range: { from: string; to: string } | undefined) {
-  return useResource<Analysis>(
-    range ? `/analysis/summary?from=${range.from}&to=${range.to}` : null,
+  return useAnalysis(
+    range ?? null,
   );
 }
 

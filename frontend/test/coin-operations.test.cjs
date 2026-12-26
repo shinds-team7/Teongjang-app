@@ -1,11 +1,11 @@
 // Coin and costume operations the screens call (src/service/coinApi.ts), on the real ledger with a fixed clock:
-// same answers and rows as the old routes, one payment per reward, and nothing kept when a save fails (docs/coin-plan.md).
+// same answers and rows as direct ledger calls, one payment per reward, and nothing kept when a save fails (docs/coin-plan.md).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadTs } = require("./helpers/load-ts.cjs");
 
 const { MemoryPersistence, Store } = loadTs("local/store.ts");
-const { createRouter } = loadTs("local/router.ts");
+const { openLedger } = require("./helpers/ledger.cjs");
 const at = (s) => Date.parse(s + "+09:00");
 const plain = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const saved = (disk, col) =>
@@ -28,41 +28,40 @@ const views = async (c) =>
 /** Memory and saved rows agree: a restarted app shows the same as the running one. */
 const assertSynced = async (coins, reopen) => assert.deepEqual(await views(coins), await views(reopen()));
 
-test("typed operations give the same answers and save the same rows as the routes", async (t) => {
+test("typed operations give the same answers and save the same rows as the ledger", async (t) => {
   const { coins, disk, clock } = setup(t);
-  const routed = new MemoryPersistence();
-  const { handle } = createRouter(new Store(routed), () => clock.now);
-  const post = (body) => ({ method: "POST", body });
+  const reference = new MemoryPersistence();
+  const { run } = openLedger(new Store(reference), () => clock.now);
   const steps = [
-    [() => coins.getWallet(), "/coins"],
-    [() => coins.checkIn(), "/coins/check-in", post()],
-    [() => coins.ackRewards([1]), "/coins/rewards/ack", post({ ids: [1] })],
-    [() => coins.getAttendance(), "/coins/attendance"],
-    [() => coins.attend(), "/coins/attendance", post()],
-    [() => coins.grantAdReward("ad-000001"), "/coins/ad-reward", post({ requestId: "ad-000001" })],
-    [() => coins.claimAdBonus("ad-000001", 31), "/coins/ad-bonus", post({ requestId: "ad-000001", watchedSeconds: 31 })],
-    [() => coins.collectCoins(), "/coins/collect", post()],
-    [() => coins.getOutfits(), "/outfits"],
-    [() => coins.purchaseOutfit("outfit-03"), "/outfits/outfit-03/purchase", post()],
-    [() => coins.equipOutfit("outfit-03"), "/outfits/equipped", { method: "PUT", body: { outfitId: "outfit-03" } }],
-    [() => coins.equipOutfit(null), "/outfits/equipped", { method: "PUT", body: { outfitId: null } }],
-    [() => coins.getLedger(), "/coins/ledger"],
-    [() => coins.getLedger(3), "/coins/ledger?before=3"],
+    [() => coins.getWallet(), ledger => ledger.walletResponse()],
+    [() => coins.checkIn(), ledger => ledger.checkIn()],
+    [() => coins.ackRewards([1]), ledger => ledger.ack({ ids: [1] })],
+    [() => coins.getAttendance(), ledger => ledger.attendance()],
+    [() => coins.attend(), ledger => ledger.attend()],
+    [() => coins.grantAdReward("ad-000001"), ledger => ledger.rewardAd({ requestId: "ad-000001" })],
+    [() => coins.claimAdBonus("ad-000001", 31), ledger => ledger.adBonus({ requestId: "ad-000001", watchedSeconds: 31 })],
+    [() => coins.collectCoins(), ledger => ledger.collect()],
+    [() => coins.getOutfits(), ledger => ledger.outfits()],
+    [() => coins.purchaseOutfit("outfit-03"), ledger => ledger.purchase("outfit-03")],
+    [() => coins.equipOutfit("outfit-03"), ledger => ledger.equip({ outfitId: "outfit-03" })],
+    [() => coins.equipOutfit(null), ledger => ledger.equip({ outfitId: null })],
+    [() => coins.getLedger(), ledger => ledger.coinLedger()],
+    [() => coins.getLedger(3), ledger => ledger.coinLedger({ before: 3 })],
   ];
-  for (const [direct, path, req] of steps) {
+  for (const [direct, read] of steps) {
     clock.now += 40 * 60_000;
-    assert.deepEqual(plain(await direct()), await handle(path, req), path);
-    assert.deepEqual(everything(disk), everything(routed), path);
+    assert.deepEqual(plain(await direct()), plain(await run(read)));
+    assert.deepEqual(everything(disk), everything(reference));
   }
-  for (const [direct, path] of [
-    [() => coins.purchaseOutfit("outfit-03"), "/outfits/outfit-03/purchase"],
-    [() => coins.purchaseOutfit("costume-lv2"), "/outfits/costume-lv2/purchase"],
-    [() => coins.grantAdReward("short"), "/coins/ad-reward"],
+  for (const [direct, read] of [
+    [() => coins.purchaseOutfit("outfit-03"), ledger => ledger.purchase("outfit-03")],
+    [() => coins.purchaseOutfit("costume-lv2"), ledger => ledger.purchase("costume-lv2")],
+    [() => coins.grantAdReward("short"), ledger => ledger.rewardAd({ requestId: "short" })],
   ]) {
-    const expected = await handle(path, post({ requestId: "short" })).catch((e) => e);
+    const expected = await run(read).catch((e) => e);
     await assert.rejects(direct(), (e) => e.code === expected.code && e.message === expected.message);
   }
-  assert.deepEqual(everything(disk), everything(routed));
+  assert.deepEqual(everything(disk), everything(reference));
 });
 
 test("editing an answer does not change the ledger", async (t) => {

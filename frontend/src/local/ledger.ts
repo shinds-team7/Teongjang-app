@@ -30,7 +30,6 @@ import {
 } from "./budget";
 import { fail, invalid, LocalError } from "./errors";
 import { sha256Hex } from "./sha256";
-import type { Query } from "./query";
 import type { Store } from "./store";
 import {
   addDays,
@@ -1231,11 +1230,11 @@ export class Ledger {
 
   // ---- analysis ----
 
-  summary(q: Query): S["AnalysisSummary"] {
+  summary(q: { from: string | null; to: string | null }): S["AnalysisSummary"] {
     this.profile();
     this.postDue();
-    const from = date(q.get("from"), "from", "입력한 내용을 확인해 주세요");
-    const to = date(q.get("to"), "to", "입력한 내용을 확인해 주세요");
+    const from = date(q.from, "from", "입력한 내용을 확인해 주세요");
+    const to = date(q.to, "to", "입력한 내용을 확인해 주세요");
     range(from, to);
     const txs = this.txInRange(startOf(from), startOf(addDays(to, 1)));
     const byId = new Map(this.categoriesOrdered().map((c) => [c.id, c]));
@@ -1531,14 +1530,10 @@ export class Ledger {
     return { rewarded: before.todayReward, outfitId: outfit, attendance: this.attendanceView(today), wallet: this.walletView(this.wallet()) };
   }
 
-  coinLedger(q: Query) {
-    const beforeRaw = q.get("before");
-    const limitRaw = q.get("limit");
-    if (beforeRaw !== null && !/^\d+$/.test(beforeRaw)) invalid("before", "입력한 내용을 확인해 주세요");
-    if (limitRaw !== null && !/^-?\d+$/.test(limitRaw)) invalid("limit", "입력한 내용을 확인해 주세요");
-    const limit = limitRaw === null ? 30 : Number(limitRaw);
+  coinLedger({ before = Number.MAX_SAFE_INTEGER, limit = 30 }: { before?: number; limit?: number } = {}) {
+    if (!Number.isSafeInteger(before) || before < 0) invalid("before", "입력한 내용을 확인해 주세요");
+    if (!Number.isInteger(limit)) invalid("limit", "입력한 내용을 확인해 주세요");
     if (limit < 1 || limit > LEDGER_MAX_LIMIT) invalid("limit", "limit은 1~" + LEDGER_MAX_LIMIT + " 사이로 보내 주세요");
-    const before = beforeRaw === null ? Number.MAX_SAFE_INTEGER : Number(beforeRaw);
     const rows = this.coinRows()
       .filter((l) => l.id < before)
       .reverse()

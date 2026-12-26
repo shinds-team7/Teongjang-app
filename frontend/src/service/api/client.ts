@@ -1,6 +1,6 @@
-// Shared error reporting and web fixtures during the migration to typed device operations.
+// Shared error reporting and web fixtures for typed device operations.
 import { Platform } from "react-native";
-import { loadTodayBudget, localApi, LocalError } from "@/local";
+import { loadTodayBudget, LocalError } from "@/local";
 
 type Answer = { status: number; body?: unknown };
 type E2EApi = (path: string, req: { method: string; body?: unknown; key?: string }) => Promise<Answer>;
@@ -51,19 +51,6 @@ let failureListener: ((f: ApiFailure) => void) | undefined;
 export function setApiErrorListener(listener: (f: ApiFailure) => void) {
   failureListener = listener;
 }
-export async function api<T>(
-  path: string,
-  options: {
-    method?: string;
-    body?: unknown;
-    key?: string;
-    signal?: AbortSignal;
-    timeoutMs?: number;
-  } = {},
-): Promise<T> {
-  return runOperation(path, options, () => localApi<T>(path, options));
-}
-
 export function getTodayBudget() {
   return runOperation("/budget/today", {}, loadTodayBudget);
 }

@@ -6,7 +6,7 @@ const { loadTs } = require("./helpers/load-ts.cjs");
 
 const stubs = { "expo-modules-core": { requireOptionalNativeModule: () => null } };
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
-const { createRouter } = loadTs("local/router.ts");
+const { openLedger } = require("./helpers/ledger.cjs");
 const q = loadTs("local/mate.ts");
 const { answer } = loadTs("service/mate/answer.ts", stubs);
 const n = loadTs("service/mate/narrate.ts", stubs);
@@ -16,25 +16,24 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 async function setup(today = "2026-12-20") {
   const clock = { now: Date.parse(today + "T12:00:00+09:00") };
   const store = new Store(new MemoryPersistence());
-  const router = createRouter(store, () => clock.now);
-  const api = (p, req) => router.handle(p, req);
-  const cats = await api("/categories?type=EXPENSE");
+  const { run: execute, ledger } = openLedger(store, () => clock.now);
+  const cats = await execute(ledger => ledger.listCategories("EXPENSE"));
   const id = (name) => cats.find((c) => c.name === name).id;
   const spend = (date, amount, title, cat = "식비") =>
-    api("/transactions", { method: "POST", body: { type: "EXPENSE", amount, title, categoryId: id(cat), occurredAt: `${date}T12:00:00+09:00` } });
+    execute(ledger => ledger.createTransaction({ type: "EXPENSE", amount, title, categoryId: id(cat), occurredAt: `${date}T12:00:00+09:00` }));
   const data = {
-    run: (fn) => store.run((s) => fn(s, router.ledger)),
-    today: () => api("/budget/today").catch((e) => (e.code === "BUDGET_NOT_SET" ? null : Promise.reject(e))),
+    run: (fn) => store.run((s) => fn(s, ledger)),
+    today: () => execute(ledger => ledger.todayBudget()).catch((e) => (e.code === "BUDGET_NOT_SET" ? null : Promise.reject(e))),
   };
-  return { api, store, data, id, spend, clock };
+  return { execute, store, data, id, spend, clock };
 }
 
 test("dated budgets respect planned money, payday and missing setup", async () => {
-  const { api, data, id } = await setup();
+  const { execute, data, id } = await setup();
   const ask = date => answer({kind:"datedBudget", date}, data, "2026-12-20");
   assert.equal((await ask("2026-12-24")).card.kind, "setup");
-  await api("/budget/settings", { method: "PUT", body: settings });
-  await api("/scheduled-expenses", { method: "POST", body: { title:"약속", amount:50000, categoryId:id("식비"), date:"2026-12-24" } });
+  await execute(ledger => ledger.putSettings(settings));
+  await execute(ledger => ledger.createPlan({ title:"약속", amount:50000, categoryId:id("식비"), date:"2026-12-24" }));
   const result = await ask("2026-12-24");
   assert.match(result.text, /168,750원/);
   assert.match(result.text, /118,750원/);
@@ -110,19 +109,19 @@ test("budget questions need a budget; without one the mate offers setup instead 
 });
 
 test("simulation uses the ledger's calculator and changes nothing in the ledger", async () => {
-  const { api, data, store, spend, clock } = await setup();
+  const { execute, data, store, spend, clock } = await setup();
   // The balance is entered at 09:00; records after that instant are taken off it (policies §2).
   clock.now = Date.parse("2026-12-20T09:00:00+09:00");
-  await api("/budget/settings", { method: "PUT", body: settings });
+  await execute(ledger => ledger.putSettings(settings));
   clock.now = Date.parse("2026-12-20T12:00:00+09:00");
   await spend("2026-12-20", 10000, "점심");
-  const before = await api("/budget/today");
+  const before = await execute(ledger => ledger.todayBudget());
   const snapshot = JSON.stringify(await store.snapshot());
   const a = plain(await answer({ kind: "simulate", mode: "spend", amount: 100000, date: "2026-12-20" }, data, "2026-12-20"));
   const b = plain(await answer({ kind: "simulate", mode: "save", amount: 300000, date: null }, data, "2026-12-20"));
   const c = plain(await answer({ kind: "simulate", mode: "spend", amount: 200000, date: "2026-12-24" }, data, "2026-12-20"));
   assert.equal(JSON.stringify(await store.snapshot()), snapshot, "ledger rows unchanged");
-  const after = await api("/budget/today");
+  const after = await execute(ledger => ledger.todayBudget());
   assert.equal(after.todayAvailable, before.todayAvailable);
   // spend now: today's room drops by exactly the amount
   assert.deepEqual(a.card.rows[0], { label: "오늘 쓸 수 있는 돈", before: before.todayAvailable, after: before.todayAvailable - 100000 });
@@ -143,19 +142,19 @@ test("simulation uses the ledger's calculator and changes nothing in the ledger"
 async function spendToday(amount, { today = "2026-12-23", spent = 0, plan, fixed = [], preset } = {}) {
   const env = await setup(today);
   env.clock.now = Date.parse(today + "T09:00:00+09:00");
-  await env.api("/budget/settings", { method: "PUT", body: { ...settings, balance: 100000, fixedExpenses: fixed } });
-  if (preset) await env.api("/budget/day-weights", { method: "PUT", body: { preset } });
+  await env.execute(ledger => ledger.putSettings({ ...settings, balance: 100000, fixedExpenses: fixed }));
+  if (preset) await env.execute(ledger => ledger.putDayWeights({ preset }));
   env.clock.now = Date.parse(today + "T12:00:00+09:00");
   if (spent) await env.spend(today, spent, "점심");
   if (plan) {
     const cat = env.id("여가");
-    await env.api("/scheduled-expenses", { method: "POST", body: { title: "약속", amount: plan.amount, categoryId: cat, date: plan.date } });
+    await env.execute(ledger => ledger.createPlan({ title: "약속", amount: plan.amount, categoryId: cat, date: plan.date }));
   }
-  await env.api("/budget/today"); // the home's normal read, which records today's daily budget once
+  await env.execute(ledger => ledger.todayBudget()); // the home's normal read, which records today's daily budget once
   const snapshot = JSON.stringify(await env.store.snapshot());
   const a = plain(await answer({ kind: "simulate", mode: "spend", amount, date: today }, env.data, today));
   assert.equal(JSON.stringify(await env.store.snapshot()), snapshot, "ledger, budget history and plans unchanged");
-  return { a, today: await env.api("/budget/today") };
+  return { a, today: await env.execute(ledger => ledger.todayBudget()) };
 }
 const tomorrowRow = (a) => a.card.rows.find((r) => r.label === "내일 하루 예산");
 
@@ -242,10 +241,10 @@ function fakeNano(outputs) {
 }
 
 test("a whole turn: intent JSON → ledger numbers → re-worded reply that keeps them", async () => {
-  const { api, data } = await setup();
-  await api("/budget/settings", { method: "PUT", body: settings });
-  const today = await api("/budget/today");
-  const categories = (await api("/categories")).map((c) => ({ id: c.id, name: c.name, type: c.type }));
+  const { execute, data } = await setup();
+  await execute(ledger => ledger.putSettings(settings));
+  const today = await execute(ledger => ledger.todayBudget());
+  const categories = (await execute(ledger => ledger.listCategories(null))).map((c) => ({ id: c.id, name: c.name, type: c.type }));
   const comment = "천천히 쓰면 충분해요.";
   const nano = fakeNano(['{"intent":"BUDGET","scope":"today"}', comment]);
   const chunks = [];
@@ -266,8 +265,8 @@ test("a whole turn: intent JSON → ledger numbers → re-worded reply that keep
 });
 
 test("a proposal turn never writes and asks the model only once", async () => {
-  const { api, data, store } = await setup();
-  const categories = (await api("/categories")).map((c) => ({ id: c.id, name: c.name, type: c.type }));
+  const { execute, data, store } = await setup();
+  const categories = (await execute(ledger => ledger.listCategories(null))).map((c) => ({ id: c.id, name: c.name, type: c.type }));
   const snapshot = JSON.stringify(await store.snapshot());
   const nano = fakeNano(['{"intent":"RECORD","items":[{"type":"EXPENSE","title":"점심","amount":12000,"category":"식비"},{"title":"저녁","amount":18000,"category":"식비"}]}']);
   const turn = plain(await runTurn({ text: "점심 12000원 저녁 18000원 썼어", mate: "ANALYST", ctx: { today: "2026-12-20", categories }, data, nano, signal: new AbortController().signal }));
@@ -278,8 +277,8 @@ test("a proposal turn never writes and asks the model only once", async () => {
 });
 
 test("broken JSON is retried once, then the mate asks again; a cancelled turn rejects", async () => {
-  const { api, data } = await setup();
-  const categories = (await api("/categories")).map((c) => ({ id: c.id, name: c.name, type: c.type }));
+  const { execute, data } = await setup();
+  const categories = (await execute(ledger => ledger.listCategories(null))).map((c) => ({ id: c.id, name: c.name, type: c.type }));
   const nano = fakeNano(["음...", "모르겠어요"]);
   const t = plain(await runTurn({ text: "점심 12000원", mate: "ANALYST", ctx: { today: "2026-12-20", categories }, data, nano, signal: new AbortController().signal }));
   assert.equal(t.action.kind, "ask");
@@ -291,8 +290,8 @@ test("broken JSON is retried once, then the mate asks again; a cancelled turn re
 
 test("an empty living budget until payday is not room for a comment", async () => {
   // Device run: with 0원 left Nano added "현재 예산대로 관리하시면 좋을 것 같아요" under a room direction.
-  const { api, data } = await setup();
-  await api("/budget/settings", { method: "PUT", body: { ...settings, balance: 0 } });
+  const { execute, data } = await setup();
+  await execute(ledger => ledger.putSettings({ ...settings, balance: 0 }));
   const a = await answer({ kind: "budget", scope: "payday" }, data, "2026-12-20");
   assert.match(a.text, /남은 생활비는 0원/);
   assert.equal(a.direction, "over");

@@ -1,7 +1,6 @@
 // Coin and costume operations (docs/coin-plan.md). Each call is one ledger request: it is saved whole or undone.
 // Paths are only used for web fixtures and error reporting.
 import { runLedger } from "@/local";
-import { Query } from "@/local/query";
 import { runOperation } from "./api/client";
 
 const POST = "POST";
@@ -32,7 +31,7 @@ export const attend = () =>
 export const getLedger = (before?: number) => {
   const query = before === undefined ? "" : `before=${before}`;
   return runOperation("/coins/ledger" + (query && "?" + query), {}, () =>
-    runLedger((ledger) => ledger.coinLedger(new Query(query))),
+    runLedger((ledger) => ledger.coinLedger({ before })),
   );
 };
 
