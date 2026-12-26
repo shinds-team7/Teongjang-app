@@ -11,9 +11,9 @@ import {
   money,
   seoulDate,
   usePreviousWhileLoading,
-  useResource, useTodayBudget,
+  useTodayBudget,
 } from "./ui";
-import type { Analysis } from "./types";
+import { useAnalysis } from "./recordHooks";
 import { colors } from "@/theme";
 import { store } from "@/local";
 import { periodInsights } from "@/local/insights";
@@ -58,10 +58,10 @@ export function AnalysisScreen() {
   const range = !report ? undefined
     : cycle && today.data ? reportRange(today.data.cycleStart, date)
     : monthReportRange(date);
-  const current = useResource<Analysis>(range
-    ? `/analysis/summary?from=${range.start}&to=${range.end}` : null);
-  const previous = useResource<Analysis>(range
-    ? `/analysis/summary?from=${range.previousStart}&to=${range.previousEnd}` : null);
+  const current = useAnalysis(range
+    ? { from: range.start, to: range.end } : null);
+  const previous = useAnalysis(range
+    ? { from: range.previousStart, to: range.previousEnd } : null);
   const [info, setDetails] = useState<{ start: string; end: string; data: ReturnType<typeof periodInsights> }>();
   const start = range?.start, end = range?.end;
   const details = info && info.start === start && info.end === end ? info.data : undefined;
@@ -113,11 +113,11 @@ export function AnalysisScreen() {
   const baseMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
   const baseMonthEnd = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
   // 세 기본 기간을 함께 읽어 두면 탭을 바꾸는 순간 이미 그릴 데이터가 있다.
-  const weekResult = useResource<Analysis>(`/analysis/summary?from=${baseMonday}&to=${baseSunday}`);
-  const monthResult = useResource<Analysis>(`/analysis/summary?from=${baseMonth.toISOString().slice(0, 10)}&to=${baseMonthEnd}`);
-  const allResult = useResource<Analysis>(`/analysis/summary?from=${spanStart}&to=${date}`);
-  const shiftedResult = useResource<Analysis>(offset !== 0 && period !== "all"
-    ? `/analysis/summary?from=${from}&to=${to}` : null);
+  const weekResult = useAnalysis({ from: baseMonday, to: baseSunday });
+  const monthResult = useAnalysis({ from: baseMonth.toISOString().slice(0, 10), to: baseMonthEnd });
+  const allResult = useAnalysis({ from: spanStart, to: date });
+  const shiftedResult = useAnalysis(offset !== 0 && period !== "all"
+    ? { from, to } : null);
   const result = offset !== 0 && period !== "all" ? shiftedResult
     : period === "week" ? weekResult : period === "month" ? monthResult : allResult;
   const { displayData: s } = usePreviousWhileLoading(result.data, result.loading);

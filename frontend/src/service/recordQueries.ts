@@ -27,3 +27,9 @@ export function getPlans({ from, to }: Dates) {
     runLedger((ledger) => ledger.listPlans({ from, to })),
   );
 }
+
+export function getAnalysis({ from, to }: Dates) {
+  return runOperation(`/analysis/summary?from=${from}&to=${to}`, {}, () =>
+    runLedger((ledger) => ledger.summary({ from, to })),
+  );
+}

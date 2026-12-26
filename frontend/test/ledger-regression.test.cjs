@@ -8,12 +8,11 @@ const path = require("node:path");
 const { loadTs } = require("./helpers/load-ts.cjs");
 
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
-const { createRouter } = loadTs("local/router.ts");
+const { openLedger } = require("./helpers/ledger.cjs");
 const policy = (name) =>
   JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../tests/policy", name + ".json"), "utf8"));
 const at = (s) => Date.parse(s + "+09:00");
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const post = (body, key) => ({ method: "POST", body, key });
 
 /** A ledger on a fixed clock. reopen() is an app restart: new memory, same saved rows and clock. */
 function setup(now) {
@@ -21,13 +20,13 @@ function setup(now) {
   const disk = new MemoryPersistence();
   const open = () => {
     const store = new Store(disk);
-    const { handle } = createRouter(store, () => clock.now);
-    return { store, api: (p, req) => handle(p, req) };
+    const { run } = openLedger(store, () => clock.now);
+    return { store, run };
   };
   return { ...open(), reopen: open, clock, disk, go: (s) => (clock.now = at(s)) };
 }
-const saveBudget = (api, body) =>
-  api("/budget/settings", { method: "PUT", body: { balance: 1000000, payday: 25, incomeAmount: 0, ...body } });
+const saveBudget = (run, body) =>
+  run(ledger => ledger.putSettings({ balance: 1000000, payday: 25, incomeAmount: 0, ...body }));
 /** Saved rows of one collection. */
 const saved = (disk, col) =>
   plain([...disk.rows].filter(([k]) => k.startsWith(col + "\u0000")).map(([, v]) => v));
@@ -43,18 +42,18 @@ const RENT = { name: "월세", amount: 300000, day: 15 };
 // ---- day and payday edges ----
 
 test("the day changes at Seoul midnight: 14:59:59.999Z is still today, 15:00Z is tomorrow", async () => {
-  const { api, go, clock, disk } = setup("2026-10-13T09:00:00");
-  await saveBudget(api);
-  const [food] = await api("/categories?type=EXPENSE");
+  const { run, go, clock, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
   go("2026-10-13T23:59:59.999");
   assert.equal(new Date(clock.now).toISOString(), "2026-10-13T14:59:59.999Z");
-  await api("/transactions", post({ type: "EXPENSE", amount: 12000, categoryId: food.id, title: "야식" }));
-  const before = await api("/budget/today");
+  await run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 12000, categoryId: food.id, title: "야식" }));
+  const before = await run(ledger => ledger.todayBudget());
   assert.equal(before.todaySpent, 12000);
   assert.equal(before.daysLeft, 13); // 10-13 .. 10-25 (10-25 is a Sunday, so payday is 10-26)
 
   clock.now += 1;
-  const after = await api("/budget/today");
+  const after = await run(ledger => ledger.todayBudget());
   assert.equal(after.todaySpent, 0);
   assert.equal(after.weekSpent, 12000);
   assert.equal(after.daysLeft, 12);
@@ -63,30 +62,30 @@ test("the day changes at Seoul midnight: 14:59:59.999Z is still today, 15:00Z is
     { date: "2026-10-13", dailyBudget: before.dailyBudget },
     { date: "2026-10-14", dailyBudget: after.dailyBudget },
   ]);
-  const day = async (d) => (await api(`/transactions?from=${d}&to=${d}`)).items.length;
+  const day = async (d) => (await run(ledger => ledger.listTransactions({ from: d, to: d }))).items.length;
   assert.deepEqual([await day("2026-10-13"), await day("2026-10-14")], [1, 0]);
 });
 
 test("the daily budget keeps one row a day, with the day's last value", async () => {
-  const { api, disk } = setup("2026-10-13T09:00:00");
-  await saveBudget(api);
-  await api("/budget/today");
-  await saveBudget(api, { balance: 500000 });
-  const last = await api("/budget/today");
+  const { run, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
+  await run(ledger => ledger.todayBudget());
+  await saveBudget(run, { balance: 500000 });
+  const last = await run(ledger => ledger.todayBudget());
   assert.deepEqual(saved(disk, "dailyBudgets"), [{ date: "2026-10-13", dailyBudget: last.dailyBudget }]);
 });
 
 test("a fixed expense is recorded at 00:00 of its day, not a moment earlier", async () => {
-  const { api, go, clock, disk } = setup("2026-10-13T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT] });
+  const { run, go, clock, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT] });
   go("2026-10-14T23:59:59.999");
-  const before = await api("/budget/today");
+  const before = await run(ledger => ledger.todayBudget());
   assert.equal(before.reservedFixed, 300000);
   assert.deepEqual(saved(disk, "transactions"), []);
   assert.deepEqual(saved(disk, "postings"), []);
 
   clock.now += 1;
-  const after = await api("/budget/today");
+  const after = await run(ledger => ledger.todayBudget());
   assert.equal(after.reservedFixed, 0);
   assert.equal(after.estimatedBalance, 700000);
   assert.equal(after.remaining, before.remaining); // held money became a record; nothing left the budget twice
@@ -94,7 +93,7 @@ test("a fixed expense is recorded at 00:00 of its day, not a moment earlier", as
   const [row] = saved(disk, "transactions");
   assert.equal(row.occurredAt, at("2026-10-15T00:00:00"));
   assert.deepEqual([row.title, row.amount, row.type, row.fromFixed, row.memo], ["월세", 300000, "EXPENSE", true, "고정지출 자동 기록"]);
-  const other = (await api("/categories?type=EXPENSE")).find((c) => c.name === "기타");
+  const other = (await run(ledger => ledger.listCategories("EXPENSE"))).find((c) => c.name === "기타");
   assert.equal(row.categoryId, other.id);
   const [posting] = saved(disk, "postings");
   assert.equal(posting.transactionId, row.id);
@@ -102,18 +101,18 @@ test("a fixed expense is recorded at 00:00 of its day, not a moment earlier", as
 });
 
 test("a fixed expense due on the day the balance was entered is deducted from that balance", async () => {
-  const { api, clock, disk } = setup("2026-10-15T10:30:00");
-  await saveBudget(api, { fixedExpenses: [RENT] });
-  const today = await api("/budget/today");
+  const { run, clock, disk } = setup("2026-10-15T10:30:00");
+  await saveBudget(run, { fixedExpenses: [RENT] });
+  const today = await run(ledger => ledger.todayBudget());
   assert.equal(saved(disk, "transactions")[0].occurredAt, clock.now + 1);
   assert.equal(today.estimatedBalance, 700000);
 });
 
 test("fixed expenses on the 31st use the last day of short months, once a month", async () => {
-  const { api, go, disk } = setup("2027-01-30T12:00:00");
-  await saveBudget(api, { fixedExpenses: [{ name: "보험", amount: 1000, day: 31 }] });
+  const { run, go, disk } = setup("2027-01-30T12:00:00");
+  await saveBudget(run, { fixedExpenses: [{ name: "보험", amount: 1000, day: 31 }] });
   go("2027-04-30T00:00:00");
-  await api("/budget/today");
+  await run(ledger => ledger.todayBudget());
   assert.deepEqual(
     saved(disk, "transactions").map((t) => t.occurredAt),
     ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"].map((d) => at(d + "T00:00:00")),
@@ -122,17 +121,17 @@ test("fixed expenses on the 31st use the last day of short months, once a month"
 
 test("payday income appears at 00:00 of the moved payday and starts a new cycle", async () => {
   // 2026-12-25 is a holiday and 26·27 a weekend, so the 25th moves to Monday 12-28 (policies §1).
-  const { api, go, clock, disk } = setup("2026-12-10T12:00:00");
-  await saveBudget(api, { balance: 300000, incomeAmount: 2500000 });
+  const { run, go, clock, disk } = setup("2026-12-10T12:00:00");
+  await saveBudget(run, { balance: 300000, incomeAmount: 2500000 });
   go("2026-12-27T23:59:59.999");
-  const before = await api("/budget/today");
+  const before = await run(ledger => ledger.todayBudget());
   assert.equal(before.daysLeft, 1);
   assert.equal(before.nextPayday, "2026-12-28");
   assert.equal(before.estimatedBalance, 300000);
   assert.deepEqual(saved(disk, "transactions"), []);
 
   clock.now += 1;
-  const after = await api("/budget/today");
+  const after = await run(ledger => ledger.todayBudget());
   assert.equal(after.nextPayday, "2027-01-25");
   assert.equal(after.daysLeft, 28);
   assert.equal(after.estimatedBalance, 2800000);
@@ -146,23 +145,23 @@ test("payday income appears at 00:00 of the moved payday and starts a new cycle"
 
 for (const c of policy("income").cases) {
   test("§11 저장된 행: " + c.name, async () => {
-    const { api, go, disk, store, reopen } = setup(c.start + "T12:00:00");
-    await saveBudget(api, c.settings);
-    const income = (await api("/categories?type=INCOME")).find((x) => x.name === "급여");
+    const { run, go, disk, store, reopen } = setup(c.start + "T12:00:00");
+    await saveBudget(run, c.settings);
+    const income = (await run(ledger => ledger.listCategories("INCOME"))).find((x) => x.name === "급여");
     for (const m of c.manual ?? []) {
       go(m.date + "T12:00:00");
-      await api("/transactions", post({ type: "INCOME", amount: m.amount, categoryId: income.id, title: "월급" }));
+      await run(ledger => ledger.createTransaction({ type: "INCOME", amount: m.amount, categoryId: income.id, title: "월급" }));
     }
     for (const day of [...(c.visits ?? []), c.date]) {
       go(day + "T12:00:00");
-      await api("/budget/today");
+      await run(ledger => ledger.todayBudget());
     }
-    if (c.deleteAuto) for (const t of saved(disk, "transactions")) await api("/transactions/" + t.id, { method: "DELETE" });
+    if (c.deleteAuto) for (const t of saved(disk, "transactions")) await run(ledger => ledger.deleteTransaction(t.id));
     // Every later read, and a restart, must leave the same rows.
-    const range = `from=${c.start}&to=${c.date}`;
+    const range = { from: c.start, to: c.date };
     const next = reopen();
-    for (const a of [api, next.api])
-      for (const p of ["/budget/today", "/transactions?" + range, "/analysis/summary?" + range, "/budget/seed-money"]) await a(p);
+    for (const a of [run, next.run])
+      for (const read of [ledger => ledger.todayBudget(), ledger => ledger.listTransactions(range), ledger => ledger.summary(range), ledger => ledger.seedMoney()]) await a(read);
     const rows = saved(disk, "transactions");
     const manual = new Set((c.manual ?? []).map((m) => at(m.date + "T12:00:00")));
     assert.deepEqual(
@@ -170,7 +169,7 @@ for (const c of policy("income").cases) {
       c.incomes.map((i) => ["INCOME", i.amount, manual.has(at(i.date + "T12:00:00")) ? at(i.date + "T12:00:00") : at(i.date + "T00:00:00")]),
     );
     for (const t of rows) assert.equal(t.categoryId, income.id);
-    assert.equal((await next.api("/budget/today")).estimatedBalance, c.estimatedBalance);
+    assert.equal((await next.run(ledger => ledger.todayBudget())).estimatedBalance, c.estimatedBalance);
     await assertSynced(store, disk);
     await assertSynced(next.store, disk);
   });
@@ -179,11 +178,11 @@ for (const c of policy("income").cases) {
 // ---- automatic postings happen once ----
 
 test("two fixed expenses with the same name, day and amount are both recorded, once each", async () => {
-  const { api, go, disk, reopen } = setup("2026-10-13T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT, RENT] });
+  const { run, go, disk, reopen } = setup("2026-10-13T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT, RENT] });
   go("2026-10-15T08:00:00");
-  await api("/budget/today");
-  await reopen().api("/budget/today");
+  await run(ledger => ledger.todayBudget());
+  await reopen().run(ledger => ledger.todayBudget());
   assert.equal(saved(disk, "transactions").length, 2);
   const postings = saved(disk, "postings");
   assert.equal(new Set(postings.map((p) => p.postingKey)).size, 2);
@@ -191,28 +190,28 @@ test("two fixed expenses with the same name, day and amount are both recorded, o
 });
 
 test("saving the budget again, or renaming and repricing an item, does not record the same day twice", async () => {
-  const { api, go, disk } = setup("2026-10-13T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT] });
+  const { run, go, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT] });
   const balanceAt = "2026-10-13T09:00:00+09:00";
   go("2026-10-15T08:00:00");
-  await api("/budget/today");
+  await run(ledger => ledger.todayBudget());
   const first = saved(disk, "transactions");
-  await saveBudget(api, { balanceAt, fixedExpenses: [RENT] });
-  await api("/budget/today");
-  await saveBudget(api, { balanceAt, fixedExpenses: [{ ...RENT, name: "월세(새 집)", amount: 350000 }] });
-  const today = await api("/budget/today");
+  await saveBudget(run, { balanceAt, fixedExpenses: [RENT] });
+  await run(ledger => ledger.todayBudget());
+  await saveBudget(run, { balanceAt, fixedExpenses: [{ ...RENT, name: "월세(새 집)", amount: 350000 }] });
+  const today = await run(ledger => ledger.todayBudget());
   assert.deepEqual(saved(disk, "transactions"), first);
   assert.equal(today.estimatedBalance, 700000);
 });
 
 test("one manual entry stands in for one fixed expense only", async () => {
-  const { api, go, disk } = setup("2026-10-13T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT, RENT] });
-  const [food] = await api("/categories?type=EXPENSE");
+  const { run, go, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT, RENT] });
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
   go("2026-10-15T08:00:00");
-  const manual = await api("/transactions", post({ type: "EXPENSE", amount: 300000, categoryId: food.id, title: "월세" }));
-  await api("/budget/today");
-  await api("/budget/today");
+  const manual = await run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 300000, categoryId: food.id, title: "월세" }));
+  await run(ledger => ledger.todayBudget());
+  await run(ledger => ledger.todayBudget());
   const rows = saved(disk, "transactions");
   assert.deepEqual(rows.map((t) => t.fromFixed).sort(), [false, true]);
   assert.deepEqual(saved(disk, "postings").map((p) => p.transactionId).sort(), rows.map((t) => t.id).sort());
@@ -220,26 +219,27 @@ test("one manual entry stands in for one fixed expense only", async () => {
 });
 
 test("a deleted automatic record stays deleted after a restart", async () => {
-  const { api, go, disk, reopen } = setup("2026-10-13T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT] });
+  const { run, go, disk, reopen } = setup("2026-10-13T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT] });
   go("2026-10-15T08:00:00");
-  await api("/budget/today");
-  await api("/transactions/" + saved(disk, "transactions")[0].id, { method: "DELETE" });
+  await run(ledger => ledger.todayBudget());
+  await run(ledger => ledger.deleteTransaction(saved(disk, "transactions")[0].id));
   const next = reopen();
-  assert.equal((await next.api("/budget/today")).estimatedBalance, 1000000);
+  assert.equal((await next.run(ledger => ledger.todayBudget())).estimatedBalance, 1000000);
   assert.deepEqual(saved(disk, "transactions"), []);
 });
 
 // ---- concurrent requests ----
 
 test("screens that open together after payday record income and fixed expenses once", async () => {
-  const { api, go, disk, store } = setup("2026-11-20T12:00:00");
-  await saveBudget(api, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
+  const { run, go, disk, store } = setup("2026-11-20T12:00:00");
+  await saveBudget(run, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
   go("2026-12-01T00:00:00");
-  const range = "from=2026-12-01&to=2026-12-01";
-  const [today, list, summary, seed, again] = await Promise.all(
-    ["/budget/today", "/transactions?" + range, "/analysis/summary?" + range, "/budget/seed-money", "/budget/today"].map((p) => api(p)),
-  );
+  const range = { from: "2026-12-01", to: "2026-12-01" };
+  const [today, list, summary, seed, again] = await Promise.all([
+    run(ledger => ledger.todayBudget()), run(ledger => ledger.listTransactions(range)), run(ledger => ledger.summary(range)),
+    run(ledger => ledger.seedMoney()), run(ledger => ledger.todayBudget()),
+  ]);
   assert.deepEqual(saved(disk, "transactions").map((t) => [t.type, t.amount]).sort(), [["EXPENSE", 300000], ["INCOME", 2500000]]);
   assert.equal(saved(disk, "postings").length, 1);
   assert.equal(today.estimatedBalance, 3200000);
@@ -251,24 +251,24 @@ test("screens that open together after payday record income and fixed expenses o
 });
 
 test("concurrent writes are applied one after another: unique ids, and one row for one request key", async () => {
-  const { api, go, disk, store } = setup("2026-10-13T09:00:00");
-  await saveBudget(api);
+  const { run, go, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
   go("2026-10-13T12:00:00"); // §2 counts records after the balance time, not at that same instant
-  const [food] = await api("/categories?type=EXPENSE");
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
   const body = { type: "EXPENSE", amount: 1000, categoryId: food.id, title: "커피" };
   const made = await Promise.all([
-    ...Array.from({ length: 10 }, (_, i) => api("/transactions", post(body, "key-" + i))),
-    ...Array.from({ length: 5 }, () => api("/transactions", post(body, "same-key"))),
+    ...Array.from({ length: 10 }, (_, i) => run(ledger => ledger.createTransaction(body, "key-" + i))),
+    ...Array.from({ length: 5 }, () => run(ledger => ledger.createTransaction(body, "same-key"))),
   ]);
   assert.equal(new Set(made.map((t) => t.id)).size, 11);
   assert.equal(saved(disk, "transactions").length, 11);
-  assert.equal((await api("/budget/today")).estimatedBalance, 989000);
+  assert.equal((await run(ledger => ledger.todayBudget())).estimatedBalance, 989000);
   await assertSynced(store, disk);
 });
 
 test("a request waiting behind a slow save is dated when it runs, after midnight", async () => {
-  const { api, go, disk } = setup("2026-10-14T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT] });
+  const { run, go, disk } = setup("2026-10-14T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT] });
   go("2026-10-14T23:59:59.999");
   const save = disk.save.bind(disk);
   let release;
@@ -281,9 +281,9 @@ test("a request waiting behind a slow save is dated when it runs, after midnight
     await held;
     return save(changes);
   };
-  const [food] = await api("/categories?type=EXPENSE");
-  const slow = api("/transactions", post({ type: "EXPENSE", amount: 5000, categoryId: food.id, title: "야식" }));
-  const waiting = api("/budget/today");
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
+  const slow = run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 5000, categoryId: food.id, title: "야식" }));
+  const waiting = run(ledger => ledger.todayBudget());
   await saving;
   go("2026-10-15T00:00:00");
   release();
@@ -297,43 +297,43 @@ test("a request waiting behind a slow save is dated when it runs, after midnight
 // ---- failed saves ----
 
 test("when saving automatic records fails, nothing stays in memory and the retry records them once", async () => {
-  const { api, go, disk, store, reopen } = setup("2026-11-20T12:00:00");
-  await saveBudget(api, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
+  const { run, go, disk, store, reopen } = setup("2026-11-20T12:00:00");
+  await saveBudget(run, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
   const before = everything(disk);
   go("2026-12-02T09:00:00");
   disk.fail = true;
-  await assert.rejects(api("/budget/today"), /save failed/);
+  await assert.rejects(run(ledger => ledger.todayBudget()), /save failed/);
   // docs/API.md lets the server's history answer even if recording fails; the device rejects it. Only the rows matter here.
-  await Promise.allSettled([api("/transactions?from=2026-12-01&to=2026-12-02")]);
-  await assert.rejects(api("/budget/today"), /save failed/);
+  await Promise.allSettled([run(ledger => ledger.listTransactions({ from: "2026-12-01", to: "2026-12-02" }))]);
+  await assert.rejects(run(ledger => ledger.todayBudget()), /save failed/);
   assert.deepEqual(everything(disk), before);
   assert.deepEqual(await inMemory(store), before); // rows, id counters, incomePostedOn and postings are all undone
 
   // An app closed right after the failure starts from the same rows and records the same result as a retry.
   disk.fail = false;
-  const retried = await api("/budget/today");
+  const retried = await run(ledger => ledger.todayBudget());
   const rows = everything(disk);
   await assertSynced(store, disk);
   assert.equal(retried.estimatedBalance, 3200000);
   assert.equal(saved(disk, "transactions").length, 2);
   disk.rows = new Map(plain(before));
   const next = reopen();
-  assert.deepEqual(await next.api("/budget/today"), retried);
+  assert.deepEqual(await next.run(ledger => ledger.todayBudget()), retried);
   assert.deepEqual(everything(disk), rows);
 });
 
 test("a failed save in the middle of concurrent requests undoes only that request", async () => {
-  const { api, go, disk, store } = setup("2026-10-13T09:00:00");
-  await saveBudget(api);
+  const { run, go, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
   go("2026-10-13T12:00:00");
-  const [food] = await api("/categories?type=EXPENSE");
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
   const save = disk.save.bind(disk);
   let n = 0;
   disk.save = async (changes) => {
     if (++n === 2) throw new Error("disk full");
     return save(changes);
   };
-  const add = (title) => api("/transactions", post({ type: "EXPENSE", amount: 1000, categoryId: food.id, title }, title));
+  const add = (title) => run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 1000, categoryId: food.id, title }, title));
   const results = await Promise.allSettled(["하나", "둘", "셋"].map(add));
   assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
   assert.deepEqual(saved(disk, "transactions").map((t) => t.title), ["하나", "셋"]);
@@ -341,40 +341,40 @@ test("a failed save in the middle of concurrent requests undoes only that reques
   await add("둘"); // the same request key is free again because the failed row was undone
   await add("둘");
   assert.deepEqual(saved(disk, "transactions").map((t) => t.title), ["하나", "셋", "둘"]);
-  assert.equal((await api("/budget/today")).estimatedBalance, 997000);
+  assert.equal((await run(ledger => ledger.todayBudget())).estimatedBalance, 997000);
 });
 
 test("failed edits and deletes put the previous row back", async () => {
-  const { api, disk, store } = setup("2026-10-13T09:00:00");
-  const [food] = await api("/categories?type=EXPENSE");
-  const t = await api("/transactions", post({ type: "EXPENSE", amount: 8000, categoryId: food.id, title: "점심" }));
+  const { run, disk, store } = setup("2026-10-13T09:00:00");
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
+  const t = await run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 8000, categoryId: food.id, title: "점심" }));
   const before = everything(disk);
   disk.fail = true;
-  await assert.rejects(api("/transactions/" + t.id, { method: "PATCH", body: { amount: 1, title: "바뀜" } }), /save failed/);
-  await assert.rejects(api("/transactions/" + t.id, { method: "DELETE" }), /save failed/);
-  await assert.rejects(api("/categories/" + food.id, { method: "DELETE" }), /save failed/); // moves the row, then deletes
-  await assert.rejects(api("/me", { method: "DELETE" }), /save failed/);
+  await assert.rejects(run(ledger => ledger.updateTransaction(t.id, { amount: 1, title: "바뀜" })), /save failed/);
+  await assert.rejects(run(ledger => ledger.deleteTransaction(t.id)), /save failed/);
+  await assert.rejects(run(ledger => ledger.deleteCategory(food.id)), /save failed/); // moves the row, then deletes
+  await assert.rejects(store.wipe(), /save failed/);
   disk.fail = false;
-  assert.deepEqual(await api("/transactions/" + t.id), t);
+  assert.deepEqual(await run(ledger => ledger.getTransaction(t.id)), t);
   assert.deepEqual(everything(disk), before);
   assert.deepEqual(await inMemory(store), before);
 });
 
 test("a rejected request saves nothing, even when it recorded due items first", async () => {
-  const { api, go, disk, store } = setup("2026-10-13T09:00:00");
-  await saveBudget(api, { fixedExpenses: [RENT] });
+  const { run, go, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(run, { fixedExpenses: [RENT] });
   const before = everything(disk);
   go("2026-10-15T09:00:00");
-  await assert.rejects(api("/budget/seed-money/transfers", post({ amount: 999999999 })), (e) => e.code === "VALIDATION_FAILED");
+  await assert.rejects(run(ledger => ledger.transferSeed({ amount: 999999999 })), (e) => e.code === "VALIDATION_FAILED");
   assert.deepEqual(everything(disk), before);
   assert.deepEqual(await inMemory(store), before);
-  await api("/budget/today");
+  await run(ledger => ledger.todayBudget());
   assert.equal(saved(disk, "transactions").length, 1);
 });
 
 test("a failed first load is retried instead of starting an empty ledger over saved data", async () => {
-  const { api, disk, reopen } = setup("2026-10-13T09:00:00");
-  await saveBudget(api);
+  const { run, disk, reopen } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
   const before = everything(disk);
   const load = disk.load.bind(disk);
   disk.load = async () => {
@@ -382,8 +382,8 @@ test("a failed first load is retried instead of starting an empty ledger over sa
     throw new Error("load failed");
   };
   const next = reopen();
-  await assert.rejects(next.api("/me"), /load failed/);
+  await assert.rejects(next.run(ledger => ledger.me()), /load failed/);
   assert.deepEqual(everything(disk), before);
-  assert.equal((await next.api("/me")).onboarded, true);
-  assert.equal((await next.api("/budget/settings")).balance, 1000000);
+  assert.equal((await next.run(ledger => ledger.me())).onboarded, true);
+  assert.equal((await next.run(ledger => ledger.getSettings())).balance, 1000000);
 });

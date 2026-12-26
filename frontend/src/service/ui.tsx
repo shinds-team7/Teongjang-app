@@ -21,7 +21,7 @@ import { Button, Card, Screen, T } from "@/components/ui";
 import { SubHeader } from "@/components/SubHeader";
 import { colors, fontStyle, noOutline, radius } from "@/theme";
 import { useSession } from "./Session";
-import { api, errorText, getTodayBudget } from "./api/client";
+import { errorText, getTodayBudget } from "./api/client";
 export const money = (n: number) => n.toLocaleString("ko-KR");
 export const digits = (s: string) =>
   s
@@ -213,20 +213,16 @@ export function CategoryIcon({ icon, color }: { icon: string; color: string }) {
   ) as ComponentProps<typeof Ionicons>["name"];
   return <Ionicons name={name} color={color} size={22} />;
 }
-// Retain the last successful snapshot on connection failure, but never reuse it across users or date ranges.
+// Retain the last successful snapshot on a failed refresh, but never reuse it across users or date ranges.
 export function useTodayBudget(enabled = true) {
   return useLoadedResource(enabled ? "todayBudget" : null, getTodayBudget);
 }
 
-export function useResource<T>(path: string | null) {
-  return useLoadedResource<T>(path);
-}
-
-export function useLoadedResource<T>(path: string | null, load?: () => Promise<T>) {
+export function useLoadedResource<T>(resourceKey: string | null, load: () => Promise<T>) {
   const { revision, user } = useSession();
   const [nonce, bump] = useState(0);
   const userId = user?.id;
-  const identity = `${userId}:${path}`;
+  const identity = `${userId}:${resourceKey}`;
   const [state, setState] = useState<{
     identity: string;
     data?: T;
@@ -239,15 +235,13 @@ export function useLoadedResource<T>(path: string | null, load?: () => Promise<T
     useCallback(() => {
       const refresh = `${revision}:${nonce}`;
       const seq = ++current.current;
-      const controller = new AbortController();
       setState((previous) => ({
         ...(previous.identity === identity ? previous : { identity }),
-        loading: !!path,
+        loading: !!resourceKey,
         error: undefined,
       }));
-      if (!path) return;
-      const request = load ? load() : api<T>(path, { signal: controller.signal });
-      request
+      if (!resourceKey) return;
+      load()
         .then((data) => {
           if (seq === current.current && refresh)
             setState({
@@ -263,15 +257,14 @@ export function useLoadedResource<T>(path: string | null, load?: () => Promise<T
         });
       return () => {
         ++current.current;
-        controller.abort();
       };
-    }, [identity, path, revision, nonce, load]),
+    }, [identity, resourceKey, revision, nonce, load]),
   );
   return {
     ...(state.identity === identity
       ? state
       : {
-          loading: !!path,
+          loading: !!resourceKey,
           data: undefined,
           error: undefined,
           confirmedAt: undefined,

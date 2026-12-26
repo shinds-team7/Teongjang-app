@@ -12,7 +12,8 @@ import {
 import { recordsOnly, beginRecords, importLegacyRows, importRows, ledgerIsEmpty, type Change } from "@/local";
 import { clearBackupSchedule, runBackupIfDue } from "./backupSchedule";
 import { AppState, Platform } from "react-native";
-import { api, bumpSession, sessionGeneration } from "./api/client";
+import { getProfile, wipeRecords } from "./profile";
+import { bumpSession, sessionGeneration } from "./api/client";
 import { writeStorage } from "./storage";
 import { forgetLegacyToken, moveLegacyAccount, type LegacyResult } from "./legacyMigration";
 import { WEB_APP_ENABLED } from "./WebPublicOnly";
@@ -52,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const userId = useRef<number | null>(null);
   const refreshUser = useCallback(async () => {
     const started = sessionGeneration();
-    const value = await api<User>("/me");
+    const value = await getProfile();
     if (started !== sessionGeneration()) return;
     userId.current = value.id;
     setUser(value);
@@ -75,7 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (alive) setLegacy(result);
       }
       try {
-        const value = await api<User>("/me");
+        const value = await getProfile();
         const started = await recordsOnly();
         if (!alive) return;
         setRecording(started);
@@ -110,11 +111,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await cancelEntryReminder();
     await clearBudgetNotification();
     if (id !== null) await clearInbox(id).catch(() => {});
-    await api("/me", { method: "DELETE" });
+    await wipeRecords();
     setRecording(false);
     await writeStorage("mate.anniversaries", null);
     await writeStorage("flexable.lastBackup", null).catch(() => {});
-    const value = await api<User>("/me");
+    const value = await getProfile();
     userId.current = value.id;
     setUser(value);
     bump((x) => x + 1);
@@ -128,7 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setRecording(await recordsOnly());
     await writeStorage("mate.anniversaries", null);
     await writeStorage("flexable.lastBackup", null).catch(() => {});
-    const value = await api<User>("/me");
+    const value = await getProfile();
     userId.current = value.id;
     setUser(value);
     bump((x) => x + 1);

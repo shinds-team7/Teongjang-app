@@ -1,12 +1,10 @@
 // The app's single on-device ledger.
 import { persistence } from "./persist";
-import { bindRouter, type LocalRequest } from "./router";
 import { Store, type Change } from "./store";
 import { Ledger } from "./ledger";
 
 export const store = new Store(persistence);
 const ledger = new Ledger(store, Date.now);
-const router = bindRouter(store, ledger);
 
 export function runLedger<T>(operation: (ledger: Ledger) => T): Promise<T> {
   return store.run(() => operation(ledger));
@@ -15,10 +13,6 @@ export function runLedger<T>(operation: (ledger: Ledger) => T): Promise<T> {
 // Includes due postings and the daily snapshot in one transaction.
 export function loadTodayBudget() {
   return runLedger((book) => book.todayBudget());
-}
-
-export function localApi<T>(path: string, req: LocalRequest = {}): Promise<T> {
-  return router.handle<T>(path, req);
 }
 
 /**

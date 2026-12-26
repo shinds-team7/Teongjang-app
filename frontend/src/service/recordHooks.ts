@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { getCategories, getPlans, getTransaction, getTransactions, type Dates, type TransactionFilter } from "./recordQueries";
+import { getAnalysis, getCategories, getPlans, getTransaction, getTransactions, type Dates, type TransactionFilter } from "./recordQueries";
 import type { Kind } from "./types";
 import { useLoadedResource } from "./ui";
 
@@ -23,4 +23,10 @@ export function usePlans(range: Dates | null) {
   const { from, to } = range ?? {};
   const load = useCallback(() => getPlans({ from: from!, to: to! }), [from, to]);
   return useLoadedResource(range && "plans:" + from + ":" + to, load);
+}
+
+export function useAnalysis(range: Dates | null) {
+  const { from, to } = range ?? {};
+  const load = useCallback(() => getAnalysis({ from: from!, to: to! }), [from, to]);
+  return useLoadedResource(range && "analysis:" + from + ":" + to, load);
 }
