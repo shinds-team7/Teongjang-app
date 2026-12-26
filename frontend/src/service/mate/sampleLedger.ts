@@ -1,8 +1,8 @@
 // AI 메이트 테스트 앱(ai-preview)에서만 쓰는 예시 기록. 지난 9주(어제까지)에 지출 기록을 넣어
 // 소비 분석·지난달 비교·예정 지출 금액 예측을 바로 시험할 수 있게 한다. 운영 앱에는 진입 버튼이 없다.
 // 같은 멱등 키를 써서 여러 번 눌러도 한 번만 들어간다.
+import { getCategories } from "../recordQueries";
 import { api } from "../api/client";
-import type { Category } from "../types";
 import { addDays } from "./korean";
 
 const ITEMS: [category: string, title: string, amounts: number[], every: number][] = [
@@ -17,7 +17,7 @@ const ITEMS: [category: string, title: string, amounts: number[], every: number]
 ];
 
 export async function addSampleLedger(today: string): Promise<number> {
-  const cats = await api<Category[]>("/categories?type=EXPENSE");
+  const cats = await getCategories("EXPENSE");
   let added = 0;
   for (let back = 63; back >= 1; back--) {
     const date = addDays(today, -back);

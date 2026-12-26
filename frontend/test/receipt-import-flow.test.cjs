@@ -106,8 +106,10 @@ function reviewScreen() {
       money: String,
       seoulDate: () => "2026-10-26",
       digits: (s) => s.replace(/\D/g, ""),
-      useResource: (path) =>
-        path?.startsWith("/categories") ? categories : existing,
+    },
+    "./recordHooks": {
+      useCategories: () => categories,
+      useTransactions: () => existing,
     },
   };
   const cache = {};

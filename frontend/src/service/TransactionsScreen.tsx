@@ -1,3 +1,4 @@
+import { useTransactions, usePlans } from "./recordHooks";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
@@ -21,7 +22,6 @@ import {
   seoulDate,
   toSeoulInput,
   usePreviousWhileLoading,
-  useResource,
 } from "./ui";
 import type { ScheduledExpense, Transaction } from "./types";
 import { dayAmounts, historyGroups } from "./historyRows";
@@ -81,16 +81,12 @@ export function TransactionsScreen() {
   )
     .toISOString()
     .slice(0, 10);
-  const { data, error, loading, retry } = useResource<{ items: Transaction[] }>(
-    `/transactions?from=${from}&to=${to}`,
-  );
+  const { data, error, loading, retry } = useTransactions({ from, to });
   const { displayData } = usePreviousWhileLoading(data, loading);
   const items = displayData?.items ?? NO_TRANSACTIONS;
   // 예정 지출(AI 메이트·달력에서 등록)은 같은 달 것을 따로 받아 달력과 목록에 "예정"으로 함께 보여 준다.
   // 예정 API가 없는 구버전 서버에서는 부르지 않고, 실패해도 실제 거래 내역은 그대로 보인다.
-  const planned = useResource<{ items: ScheduledExpense[] }>(
-    extensions.available ? `/scheduled-expenses?from=${from}&to=${to}` : null,
-  );
+  const planned = usePlans(extensions.available ? { from, to } : null);
   const { displayData: plannedData } = usePreviousWhileLoading(
     planned.data,
     planned.loading,

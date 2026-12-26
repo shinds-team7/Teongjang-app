@@ -1,6 +1,8 @@
 // Result and proposal cards of the AI 메이트. Numbers come from the ledger (answer.ts), never from the model.
 // Saving happens only here, after the user taps a button: one idempotency key per card, a lock against
 // double taps, and a check for an existing record with the same date and amount (card/SMS auto records).
+import { getTransaction, getTransactions } from "../recordQueries";
+import { useCategories } from "../recordHooks";
 import * as Crypto from "expo-crypto";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -15,8 +17,8 @@ import { errorText, whenText } from "../chatbot/model";
 import { occurredAtFor } from "../occurredAt";
 import { parseAmount } from "../scheduleDraft";
 import { useSession } from "../Session";
-import type { Category, Transaction } from "../types";
-import { seoulDate, useResource } from "../ui";
+import type { Transaction } from "../types";
+import { seoulDate } from "../ui";
 import type { Card as CardData, Row } from "./answer";
 import type { EditChange, RecordDraft } from "./intent";
 import type { TxRef } from "@/local/mate";
@@ -96,13 +98,13 @@ export function RecordCard({ draft, disabled }: { draft: RecordDraft; disabled?:
   const [same, setSame] = useState<Transaction | null>(null);
   const [confirmSame, setConfirmSame] = useState(false);
   const lock = useRef(false);
-  const categories = useResource<Category[]>(editing ? `/categories?type=${value.type}` : null);
+  const categories = useCategories(editing ? value.type : null);
   const label = value.type === "EXPENSE" ? "지출" : "수입";
 
   // A card/SMS auto record or an earlier entry may already hold this payment.
   useEffect(() => {
     let alive = true;
-    api<{ items: Transaction[] }>(`/transactions?from=${value.date}&to=${value.date}&type=${value.type}`)
+    getTransactions({ from: value.date, to: value.date, type: value.type })
       .then((r) => alive && setSame(r.items.find((t) => t.amount === value.amount) ?? null))
       .catch(() => {});
     return () => {
@@ -249,7 +251,7 @@ export function EditCard({ candidates, change, disabled }: { candidates: TxRef[]
     const generation = sessionGeneration();
     try {
       // Re-read: the record may have changed since the proposal. Only the asked fields are sent.
-      const current = await api<Transaction>(`/transactions/${target.id}`);
+      const current = await getTransaction(target.id);
       if (current.type !== target.type) throw new Error("기록이 바뀌었어요. 다시 요청해 주세요.");
       await api(`/transactions/${target.id}`, {
         method: "PATCH",

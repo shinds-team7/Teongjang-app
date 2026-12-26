@@ -1,8 +1,8 @@
+import { useTransactions } from "./recordHooks";
 import { router } from "expo-router";
 import { ScrollView, View } from "react-native";
 import { Card, Sheet, T } from "@/components/ui";
-import type { Transaction } from "./types";
-import { ErrorNotice, Loading, money, toSeoulInput, useResource } from "./ui";
+import { ErrorNotice, Loading, money, toSeoulInput } from "./ui";
 
 /** 이번 주 월~금 중 오늘까지의 직접 지출. 예산 계산은 서버 값을 유지한다. */
 export function WeekExpensesSheet({
@@ -21,11 +21,7 @@ export function WeekExpensesSheet({
       .toISOString()
       .slice(0, 10),
   );
-  const result = useResource<{ items: Transaction[] }>(
-    visible
-      ? `/transactions?from=${days[0]}&to=${days[days.length - 1]}&type=EXPENSE`
-      : null,
-  );
+  const result = useTransactions(visible ? { from: days[0], to: days[days.length - 1], type: "EXPENSE" } : null);
   const transactions = result.data?.items ?? [];
   return (
     <Sheet visible={visible} onClose={onClose} title="이번 주 평일 지출 내역">

@@ -1,3 +1,5 @@
+import { getCategories } from "./recordQueries";
+import { useCategories } from "./recordHooks";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,7 +9,7 @@ import { colors } from "@/theme";
 import { api } from "./api/client";
 import { CategorySheet } from "./CategorySheet";
 import { useSession } from "./Session";
-import { CategoryIcon, ErrorNotice, Loading, Page, useResource } from "./ui";
+import { CategoryIcon, ErrorNotice, Loading, Page } from "./ui";
 import type { Category, Kind } from "./types";
 import { useServerExtensions } from "./serverExtensions";
 
@@ -29,7 +31,7 @@ export function CategoriesScreen() {
   const heights = useRef(new Map<number, number>());
   const session = useSession();
   const extensions = useServerExtensions();
-  const result = useResource<Category[]>(`/categories?type=${type}`);
+  const result = useCategories(type);
   const items = local?.type === type ? local.items : result.data;
   useFocusEffect(
     useCallback(() => {
@@ -109,7 +111,7 @@ export function CategoriesScreen() {
     setError(undefined);
     try {
       await api(`/categories/${id}`, { method: "DELETE" });
-      const fresh = await api<Category[]>(`/categories?type=${type}`);
+      const fresh = await getCategories(type);
       setLocal({ type, items: fresh });
       session.invalidate();
     } catch (e) {

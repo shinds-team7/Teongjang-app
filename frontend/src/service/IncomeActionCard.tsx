@@ -1,3 +1,4 @@
+import { getTransaction } from "./recordQueries";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import * as Crypto from "expo-crypto";
@@ -41,7 +42,8 @@ export function IncomeActionCard({ action, disabled, onSaved }: {
           } });
         } else {
           // Recheck the type; never convert an expense or replace untouched fields/memo.
-          const current = await api<{ type: string; occurredAt: string }>(`/transactions/${tx.transactionId}`);
+          if (tx.transactionId == null) throw new Error(`${label} 제안을 다시 요청해 주세요.`);
+          const current = await getTransaction(tx.transactionId);
           if (current.type !== kind) throw new Error(`${label} 기록이 바뀌었어요. 다시 요청해 주세요.`);
           const body = {
             ...(tx.changes.includes("AMOUNT") ? { amount: tx.amount } : {}),
