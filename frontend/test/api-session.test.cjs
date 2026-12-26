@@ -81,3 +81,21 @@ test("direct today budget matches routed data and persisted changes after a fail
   assert.deepEqual(structuredClone(await direct.getTodayBudget()), structuredClone(expected));
   assert.deepEqual(await disk.load(), await reference.load());
 });
+
+test("direct profile wipe restores the profile after failure and clears all rows on retry", async () => {
+  const { MemoryPersistence } = loadTs("local/store.ts");
+  const disk = new MemoryPersistence();
+  const profile = loadTs("service/profile.ts", {
+    "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } },
+  });
+  const user = await profile.getProfile();
+  const rows = await disk.load();
+  assert.ok(rows.length > 0);
+  disk.fail = true;
+  await assert.rejects(profile.wipeRecords(), { code: "STORAGE" });
+  disk.fail = false;
+  assert.deepEqual(await profile.getProfile(), user);
+  assert.deepEqual(await disk.load(), rows);
+  await profile.wipeRecords();
+  assert.equal((await disk.load()).length, 0);
+});

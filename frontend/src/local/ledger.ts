@@ -1231,11 +1231,11 @@ export class Ledger {
 
   // ---- analysis ----
 
-  summary(q: Query): S["AnalysisSummary"] {
+  summary(q: { from: string | null; to: string | null }): S["AnalysisSummary"] {
     this.profile();
     this.postDue();
-    const from = date(q.get("from"), "from", "입력한 내용을 확인해 주세요");
-    const to = date(q.get("to"), "to", "입력한 내용을 확인해 주세요");
+    const from = date(q.from, "from", "입력한 내용을 확인해 주세요");
+    const to = date(q.to, "to", "입력한 내용을 확인해 주세요");
     range(from, to);
     const txs = this.txInRange(startOf(from), startOf(addDays(to, 1)));
     const byId = new Map(this.categoriesOrdered().map((c) => [c.id, c]));

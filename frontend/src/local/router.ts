@@ -60,7 +60,7 @@ export function bindRouter(store: Store, ledger: Ledger) {
     if (txId !== null && method === "PATCH") return ledger.updateTransaction(txId, req.body);
     if (txId !== null && method === "DELETE") return ledger.deleteTransaction(txId);
 
-    if (is("GET", "/analysis/summary")) return ledger.summary(q);
+    if (is("GET", "/analysis/summary")) return ledger.summary({ from: q.get("from"), to: q.get("to") });
 
     if (is("POST", "/coins/check-in")) return ledger.checkIn();
     if (is("POST", "/coins/rewards/ack")) return ledger.ack(req.body);

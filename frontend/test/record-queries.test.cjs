@@ -17,6 +17,8 @@ test("record queries preserve filters, separate plans and return detached record
     "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } },
   });
   const dates = { from: "2026-12-24", to: "2026-12-25" };
+  const summary = await handle("/analysis/summary?from=2026-12-24&to=2026-12-25");
+  assert.deepEqual(structuredClone(await queries.getAnalysis(dates)), summary);
   const filtered = await queries.getTransactions({ ...dates, type: "EXPENSE", categoryId: a.id });
   assert.deepEqual(structuredClone(filtered.items), [tx]);
   assert.equal((await queries.getTransactions(dates)).items.length, 2);
