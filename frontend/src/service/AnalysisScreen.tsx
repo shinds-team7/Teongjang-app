@@ -11,9 +11,9 @@ import {
   money,
   seoulDate,
   usePreviousWhileLoading,
-  useResource,
+  useResource, useTodayBudget,
 } from "./ui";
-import type { Analysis, Today } from "./types";
+import type { Analysis } from "./types";
 import { colors } from "@/theme";
 import { store } from "@/local";
 import { periodInsights } from "@/local/insights";
@@ -51,7 +51,7 @@ export function AnalysisScreen() {
     }, []),
   );
   const { user, revision } = useSession();
-  const today = useResource<Today>(user?.onboarded ? "/budget/today" : null);
+  const today = useTodayBudget(!!user?.onboarded);
   const date = today.data?.date ?? seoulDate();
   // 월은 지난달 같은 기간, 수입일 기준은 바로 앞의 같은 일수와 비교한다(비교는 하나만 보여 준다)
   const cycle = report === "cycle" && !!today.data;

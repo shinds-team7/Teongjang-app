@@ -22,9 +22,9 @@ import {
   Loading,
   MoneyField,
   money,
-  useResource,
+  useTodayBudget,
 } from "./ui";
-import type { BudgetSettings, Today } from "./types";
+import type { BudgetSettings } from "./types";
 import { colors } from "@/theme";
 const steps = ["balance", "income", "fixed", "protect", "done"] as const;
 type Step = (typeof steps)[number];
@@ -288,7 +288,7 @@ function Content({ step }: { step: Step }) {
   );
 }
 function Done() {
-  const { data, error, loading, retry } = useResource<Today>("/budget/today");
+  const { data, error, loading, retry } = useTodayBudget();
   return (
     <OnboardingFrame
       step={steps.length}

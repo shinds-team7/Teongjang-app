@@ -14,7 +14,7 @@ import { Button, T } from "@/components/ui";
 import { mateRead } from "@/local";
 import { colors } from "@/theme";
 import { won } from "@/utils/format";
-import { api, ApiError, sessionGeneration } from "../api/client";
+import { api, getTodayBudget, ApiError, sessionGeneration } from "../api/client";
 import { MyBubble, TypingBubble } from "../chatbot/bubbles";
 import { BudgetCard } from "../chatbot/cards";
 import { Composer, KeyboardFrame } from "../chatbot/Composer";
@@ -25,7 +25,7 @@ import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
 import { DAY_KEY, personalDay } from "./anniversary";
 import { readStorage, writeStorage } from "../storage";
-import type { Category, Today } from "../types";
+import type { Category } from "../types";
 import { AI_TEST_BUILD, AI_TEST_VERSION } from "../variant";
 import { seoulDate } from "../ui";
 import type { Card } from "./answer";
@@ -223,7 +223,7 @@ function Room() {
         data: {
           run: mateRead,
           today: () =>
-            api<Today>("/budget/today").catch((e) => {
+            getTodayBudget().catch((e) => {
               if (e instanceof ApiError && e.code === "BUDGET_NOT_SET") return null;
               throw e;
             }),
@@ -268,7 +268,7 @@ function Room() {
       session.invalidate();
       let text = `${whenText(s.date)} ${title} ${won(s.amount)}원을 예정 지출로 등록했어요.`;
       try {
-        const t = await api<Today>("/budget/today");
+        const t = await getTodayBudget();
         const day = t.dayPlans.find((p) => p.date === s.date);
         text += day ? `\n그날 하루 예산은 ${won(day.budget)}원이에요.` : "\n다음 수입일부터는 지금 예산에 아직 들어가지 않아요.";
       } catch {

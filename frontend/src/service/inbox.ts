@@ -3,7 +3,7 @@ import type { Href } from "expo-router";
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { AppState } from "react-native";
 import { colors } from "@/theme";
-import { api, sessionGeneration } from "./api/client";
+import { api, getTodayBudget, sessionGeneration } from "./api/client";
 import { getLedger } from "./coinApi";
 import { ledgerDetail, ledgerTitle } from "./coinLedger";
 import {
@@ -21,7 +21,7 @@ import {
 } from "./inboxStore";
 import { ENTRY_REMINDER, SEED_REMINDER } from "./reminderTexts";
 import { useSession } from "./Session";
-import type { CoinLedgerEntry, Today, Transaction } from "./types";
+import type { CoinLedgerEntry, Transaction } from "./types";
 import { money, parseTime, seoulDate } from "./ui";
 import { useWallet } from "./wallet";
 
@@ -147,7 +147,7 @@ export function useInbox() {
       api<{ items: Transaction[] }>(
         `/transactions?from=${seoulDay(-DAYS)}&to=${seoulDay(0)}`,
       ),
-      api<Today>("/budget/today"),
+      getTodayBudget(),
     ])
       .then(async ([ledger, tx, today]) => {
         if (!current()) return;

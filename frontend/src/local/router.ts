@@ -10,7 +10,10 @@ export type LocalRequest = { method?: string; body?: unknown; key?: string };
 export const PAUSED = ["/chat/messages", "/transactions/statement-import"];
 
 export function createRouter(store: Store, clock: () => number = Date.now) {
-  const ledger = new Ledger(store, clock);
+  return bindRouter(store, new Ledger(store, clock));
+}
+
+export function bindRouter(store: Store, ledger: Ledger) {
 
   function route(method: string, path: string, q: Query, req: LocalRequest): unknown {
     const id = (re: RegExp) => {
