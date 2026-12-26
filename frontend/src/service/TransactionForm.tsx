@@ -1,3 +1,4 @@
+import { createTransaction, updateTransaction, deleteTransaction, type TransactionInput } from "./recordCommands";
 import { getCategories, getTransactions } from "./recordQueries";
 import { useCategories, useTransaction } from "./recordHooks";
 import { randomUUID } from "expo-crypto";
@@ -14,7 +15,7 @@ import { Button, Card, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
 import { colors } from "@/theme";
-import { api, sessionGeneration } from "./api/client";
+import { sessionGeneration } from "./api/client";
 import { CategoryPicker } from "./CategoryPicker";
 import { CategorySheet } from "./CategorySheet";
 import { DateField } from "./DateField";
@@ -136,7 +137,7 @@ function Form({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const key = useRef<string | null>(null);
-  const pending = useRef<unknown>(null);
+  const pending = useRef<TransactionInput | null>(null);
   const [uncertain, setUncertain] = useState(false);
   // 입력하던 내용이 있으면 뒤로 가기 전에 묻는다. 저장·삭제로 떠날 때는 leaving으로 건너뛴다.
   const navigation = useNavigation();
@@ -199,11 +200,11 @@ function Form({
       return;
     }
     if (
-      !uncertain &&
-      (!categoryId ||
+      (!pending.current && !categoryId) ||
+      (!uncertain && (
         title.trim().length > 40 ||
         memo.length > 200 ||
-        !validDate(date))
+        !validDate(date)))
     ) {
       setError("카테고리와 날짜를 확인해 주세요");
       return;
@@ -215,8 +216,8 @@ function Form({
     const body = pending.current ?? {
       type,
       amount: Number(amount),
-      categoryId,
-      // The server needs a title; an empty one falls back to the category name.
+      categoryId: categoryId!,
+      // A transaction needs a title; an empty one falls back to the category name.
       title:
         // 수입은 제목 칸이 없다. 원래 수입이던 거래만 기존 제목을 두고, 나머지는 카테고리 이름
         (type === "EXPENSE"
@@ -232,16 +233,14 @@ function Form({
     pending.current = body;
     try {
       const generation = sessionGeneration();
-      const saved = await api<Transaction>(existing ? `/transactions/${existing.id}` : "/transactions", {
-        method: existing ? "PATCH" : "POST",
-        body,
-        key: existing ? undefined : key.current,
-      });
+      const saved = existing
+        ? await updateTransaction(existing.id, body)
+        : await createTransaction(body, key.current);
       if (generation !== sessionGeneration()) return;
       done(existing ? "거래를 수정했어요" : "거래를 기록했어요", existing || !saved?.id ? undefined : async () => {
         if (generation !== sessionGeneration()) return;
         try {
-          await api(`/transactions/${saved.id}`, { method: "DELETE" });
+          await deleteTransaction(saved.id);
           if (generation === sessionGeneration()) session.invalidate();
         } catch {
           if (generation === sessionGeneration()) toast("취소 여부를 거래내역에서 확인해 주세요");
@@ -271,7 +270,7 @@ function Form({
     setBusy(true);
     setError(undefined);
     try {
-      await api(`/transactions/${existing.id}`, { method: "DELETE" });
+      await deleteTransaction(existing.id);
       done("거래를 삭제했어요");
     } catch (e) {
       setError(e);

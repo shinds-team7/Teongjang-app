@@ -86,9 +86,11 @@ function reviewScreen() {
     "@/theme": { colors: {}, radius: {} },
     "./api/client": {
       sessionGeneration: () => generation,
-      api: (path, options) =>
+    },
+    "./recordCommands": {
+      createTransaction: (body, key) =>
         new Promise((resolve, reject) =>
-          requests.push({ path, options, resolve, reject }),
+          requests.push({ options: { body, key }, resolve, reject }),
         ),
     },
     "./DateField": { DateField: "DateField" },

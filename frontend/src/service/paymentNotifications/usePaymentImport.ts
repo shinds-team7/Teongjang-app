@@ -1,9 +1,10 @@
+import { createTransaction } from "../recordCommands";
 import { getCategories, getTransactions } from "../recordQueries";
 import { store } from "@/local";
 import { merchantCategory } from "@/local/insights";
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { api, sessionGeneration } from "../api/client";
+import { sessionGeneration } from "../api/client";
 import { useSession } from "../Session";
 import type { Category } from "../types";
 import {
@@ -135,11 +136,7 @@ export function useAutomaticPaymentImport() {
               ),
             ) as PaymentBody,
           save: async (id, body) => {
-            await api("/transactions", {
-              method: "POST",
-              key: paymentIdempotencyKey(id),
-              body,
-            });
+            await createTransaction(body, paymentIdempotencyKey(id));
             if (current()) session.invalidate();
           },
           rejected,

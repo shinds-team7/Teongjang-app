@@ -1,3 +1,4 @@
+import { deleteCategory, reorderCategories } from "./recordCommands";
 import { getCategories } from "./recordQueries";
 import { useCategories } from "./recordHooks";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -6,7 +7,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import { Button, Card, ConfirmModal, Segment, T } from "@/components/ui";
 import { colors } from "@/theme";
-import { api } from "./api/client";
 import { CategorySheet } from "./CategorySheet";
 import { useSession } from "./Session";
 import { CategoryIcon, ErrorNotice, Loading, Page } from "./ui";
@@ -58,10 +58,7 @@ export function CategoriesScreen() {
     setBusy(true);
     setError(undefined);
     try {
-      await api("/categories/order", {
-        method: "PUT",
-        body: { type, ids: next.map((c) => c.id) },
-      });
+      await reorderCategories({ type, ids: next.map((c) => c.id) });
       session.invalidate();
     } catch (e) {
       setLocal({ type, items: previous });
@@ -110,7 +107,7 @@ export function CategoriesScreen() {
     setBusy(true);
     setError(undefined);
     try {
-      await api(`/categories/${id}`, { method: "DELETE" });
+      await deleteCategory(id);
       const fresh = await getCategories(type);
       setLocal({ type, items: fresh });
       session.invalidate();

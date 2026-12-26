@@ -1,6 +1,7 @@
 // Result and proposal cards of the AI 메이트. Numbers come from the ledger (answer.ts), never from the model.
 // Saving happens only here, after the user taps a button: one idempotency key per card, a lock against
 // double taps, and a check for an existing record with the same date and amount (card/SMS auto records).
+import { createTransaction, updateTransaction } from "../recordCommands";
 import { getTransaction, getTransactions } from "../recordQueries";
 import { useCategories } from "../recordHooks";
 import * as Crypto from "expo-crypto";
@@ -11,7 +12,7 @@ import { CalendarPicker } from "@/components/CalendarPicker";
 import { Button, Card, T } from "@/components/ui";
 import { colors, noOutline } from "@/theme";
 import { won } from "@/utils/format";
-import { api, sessionGeneration } from "../api/client";
+import { sessionGeneration } from "../api/client";
 import { CategoryPicker } from "../CategoryPicker";
 import { errorText, whenText } from "../chatbot/model";
 import { occurredAtFor } from "../occurredAt";
@@ -123,17 +124,13 @@ export function RecordCard({ draft, disabled }: { draft: RecordDraft; disabled?:
     setError("");
     const generation = sessionGeneration();
     try {
-      await api("/transactions", {
-        method: "POST",
-        key,
-        body: {
-          type: value.type,
-          title: value.title.slice(0, 40),
-          amount: value.amount,
-          categoryId: value.categoryId,
-          occurredAt: occurredAtFor(value.date, undefined, new Date()),
-        },
-      });
+      await createTransaction({
+        type: value.type,
+        title: value.title.slice(0, 40),
+        amount: value.amount,
+        categoryId: value.categoryId,
+        occurredAt: occurredAtFor(value.date, undefined, new Date()),
+      }, key);
       if (generation !== sessionGeneration()) return;
       session.invalidate();
       setStatus("done");
@@ -253,16 +250,13 @@ export function EditCard({ candidates, change, disabled }: { candidates: TxRef[]
       // Re-read: the record may have changed since the proposal. Only the asked fields are sent.
       const current = await getTransaction(target.id);
       if (current.type !== target.type) throw new Error("기록이 바뀌었어요. 다시 요청해 주세요.");
-      await api(`/transactions/${target.id}`, {
-        method: "PATCH",
-        body: {
-          ...(change.amount !== undefined ? { amount: change.amount } : {}),
-          ...(change.title !== undefined ? { title: change.title } : {}),
-          ...(change.categoryId !== undefined ? { categoryId: change.categoryId } : {}),
-          ...(change.date !== undefined && change.date <= today
-            ? { occurredAt: occurredAtFor(change.date, current.occurredAt, new Date()) }
-            : {}),
-        },
+      await updateTransaction(target.id, {
+        ...(change.amount !== undefined ? { amount: change.amount } : {}),
+        ...(change.title !== undefined ? { title: change.title } : {}),
+        ...(change.categoryId !== undefined ? { categoryId: change.categoryId } : {}),
+        ...(change.date !== undefined && change.date <= today
+          ? { occurredAt: occurredAtFor(change.date, current.occurredAt, new Date()) }
+          : {}),
       });
       if (generation !== sessionGeneration()) return;
       session.invalidate();
