@@ -1,9 +1,10 @@
+import { getTransactions } from "./recordQueries";
 import type Ionicons from "@expo/vector-icons/Ionicons";
 import type { Href } from "expo-router";
 import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { AppState } from "react-native";
 import { colors } from "@/theme";
-import { api, getTodayBudget, sessionGeneration } from "./api/client";
+import { getTodayBudget, sessionGeneration } from "./api/client";
 import { getLedger } from "./coinApi";
 import { ledgerDetail, ledgerTitle } from "./coinLedger";
 import {
@@ -144,9 +145,7 @@ export function useInbox() {
     const current = () => alive && generation === sessionGeneration();
     Promise.all([
       getLedger(),
-      api<{ items: Transaction[] }>(
-        `/transactions?from=${seoulDay(-DAYS)}&to=${seoulDay(0)}`,
-      ),
+      getTransactions({ from: seoulDay(-DAYS), to: seoulDay(0) }),
       getTodayBudget(),
     ])
       .then(async ([ledger, tx, today]) => {

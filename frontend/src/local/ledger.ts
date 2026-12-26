@@ -1120,14 +1120,14 @@ export class Ledger {
     } as S["Transaction"];
   }
 
-  listTransactions(q: Query): { items: S["Transaction"][] } {
+  listTransactions(q: { from: string | null; to: string | null; type?: string | null; categoryId?: string | null }): { items: S["Transaction"][] } {
     this.profile();
     this.postDue();
-    const from = date(q.get("from"), "from", "입력한 내용을 확인해 주세요");
-    const to = date(q.get("to"), "to", "입력한 내용을 확인해 주세요");
-    const type = q.get("type");
+    const from = date(q.from ?? null, "from", "입력한 내용을 확인해 주세요");
+    const to = date(q.to ?? null, "to", "입력한 내용을 확인해 주세요");
+    const type = q.type ?? null;
     if (type !== null && type !== "EXPENSE" && type !== "INCOME") invalid("type", "입력한 내용을 확인해 주세요");
-    const categoryRaw = q.get("categoryId");
+    const categoryRaw = q.categoryId ?? null;
     if (categoryRaw !== null && !/^-?\d+$/.test(categoryRaw)) invalid("categoryId", "입력한 내용을 확인해 주세요");
     range(from, to);
     return {
@@ -1306,9 +1306,9 @@ export class Ledger {
     } as S["ScheduledExpense"];
   }
 
-  listPlans(q: Query): { items: S["ScheduledExpense"][] } {
-    const from = date(q.get("from"), "from", "입력한 내용을 확인해 주세요");
-    const to = date(q.get("to"), "to", "입력한 내용을 확인해 주세요");
+  listPlans(q: { from: string | null; to: string | null }): { items: S["ScheduledExpense"][] } {
+    const from = date(q.from ?? null, "from", "입력한 내용을 확인해 주세요");
+    const to = date(q.to ?? null, "to", "입력한 내용을 확인해 주세요");
     range(from, to);
     return { items: this.plansBetween(from, to).map((p) => this.planResponse(p)) };
   }

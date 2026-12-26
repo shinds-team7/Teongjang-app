@@ -1,3 +1,5 @@
+import { getTransactions } from "./recordQueries";
+import { useTransactions } from "./recordHooks";
 import { daysBetween, isDate } from "@/local/time";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -5,10 +7,9 @@ import { ActivityIndicator, FlatList, Pressable, View } from "react-native";
 import { SubHeader } from "@/components/SubHeader";
 import { T } from "@/components/ui";
 import { colors } from "@/theme";
-import { api, sessionGeneration } from "./api/client";
+import { sessionGeneration } from "./api/client";
 import type { Transaction } from "./types";
 import {
-  useResource,
   CategoryIcon,
   ErrorNotice,
   Loading,
@@ -46,9 +47,7 @@ export function CategoryTransactionsScreen() {
 
 function ReportTransactions({ from, to }: { from?: string; to?: string }) {
   const valid = isDate(from) && isDate(to) && from <= to && daysBetween(from, to) < WINDOW_DAYS;
-  const result = useResource<{ items: Transaction[] }>(
-    valid ? `/transactions?from=${from}&to=${to}` : null,
-  );
+  const result = useTransactions(valid ? { from, to } : null);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <SubHeader title="리포트 거래내역" fallback="/analysis" />
@@ -105,9 +104,7 @@ function CategoryHistory() {
       for (;;) {
         const to = cursor.current.to;
         const from = shift(to, -(WINDOW_DAYS - 1));
-        const { items: page } = await api<{ items: Transaction[] }>(
-          `/transactions?from=${from}&to=${to}&categoryId=${id}`,
-        );
+        const { items: page } = await getTransactions({ from, to, categoryId: id });
         if (!alive.current || generation !== sessionGeneration()) return;
         cursor.current = {
           to: shift(from, -1),

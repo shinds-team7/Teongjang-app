@@ -1,3 +1,4 @@
+import { useCategories, useTransactions } from "./recordHooks";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { randomUUID } from "expo-crypto";
 import { useMemo, useRef, useState } from "react";
@@ -24,9 +25,8 @@ import {
   money,
   Page,
   seoulDate,
-  useResource,
 } from "./ui";
-import type { Category, Kind, Transaction } from "./types";
+import type { Category, Kind } from "./types";
 
 type Row = {
   id: string;
@@ -98,13 +98,11 @@ function Review({ initial }: { initial: ImportCandidate[] }) {
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const expense = useResource<Category[]>("/categories?type=EXPENSE");
-  const income = useResource<Category[]>("/categories?type=INCOME");
+  const expense = useCategories("EXPENSE");
+  const income = useCategories("INCOME");
   const dated = useMemo(() => rows.map((r) => r.date).filter(validDate), [rows]);
   const range = useMemo(() => dateRange(dated), [dated]);
-  const existing = useResource<{ items: Transaction[] }>(
-    range ? `/transactions?from=${range.from}&to=${range.to}` : null,
-  );
+  const existing = useTransactions(range ? { from: range.from, to: range.to } : null);
   // 이미 기록된 거래일 수 있는 항목은 기본으로 빼 두되, 다시 고를 수 있다.
   const known = useMemo(
     () =>

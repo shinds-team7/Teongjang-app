@@ -1,3 +1,4 @@
+import { useCategories, usePlans } from "./recordHooks";
 import { useRef, useState } from "react";
 import { Button, Card, ConfirmModal, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -9,14 +10,13 @@ import { validDate } from "./occurredAt";
 import { scheduledInputError } from "./scheduledInput";
 import { useSession } from "./Session";
 import { useServerExtensions } from "./serverExtensions";
-import type { Category, ScheduledExpense } from "./types";
+import type { ScheduledExpense } from "./types";
 import {
   ErrorNotice,
   Field,
   Loading,
   MoneyField,
   Page,
-  useResource,
 } from "./ui";
 
 const TITLE = "예정 지출 상세";
@@ -35,11 +35,7 @@ export function ScheduledExpenseDetailScreen({
 }) {
   const extensions = useServerExtensions();
   const day = date && validDate(date) ? date : null;
-  const result = useResource<{ items: ScheduledExpense[] }>(
-    extensions.available && day
-      ? `/scheduled-expenses?from=${day}&to=${day}`
-      : null,
-  );
+  const result = usePlans(extensions.available && day ? { from: day, to: day } : null);
   const item = result.data?.items.find((x) => String(x.id) === id);
   if (extensions.checking || (result.loading && !result.data))
     return <Loading />;
@@ -67,7 +63,7 @@ function Detail({ item }: { item: ScheduledExpense }) {
   const lock = useRef(false);
   const session = useSession();
   const toast = useToast();
-  const categories = useResource<Category[]>("/categories?type=EXPENSE");
+  const categories = useCategories("EXPENSE");
   const selectedCategory = categories.data?.some((c) => c.id === categoryId)
     ? categoryId
     : (categories.data?.[0]?.id ?? null);

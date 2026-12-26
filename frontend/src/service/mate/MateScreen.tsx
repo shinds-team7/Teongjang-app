@@ -5,6 +5,7 @@
  * - 모델은 말을 이해하고 설명만 한다. 금액은 기기 원장 값으로 카드에 보이고, 저장은 카드 버튼으로만 한다.
  * - 대화는 이 화면에만 있다(영구 저장 없음). 모델에는 이번 질문과 필요한 계산 결과만 넣는다.
  */
+import { getCategories } from "../recordQueries";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
@@ -25,7 +26,6 @@ import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
 import { DAY_KEY, personalDay } from "./anniversary";
 import { readStorage, writeStorage } from "../storage";
-import type { Category } from "../types";
 import { AI_TEST_BUILD, AI_TEST_VERSION } from "../variant";
 import { seoulDate } from "../ui";
 import type { Card } from "./answer";
@@ -214,7 +214,7 @@ function Room() {
         if (!stale()) push({ from: "bot", text: personal.reply });
         return;
       }
-      const cats = await api<Category[]>("/categories");
+      const cats = await getCategories();
       const categories: Cat[] = cats.map((c) => ({ id: c.id, name: c.name, type: c.type as Cat["type"] }));
       const turn = await runTurn({
         text: personal?.question ?? text,

@@ -1,3 +1,5 @@
+import { getCategories, getTransactions } from "./recordQueries";
+import { useCategories, useTransaction } from "./recordHooks";
 import { randomUUID } from "expo-crypto";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -27,7 +29,6 @@ import {
   Page,
   seoulDate,
   toSeoulInput,
-  useResource,
 } from "./ui";
 import type { Category, Kind, Transaction } from "./types";
 /** "12월 17일 14:32" */
@@ -40,7 +41,7 @@ export function TransactionForm({ id }: { id?: string }) {
   const source = id ?? (copy && /^[1-9]\d*$/.test(copy) ? copy : undefined);
   const initialDate =
     date && validDate(date) && date <= seoulDate() ? date : undefined;
-  const loaded = useResource<Transaction>(source ? `/transactions/${source}` : null);
+  const loaded = useTransaction(source);
   if (source && loaded.error)
     return (
       <Page title="거래 상세">
@@ -104,7 +105,7 @@ function Form({
       if (!result.approval) return toast(result.reason, undefined, "top");
       const { amount, title, occurredAt } = result.approval;
       try {
-        const choices = await api<Category[]>("/categories?type=EXPENSE");
+        const choices = await getCategories("EXPENSE");
         const remembered = await store.run(s => merchantCategory(s, title));
         if (!alive || sessionGeneration() !== generation) return;
         setCategoryId(choices.find(c => c.id === remembered)?.id ??
@@ -119,7 +120,7 @@ function Form({
       setDate(occurredAt.slice(0, 10));
       try {
         const { from, to } = sharedLookupRange(occurredAt);
-        const { items } = await api<{ items: Transaction[] }>(`/transactions?from=${from}&to=${to}`);
+        const { items } = await getTransactions({ from, to });
         if (!alive || sessionGeneration() !== generation) return;
         setSimilar(similarExpense(items, { amount, title, occurredAt }) ?? null);
       } catch {
@@ -165,7 +166,7 @@ function Form({
       }),
     [navigation],
   );
-  const categories = useResource<Category[]>(`/categories?type=${type}`);
+  const categories = useCategories(type);
   const [added, setAdded] = useState<Category[]>([]);
   const list = [
     ...(categories.data ?? []),

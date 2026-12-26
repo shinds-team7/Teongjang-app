@@ -1,3 +1,4 @@
+import { useCategories } from "./recordHooks";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import {
@@ -14,8 +15,7 @@ import { colors, floating, noOutline, radius } from "@/theme";
 import { won } from "@/utils/format";
 import { CategoryPicker } from "./CategoryPicker";
 import { draftButtons, parseAmount, type ScheduleDraft } from "./scheduleDraft";
-import type { Category } from "./types";
-import { CategoryIcon, seoulDate, useResource } from "./ui";
+import { CategoryIcon, seoulDate } from "./ui";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const MAX_DAYS = 90;
@@ -66,7 +66,7 @@ export function ScheduleCard({
   const [editingAmount, setEditingAmount] = useState(initial.amount == null);
   const [calendar, setCalendar] = useState(false);
   const [picker, setPicker] = useState(false);
-  const categories = useResource<Category[]>("/categories?type=EXPENSE");
+  const categories = useCategories("EXPENSE");
   const category = categories.data?.find((c) => c.id === draft.categoryId);
   const buttons = draftButtons(initial, draft);
   const locked = disabled || done;

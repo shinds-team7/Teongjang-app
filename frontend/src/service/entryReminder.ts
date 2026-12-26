@@ -1,8 +1,9 @@
+import { getTransactions } from "./recordQueries";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { api, sessionGeneration } from "./api/client";
+import { sessionGeneration } from "./api/client";
 import { entryReminderTimes } from "./entryReminderTimes";
 import { recordReminders } from "./inboxStore";
 import { ensureChannel, notificationsAllowed } from "./localNotifications";
@@ -13,7 +14,6 @@ import {
 } from "./reminderSetting";
 import { ENTRY_REMINDER } from "./reminderTexts";
 import { useSession } from "./Session";
-import type { Transaction } from "./types";
 import { parseTime } from "./ui";
 
 // 거래 기록이 24시간 없으면 기록을 권하는 알림. 기기 안에서만 예약하고 서버로 보내는 정보는 없다.
@@ -83,9 +83,7 @@ function seoulDay(offset: number) {
  * 목록은 거래 날짜로 찾으므로 앞뒤 30일 안의 거래만 본다.
  */
 async function lastEntry(signup: string) {
-  const { items } = await api<{ items: Transaction[] }>(
-    `/transactions?from=${seoulDay(-30)}&to=${seoulDay(30)}`,
-  );
+  const { items } = await getTransactions({ from: seoulDay(-30), to: seoulDay(30) });
   const times = [signup, ...items.map((t) => t.createdAt)]
     .map((x) => parseTime(x).getTime())
     .filter((x) => !Number.isNaN(x));

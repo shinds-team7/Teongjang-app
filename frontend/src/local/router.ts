@@ -45,13 +45,15 @@ export function bindRouter(store: Store, ledger: Ledger) {
     if (categoryId !== null && method === "PATCH") return ledger.updateCategory(categoryId, req.body);
     if (categoryId !== null && method === "DELETE") return ledger.deleteCategory(categoryId);
 
-    if (is("GET", "/scheduled-expenses")) return ledger.listPlans(q);
+    if (is("GET", "/scheduled-expenses")) return ledger.listPlans({ from: q.get("from"), to: q.get("to") });
     if (is("POST", "/scheduled-expenses")) return ledger.createPlan(req.body);
     const planId = id(/^\/scheduled-expenses\/(\d+)$/);
     if (planId !== null && method === "PUT") return ledger.updatePlan(planId, req.body);
     if (planId !== null && method === "DELETE") return ledger.deletePlan(planId);
 
-    if (is("GET", "/transactions")) return ledger.listTransactions(q);
+    if (is("GET", "/transactions")) return ledger.listTransactions({
+      from: q.get("from"), to: q.get("to"), type: q.get("type"), categoryId: q.get("categoryId"),
+    });
     if (is("POST", "/transactions")) return ledger.createTransaction(req.body, req.key);
     const txId = id(/^\/transactions\/(\d+)$/);
     if (txId !== null && method === "GET") return ledger.getTransaction(txId);

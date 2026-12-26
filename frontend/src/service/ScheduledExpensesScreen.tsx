@@ -1,3 +1,4 @@
+import { useCategories, usePlans } from "./recordHooks";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -10,7 +11,7 @@ import { validDate } from "./occurredAt";
 import { scheduledInputError } from "./scheduledInput";
 import { useSession } from "./Session";
 import { useServerExtensions } from "./serverExtensions";
-import type { Category, ScheduledExpense } from "./types";
+import type { ScheduledExpense } from "./types";
 import {
   ErrorNotice,
   Field,
@@ -18,7 +19,6 @@ import {
   MoneyField,
   Page,
   money,
-  useResource,
 } from "./ui";
 
 const tomorrow = () =>
@@ -66,10 +66,8 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
   const lock = useRef(false);
   const session = useSession();
   const toast = useToast();
-  const categories = useResource<Category[]>("/categories?type=EXPENSE");
-  const result = useResource<{ items: ScheduledExpense[] }>(
-    `/scheduled-expenses?from=${activeDate}&to=${activeDate}`,
-  );
+  const categories = useCategories("EXPENSE");
+  const result = usePlans({ from: activeDate, to: activeDate });
   const selectedCategory = categories.data?.some((c) => c.id === categoryId)
     ? categoryId
     : (categories.data?.find(c => c.name === draft?.category)?.id ?? categories.data?.[0]?.id ?? null);

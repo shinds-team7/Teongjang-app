@@ -1,10 +1,11 @@
+import { getCategories, getTransactions } from "../recordQueries";
 import { store } from "@/local";
 import { merchantCategory } from "@/local/insights";
 import { useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { api, sessionGeneration } from "../api/client";
 import { useSession } from "../Session";
-import type { Category, Transaction } from "../types";
+import type { Category } from "../types";
 import {
   mutatePaymentCollection,
   paymentNative,
@@ -115,18 +116,16 @@ export function useAutomaticPaymentImport() {
         const result = await importPaymentNotices(notices, {
           review: status.review,
           recentExpenses: async (from, to) =>
-            (await api<{ items: Transaction[] }>(`/transactions?from=${from}&to=${to}`)).items,
+            (await getTransactions({ from, to })).items,
           current,
           category: async (title) => {
-            categories ??= await api<Category[]>("/categories?type=EXPENSE");
+            categories ??= await getCategories("EXPENSE");
             const remembered = await store.run(s => merchantCategory(s, title));
             return categories.find(c => c.id === remembered)?.id ?? pickExpenseCategory(categories, title);
           },
           existing: async (date) =>
             (
-              await api<{ items: Transaction[] }>(
-                `/transactions?from=${date}&to=${date}`,
-              )
+              await getTransactions({ from: date, to: date })
             ).items,
           prepare: async (id, body) =>
             JSON.parse(
