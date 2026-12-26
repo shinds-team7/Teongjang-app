@@ -1,0 +1,389 @@
+// Regression tests for the on-device ledger (#509): Seoul day and payday edges, automatic postings that must
+// happen once, concurrent requests, and failed saves. They compare the rows actually stored, not only the answers.
+// Rules: docs/policies.md §1·§2·§4·§11, docs/API.md "고정지출 자동 기록", docs/decisions/2026-12-16-serverless-v3.md.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { loadTs } = require("./helpers/load-ts.cjs");
+
+const { Store, MemoryPersistence } = loadTs("local/store.ts");
+const { createRouter } = loadTs("local/router.ts");
+const policy = (name) =>
+  JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../tests/policy", name + ".json"), "utf8"));
+const at = (s) => Date.parse(s + "+09:00");
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const post = (body, key) => ({ method: "POST", body, key });
+
+/** A ledger on a fixed clock. reopen() is an app restart: new memory, same saved rows and clock. */
+function setup(now) {
+  const clock = { now: at(now) };
+  const disk = new MemoryPersistence();
+  const open = () => {
+    const store = new Store(disk);
+    const { handle } = createRouter(store, () => clock.now);
+    return { store, api: (p, req) => handle(p, req) };
+  };
+  return { ...open(), reopen: open, clock, disk, go: (s) => (clock.now = at(s)) };
+}
+const saveBudget = (api, body) =>
+  api("/budget/settings", { method: "PUT", body: { balance: 1000000, payday: 25, incomeAmount: 0, ...body } });
+/** Saved rows of one collection. */
+const saved = (disk, col) =>
+  plain([...disk.rows].filter(([k]) => k.startsWith(col + "\u0000")).map(([, v]) => v));
+const everything = (disk) => plain([...disk.rows].sort(([a], [b]) => (a < b ? -1 : 1)));
+const inMemory = async (store) =>
+  plain((await store.snapshot()).map((r) => [r.col + "\u0000" + r.id, r.value]).sort(([a], [b]) => (a < b ? -1 : 1)));
+/** What is in memory must be exactly what was saved. */
+async function assertSynced(store, disk) {
+  assert.deepEqual(await inMemory(store), everything(disk));
+}
+const RENT = { name: "월세", amount: 300000, day: 15 };
+
+// ---- day and payday edges ----
+
+test("the day changes at Seoul midnight: 14:59:59.999Z is still today, 15:00Z is tomorrow", async () => {
+  const { api, go, clock, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(api);
+  const [food] = await api("/categories?type=EXPENSE");
+  go("2026-10-13T23:59:59.999");
+  assert.equal(new Date(clock.now).toISOString(), "2026-10-13T14:59:59.999Z");
+  await api("/transactions", post({ type: "EXPENSE", amount: 12000, categoryId: food.id, title: "야식" }));
+  const before = await api("/budget/today");
+  assert.equal(before.todaySpent, 12000);
+  assert.equal(before.daysLeft, 13); // 10-13 .. 10-25 (10-25 is a Sunday, so payday is 10-26)
+
+  clock.now += 1;
+  const after = await api("/budget/today");
+  assert.equal(after.todaySpent, 0);
+  assert.equal(after.weekSpent, 12000);
+  assert.equal(after.daysLeft, 12);
+  assert.equal(after.estimatedBalance, before.estimatedBalance);
+  assert.deepEqual(saved(disk, "dailyBudgets"), [
+    { date: "2026-10-13", dailyBudget: before.dailyBudget },
+    { date: "2026-10-14", dailyBudget: after.dailyBudget },
+  ]);
+  const day = async (d) => (await api(`/transactions?from=${d}&to=${d}`)).items.length;
+  assert.deepEqual([await day("2026-10-13"), await day("2026-10-14")], [1, 0]);
+});
+
+test("the daily budget keeps one row a day, with the day's last value", async () => {
+  const { api, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(api);
+  await api("/budget/today");
+  await saveBudget(api, { balance: 500000 });
+  const last = await api("/budget/today");
+  assert.deepEqual(saved(disk, "dailyBudgets"), [{ date: "2026-10-13", dailyBudget: last.dailyBudget }]);
+});
+
+test("a fixed expense is recorded at 00:00 of its day, not a moment earlier", async () => {
+  const { api, go, clock, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT] });
+  go("2026-10-14T23:59:59.999");
+  const before = await api("/budget/today");
+  assert.equal(before.reservedFixed, 300000);
+  assert.deepEqual(saved(disk, "transactions"), []);
+  assert.deepEqual(saved(disk, "postings"), []);
+
+  clock.now += 1;
+  const after = await api("/budget/today");
+  assert.equal(after.reservedFixed, 0);
+  assert.equal(after.estimatedBalance, 700000);
+  assert.equal(after.remaining, before.remaining); // held money became a record; nothing left the budget twice
+  assert.equal(after.todaySpent, 0);
+  const [row] = saved(disk, "transactions");
+  assert.equal(row.occurredAt, at("2026-10-15T00:00:00"));
+  assert.deepEqual([row.title, row.amount, row.type, row.fromFixed, row.memo], ["월세", 300000, "EXPENSE", true, "고정지출 자동 기록"]);
+  const other = (await api("/categories?type=EXPENSE")).find((c) => c.name === "기타");
+  assert.equal(row.categoryId, other.id);
+  const [posting] = saved(disk, "postings");
+  assert.equal(posting.transactionId, row.id);
+  assert.equal(posting.postingKey.slice(0, 11), "2026-10-15:");
+});
+
+test("a fixed expense due on the day the balance was entered is deducted from that balance", async () => {
+  const { api, clock, disk } = setup("2026-10-15T10:30:00");
+  await saveBudget(api, { fixedExpenses: [RENT] });
+  const today = await api("/budget/today");
+  assert.equal(saved(disk, "transactions")[0].occurredAt, clock.now + 1);
+  assert.equal(today.estimatedBalance, 700000);
+});
+
+test("fixed expenses on the 31st use the last day of short months, once a month", async () => {
+  const { api, go, disk } = setup("2027-01-30T12:00:00");
+  await saveBudget(api, { fixedExpenses: [{ name: "보험", amount: 1000, day: 31 }] });
+  go("2027-04-30T00:00:00");
+  await api("/budget/today");
+  assert.deepEqual(
+    saved(disk, "transactions").map((t) => t.occurredAt),
+    ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"].map((d) => at(d + "T00:00:00")),
+  );
+});
+
+test("payday income appears at 00:00 of the moved payday and starts a new cycle", async () => {
+  // 2026-12-25 is a holiday and 26·27 a weekend, so the 25th moves to Monday 12-28 (policies §1).
+  const { api, go, clock, disk } = setup("2026-12-10T12:00:00");
+  await saveBudget(api, { balance: 300000, incomeAmount: 2500000 });
+  go("2026-12-27T23:59:59.999");
+  const before = await api("/budget/today");
+  assert.equal(before.daysLeft, 1);
+  assert.equal(before.nextPayday, "2026-12-28");
+  assert.equal(before.estimatedBalance, 300000);
+  assert.deepEqual(saved(disk, "transactions"), []);
+
+  clock.now += 1;
+  const after = await api("/budget/today");
+  assert.equal(after.nextPayday, "2027-01-25");
+  assert.equal(after.daysLeft, 28);
+  assert.equal(after.estimatedBalance, 2800000);
+  const [row] = saved(disk, "transactions");
+  assert.equal(row.occurredAt, at("2026-12-28T00:00:00"));
+  assert.deepEqual([row.type, row.amount, row.title, row.memo, row.fromFixed], ["INCOME", 2500000, "월 수입", "수입일 자동 기록", false]);
+  assert.equal(disk.rows.get("single\u0000settings").incomePostedOn, "2026-12-28");
+});
+
+// ---- policy examples against the saved rows ----
+
+for (const c of policy("income").cases) {
+  test("§11 저장된 행: " + c.name, async () => {
+    const { api, go, disk, store, reopen } = setup(c.start + "T12:00:00");
+    await saveBudget(api, c.settings);
+    const income = (await api("/categories?type=INCOME")).find((x) => x.name === "급여");
+    for (const m of c.manual ?? []) {
+      go(m.date + "T12:00:00");
+      await api("/transactions", post({ type: "INCOME", amount: m.amount, categoryId: income.id, title: "월급" }));
+    }
+    for (const day of [...(c.visits ?? []), c.date]) {
+      go(day + "T12:00:00");
+      await api("/budget/today");
+    }
+    if (c.deleteAuto) for (const t of saved(disk, "transactions")) await api("/transactions/" + t.id, { method: "DELETE" });
+    // Every later read, and a restart, must leave the same rows.
+    const range = `from=${c.start}&to=${c.date}`;
+    const next = reopen();
+    for (const a of [api, next.api])
+      for (const p of ["/budget/today", "/transactions?" + range, "/analysis/summary?" + range, "/budget/seed-money"]) await a(p);
+    const rows = saved(disk, "transactions");
+    const manual = new Set((c.manual ?? []).map((m) => at(m.date + "T12:00:00")));
+    assert.deepEqual(
+      rows.map((t) => [t.type, t.amount, t.occurredAt]).sort((a, b) => a[2] - b[2]),
+      c.incomes.map((i) => ["INCOME", i.amount, manual.has(at(i.date + "T12:00:00")) ? at(i.date + "T12:00:00") : at(i.date + "T00:00:00")]),
+    );
+    for (const t of rows) assert.equal(t.categoryId, income.id);
+    assert.equal((await next.api("/budget/today")).estimatedBalance, c.estimatedBalance);
+    await assertSynced(store, disk);
+    await assertSynced(next.store, disk);
+  });
+}
+
+// ---- automatic postings happen once ----
+
+test("two fixed expenses with the same name, day and amount are both recorded, once each", async () => {
+  const { api, go, disk, reopen } = setup("2026-10-13T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT, RENT] });
+  go("2026-10-15T08:00:00");
+  await api("/budget/today");
+  await reopen().api("/budget/today");
+  assert.equal(saved(disk, "transactions").length, 2);
+  const postings = saved(disk, "postings");
+  assert.equal(new Set(postings.map((p) => p.postingKey)).size, 2);
+  assert.equal(new Set(postings.map((p) => p.transactionId)).size, 2);
+});
+
+test("saving the budget again, or renaming and repricing an item, does not record the same day twice", async () => {
+  const { api, go, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT] });
+  const balanceAt = "2026-10-13T09:00:00+09:00";
+  go("2026-10-15T08:00:00");
+  await api("/budget/today");
+  const first = saved(disk, "transactions");
+  await saveBudget(api, { balanceAt, fixedExpenses: [RENT] });
+  await api("/budget/today");
+  await saveBudget(api, { balanceAt, fixedExpenses: [{ ...RENT, name: "월세(새 집)", amount: 350000 }] });
+  const today = await api("/budget/today");
+  assert.deepEqual(saved(disk, "transactions"), first);
+  assert.equal(today.estimatedBalance, 700000);
+});
+
+test("one manual entry stands in for one fixed expense only", async () => {
+  const { api, go, disk } = setup("2026-10-13T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT, RENT] });
+  const [food] = await api("/categories?type=EXPENSE");
+  go("2026-10-15T08:00:00");
+  const manual = await api("/transactions", post({ type: "EXPENSE", amount: 300000, categoryId: food.id, title: "월세" }));
+  await api("/budget/today");
+  await api("/budget/today");
+  const rows = saved(disk, "transactions");
+  assert.deepEqual(rows.map((t) => t.fromFixed).sort(), [false, true]);
+  assert.deepEqual(saved(disk, "postings").map((p) => p.transactionId).sort(), rows.map((t) => t.id).sort());
+  assert.ok(rows.some((t) => t.id === manual.id && !t.fromFixed));
+});
+
+test("a deleted automatic record stays deleted after a restart", async () => {
+  const { api, go, disk, reopen } = setup("2026-10-13T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT] });
+  go("2026-10-15T08:00:00");
+  await api("/budget/today");
+  await api("/transactions/" + saved(disk, "transactions")[0].id, { method: "DELETE" });
+  const next = reopen();
+  assert.equal((await next.api("/budget/today")).estimatedBalance, 1000000);
+  assert.deepEqual(saved(disk, "transactions"), []);
+});
+
+// ---- concurrent requests ----
+
+test("screens that open together after payday record income and fixed expenses once", async () => {
+  const { api, go, disk, store } = setup("2026-11-20T12:00:00");
+  await saveBudget(api, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
+  go("2026-12-01T00:00:00");
+  const range = "from=2026-12-01&to=2026-12-01";
+  const [today, list, summary, seed, again] = await Promise.all(
+    ["/budget/today", "/transactions?" + range, "/analysis/summary?" + range, "/budget/seed-money", "/budget/today"].map((p) => api(p)),
+  );
+  assert.deepEqual(saved(disk, "transactions").map((t) => [t.type, t.amount]).sort(), [["EXPENSE", 300000], ["INCOME", 2500000]]);
+  assert.equal(saved(disk, "postings").length, 1);
+  assert.equal(today.estimatedBalance, 3200000);
+  assert.deepEqual(again, today);
+  assert.equal(list.items.length, 2);
+  assert.deepEqual([summary.incomeTotal, summary.expenseTotal], [2500000, 300000]);
+  assert.ok(seed);
+  await assertSynced(store, disk);
+});
+
+test("concurrent writes are applied one after another: unique ids, and one row for one request key", async () => {
+  const { api, go, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(api);
+  go("2026-10-13T12:00:00"); // §2 counts records after the balance time, not at that same instant
+  const [food] = await api("/categories?type=EXPENSE");
+  const body = { type: "EXPENSE", amount: 1000, categoryId: food.id, title: "커피" };
+  const made = await Promise.all([
+    ...Array.from({ length: 10 }, (_, i) => api("/transactions", post(body, "key-" + i))),
+    ...Array.from({ length: 5 }, () => api("/transactions", post(body, "same-key"))),
+  ]);
+  assert.equal(new Set(made.map((t) => t.id)).size, 11);
+  assert.equal(saved(disk, "transactions").length, 11);
+  assert.equal((await api("/budget/today")).estimatedBalance, 989000);
+  await assertSynced(store, disk);
+});
+
+test("a request waiting behind a slow save is dated when it runs, after midnight", async () => {
+  const { api, go, disk } = setup("2026-10-14T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT] });
+  go("2026-10-14T23:59:59.999");
+  const save = disk.save.bind(disk);
+  let release;
+  const held = new Promise((r) => (release = r));
+  let reached;
+  const saving = new Promise((r) => (reached = r));
+  disk.save = async (changes) => {
+    disk.save = save;
+    reached();
+    await held;
+    return save(changes);
+  };
+  const [food] = await api("/categories?type=EXPENSE");
+  const slow = api("/transactions", post({ type: "EXPENSE", amount: 5000, categoryId: food.id, title: "야식" }));
+  const waiting = api("/budget/today");
+  await saving;
+  go("2026-10-15T00:00:00");
+  release();
+  assert.equal((await slow).occurredAt, "2026-10-14T23:59:59.999+09:00");
+  const today = await waiting;
+  assert.equal(today.todaySpent, 0);
+  assert.equal(today.estimatedBalance, 695000);
+  assert.deepEqual(saved(disk, "dailyBudgets").map((d) => d.date), ["2026-10-15"]);
+});
+
+// ---- failed saves ----
+
+test("when saving automatic records fails, nothing stays in memory and the retry records them once", async () => {
+  const { api, go, disk, store, reopen } = setup("2026-11-20T12:00:00");
+  await saveBudget(api, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
+  const before = everything(disk);
+  go("2026-12-02T09:00:00");
+  disk.fail = true;
+  await assert.rejects(api("/budget/today"), /save failed/);
+  // docs/API.md lets the server's history answer even if recording fails; the device rejects it. Only the rows matter here.
+  await Promise.allSettled([api("/transactions?from=2026-12-01&to=2026-12-02")]);
+  await assert.rejects(api("/budget/today"), /save failed/);
+  assert.deepEqual(everything(disk), before);
+  assert.deepEqual(await inMemory(store), before); // rows, id counters, incomePostedOn and postings are all undone
+
+  // An app closed right after the failure starts from the same rows and records the same result as a retry.
+  disk.fail = false;
+  const retried = await api("/budget/today");
+  const rows = everything(disk);
+  await assertSynced(store, disk);
+  assert.equal(retried.estimatedBalance, 3200000);
+  assert.equal(saved(disk, "transactions").length, 2);
+  disk.rows = new Map(plain(before));
+  const next = reopen();
+  assert.deepEqual(await next.api("/budget/today"), retried);
+  assert.deepEqual(everything(disk), rows);
+});
+
+test("a failed save in the middle of concurrent requests undoes only that request", async () => {
+  const { api, go, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(api);
+  go("2026-10-13T12:00:00");
+  const [food] = await api("/categories?type=EXPENSE");
+  const save = disk.save.bind(disk);
+  let n = 0;
+  disk.save = async (changes) => {
+    if (++n === 2) throw new Error("disk full");
+    return save(changes);
+  };
+  const add = (title) => api("/transactions", post({ type: "EXPENSE", amount: 1000, categoryId: food.id, title }, title));
+  const results = await Promise.allSettled(["하나", "둘", "셋"].map(add));
+  assert.deepEqual(results.map((r) => r.status), ["fulfilled", "rejected", "fulfilled"]);
+  assert.deepEqual(saved(disk, "transactions").map((t) => t.title), ["하나", "셋"]);
+  await assertSynced(store, disk);
+  await add("둘"); // the same request key is free again because the failed row was undone
+  await add("둘");
+  assert.deepEqual(saved(disk, "transactions").map((t) => t.title), ["하나", "셋", "둘"]);
+  assert.equal((await api("/budget/today")).estimatedBalance, 997000);
+});
+
+test("failed edits and deletes put the previous row back", async () => {
+  const { api, disk, store } = setup("2026-10-13T09:00:00");
+  const [food] = await api("/categories?type=EXPENSE");
+  const t = await api("/transactions", post({ type: "EXPENSE", amount: 8000, categoryId: food.id, title: "점심" }));
+  const before = everything(disk);
+  disk.fail = true;
+  await assert.rejects(api("/transactions/" + t.id, { method: "PATCH", body: { amount: 1, title: "바뀜" } }), /save failed/);
+  await assert.rejects(api("/transactions/" + t.id, { method: "DELETE" }), /save failed/);
+  await assert.rejects(api("/categories/" + food.id, { method: "DELETE" }), /save failed/); // moves the row, then deletes
+  await assert.rejects(api("/me", { method: "DELETE" }), /save failed/);
+  disk.fail = false;
+  assert.deepEqual(await api("/transactions/" + t.id), t);
+  assert.deepEqual(everything(disk), before);
+  assert.deepEqual(await inMemory(store), before);
+});
+
+test("a rejected request saves nothing, even when it recorded due items first", async () => {
+  const { api, go, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(api, { fixedExpenses: [RENT] });
+  const before = everything(disk);
+  go("2026-10-15T09:00:00");
+  await assert.rejects(api("/budget/seed-money/transfers", post({ amount: 999999999 })), (e) => e.code === "VALIDATION_FAILED");
+  assert.deepEqual(everything(disk), before);
+  assert.deepEqual(await inMemory(store), before);
+  await api("/budget/today");
+  assert.equal(saved(disk, "transactions").length, 1);
+});
+
+test("a failed first load is retried instead of starting an empty ledger over saved data", async () => {
+  const { api, disk, reopen } = setup("2026-10-13T09:00:00");
+  await saveBudget(api);
+  const before = everything(disk);
+  const load = disk.load.bind(disk);
+  disk.load = async () => {
+    disk.load = load;
+    throw new Error("load failed");
+  };
+  const next = reopen();
+  await assert.rejects(next.api("/me"), /load failed/);
+  assert.deepEqual(everything(disk), before);
+  assert.equal((await next.api("/me")).onboarded, true);
+  assert.equal((await next.api("/budget/settings")).balance, 1000000);
+});
