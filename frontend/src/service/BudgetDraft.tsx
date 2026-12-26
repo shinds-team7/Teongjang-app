@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api } from "./api/client";
+import { getBudgetSettings } from "./budgetQueries";
 import { useSession } from "./Session";
 import { readStorage, writeStorage } from "./storage";
 import type { BudgetSettings } from "./types";
@@ -78,7 +78,7 @@ export function BudgetDraftProvider({ children }: { children: ReactNode }) {
     persist({ value, step, editing: draft?.editing ?? false });
   const begin = async (editing: boolean) => {
     const value = editing
-      ? await api<BudgetSettings>("/budget/settings")
+      ? await getBudgetSettings()
       : (draft?.value ?? initial());
     persist({ value, step: "balance", editing });
   };

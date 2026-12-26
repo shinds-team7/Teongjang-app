@@ -8,9 +8,13 @@ export const store = new Store(persistence);
 const ledger = new Ledger(store, Date.now);
 const router = bindRouter(store, ledger);
 
+export function runLedger<T>(operation: (ledger: Ledger) => T): Promise<T> {
+  return store.run(() => operation(ledger));
+}
+
 // Includes due postings and the daily snapshot in one transaction.
 export function loadTodayBudget() {
-  return store.run(() => ledger.todayBudget());
+  return runLedger((book) => book.todayBudget());
 }
 
 export function localApi<T>(path: string, req: LocalRequest = {}): Promise<T> {
