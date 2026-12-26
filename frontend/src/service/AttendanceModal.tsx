@@ -12,8 +12,9 @@ import { Button, T, useAnimValue, useReducedMotion } from "@/components/ui";
 import { colors, floating } from "@/theme";
 import { sessionGeneration } from "./api/client";
 import { attend } from "./coinApi";
+import { useAttendance } from "./coinHooks";
 import type { Attendance, CoinReward } from "./types";
-import { ErrorNotice, Loading, useResource } from "./ui";
+import { ErrorNotice, Loading } from "./ui";
 import { publishWallet } from "./wallet";
 
 const CYCLE = 7;
@@ -45,7 +46,7 @@ export function AttendanceModal({
   budgetBonus: CoinReward | null;
   onClose: () => void;
 }) {
-  const result = useResource<Attendance>(visible ? "/coins/attendance" : null);
+  const result = useAttendance(visible);
   // 출석한 뒤에는 응답의 출석 현황을 보여 준다. 다시 열면 서버에서 새로 읽는다.
   const [after, setAfter] = useState<{
     attendance: Attendance;

@@ -32,21 +32,12 @@ export type ChatRequest = S["ChatRequest"];
 export type ChatResponse = S["ChatResponse"];
 
 export type CoinWallet = S["Wallet"];
-export type AdBonus =
-  paths["/coins/ad-bonus"]["post"]["responses"]["200"]["content"]["application/json"];
 export type CoinReward = S["Reward"];
-export type CheckIn = Json<paths["/coins/check-in"]["post"]["responses"][200]>;
 export type CoinLedgerEntry = S["LedgerEntry"];
 export type CoinLedgerPage = Json<
   paths["/coins/ledger"]["get"]["responses"][200]
 >;
 export type Attendance = S["Attendance"];
-export type AttendResult = Json<
-  paths["/coins/attendance"]["post"]["responses"][200]
->;
-export type CollectResult = Json<
-  paths["/coins/collect"]["post"]["responses"][200]
->;
 export type OutfitList = S["OutfitList"];
 export type Outfit = OutfitList["items"][number];
 export type Referral = Json<paths["/referrals/me"]["get"]["responses"][200]>;

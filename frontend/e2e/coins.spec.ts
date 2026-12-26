@@ -376,3 +376,53 @@ test("home does not award attendance while the feature is paused", async ({ page
   const coins = await rows<{ reason: string }>(page, "coins");
   expect(coins.map((c) => c.reason)).toEqual(["SIGNUP_GIFT"]);
 });
+
+test("collecting real accrued coins updates the card, the history and the home without a reload", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-28T10:00:00+09:00") });
+  await onboard(page);
+  await closeReward(page, "시작 선물 500코인", 500);
+  await page.clock.fastForward("02:05:00");
+  await openCoins(page);
+  await balance(page, 500);
+  await page.getByRole("button", { name: "모으기 +2", exact: true }).click();
+  await balance(page, 502);
+  await expect(page.getByLabel(/^\+2 코인 모으기, /)).toBeVisible();
+  await expect(page.getByRole("button", { name: "모으기", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
+  await expect(page.getByRole("button", { name: "보유 코인 502개, 코인 내역 보기", exact: true })).toBeVisible();
+  const coins = await rows<{ reason: string; amount: number }>(page, "coins");
+  expect(coins.filter((c) => c.reason === "PASSIVE").map((c) => c.amount)).toEqual([2]);
+});
+
+test("a purchase that cannot be saved takes no coins and can be tried again", async ({ page }) => {
+  await onboard(page);
+  await closeReward(page, "시작 선물 500코인", 500);
+  await openShop(page);
+  await page.getByRole("button", { name: "선비냥이", exact: true }).click();
+  const buy = page.getByRole("button", { name: "200코인으로 구매", exact: true });
+  await expect(buy).toBeEnabled();
+  // Storage fills up part way through the request: the first row is written, a later one is refused.
+  await page.evaluate(() => {
+    const real = Storage.prototype.setItem;
+    let n = 0;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith("flexable.ledger3:") && ++n > 1) {
+        Storage.prototype.setItem = real;
+        throw new DOMException("full", "QuotaExceededError");
+      }
+      return real.call(this, key, value);
+    };
+  });
+  await buy.click();
+  await expect(page.getByText(/기기에 저장된 기록을 읽거나 쓰지 못했어요/)).toBeVisible();
+  await expect(page.getByText("구매했어요", { exact: true })).toHaveCount(0);
+  await balance(page, 500);
+  expect((await wallet(page)).balance).toBe(500);
+  expect((await rows<{ reason: string }>(page, "coins")).map((c) => c.reason)).toEqual(["SIGNUP_GIFT"]);
+  expect(await rows(page, "outfits")).toEqual([]);
+
+  await buy.click();
+  await expect(page.getByText("구매했어요", { exact: true })).toBeVisible();
+  expect((await wallet(page)).balance).toBe(300);
+  expect(await rows(page, "outfits")).toHaveLength(1);
+});
