@@ -1,0 +1,207 @@
+// Coin and costume operations the screens call (src/service/coinApi.ts), on the real ledger with a fixed clock:
+// same answers and rows as the old routes, one payment per reward, and nothing kept when a save fails (docs/coin-plan.md).
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { loadTs } = require("./helpers/load-ts.cjs");
+
+const { MemoryPersistence, Store } = loadTs("local/store.ts");
+const { createRouter } = loadTs("local/router.ts");
+const at = (s) => Date.parse(s + "+09:00");
+const plain = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+const saved = (disk, col) =>
+  plain([...disk.rows].filter(([k]) => k.startsWith(col + "\u0000")).map(([, v]) => v));
+const everything = (disk) => plain([...disk.rows].sort(([a], [b]) => (a < b ? -1 : 1)));
+const wallet = (disk) => plain(disk.rows.get("single\u0000wallet"));
+const code = (c) => (e) => e.code === c;
+
+function setup(t, now = "2026-12-01T09:00:00") {
+  const clock = { now: at(now) };
+  t.mock.method(Date, "now", () => clock.now);
+  const disk = new MemoryPersistence();
+  // open() again is an app restart over the same saved rows.
+  const open = () =>
+    loadTs("service/coinApi.ts", { "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } } });
+  return { coins: open(), reopen: open, disk, clock, go: (s) => (clock.now = at(s)) };
+}
+const views = async (c) =>
+  plain([await c.getWallet(), await c.getLedger(), await c.getAttendance(), await c.getOutfits()]);
+/** Memory and saved rows agree: a restarted app shows the same as the running one. */
+const assertSynced = async (coins, reopen) => assert.deepEqual(await views(coins), await views(reopen()));
+
+test("typed operations give the same answers and save the same rows as the routes", async (t) => {
+  const { coins, disk, clock } = setup(t);
+  const routed = new MemoryPersistence();
+  const { handle } = createRouter(new Store(routed), () => clock.now);
+  const post = (body) => ({ method: "POST", body });
+  const steps = [
+    [() => coins.getWallet(), "/coins"],
+    [() => coins.checkIn(), "/coins/check-in", post()],
+    [() => coins.ackRewards([1]), "/coins/rewards/ack", post({ ids: [1] })],
+    [() => coins.getAttendance(), "/coins/attendance"],
+    [() => coins.attend(), "/coins/attendance", post()],
+    [() => coins.grantAdReward("ad-000001"), "/coins/ad-reward", post({ requestId: "ad-000001" })],
+    [() => coins.claimAdBonus("ad-000001", 31), "/coins/ad-bonus", post({ requestId: "ad-000001", watchedSeconds: 31 })],
+    [() => coins.collectCoins(), "/coins/collect", post()],
+    [() => coins.getOutfits(), "/outfits"],
+    [() => coins.purchaseOutfit("outfit-03"), "/outfits/outfit-03/purchase", post()],
+    [() => coins.equipOutfit("outfit-03"), "/outfits/equipped", { method: "PUT", body: { outfitId: "outfit-03" } }],
+    [() => coins.equipOutfit(null), "/outfits/equipped", { method: "PUT", body: { outfitId: null } }],
+    [() => coins.getLedger(), "/coins/ledger"],
+    [() => coins.getLedger(3), "/coins/ledger?before=3"],
+  ];
+  for (const [direct, path, req] of steps) {
+    clock.now += 40 * 60_000;
+    assert.deepEqual(plain(await direct()), await handle(path, req), path);
+    assert.deepEqual(everything(disk), everything(routed), path);
+  }
+  for (const [direct, path] of [
+    [() => coins.purchaseOutfit("outfit-03"), "/outfits/outfit-03/purchase"],
+    [() => coins.purchaseOutfit("costume-lv2"), "/outfits/costume-lv2/purchase"],
+    [() => coins.grantAdReward("short"), "/coins/ad-reward"],
+  ]) {
+    const expected = await handle(path, post({ requestId: "short" })).catch((e) => e);
+    await assert.rejects(direct(), (e) => e.code === expected.code && e.message === expected.message);
+  }
+  assert.deepEqual(everything(disk), everything(routed));
+});
+
+test("editing an answer does not change the ledger", async (t) => {
+  const { coins } = setup(t);
+  await coins.checkIn();
+  const before = await views(coins);
+  const [w, page, , list] = [await coins.getWallet(), await coins.getLedger(), 0, await coins.getOutfits()];
+  w.balance = w.passive.collectedToday = 9999;
+  page.items[0].amount = 9999;
+  list.items[0].name = list.items[7].price = 0;
+  assert.deepEqual(await views(coins), before);
+});
+
+test("attendance pays once a Seoul day, even when two screens ask together or the app restarts", async (t) => {
+  const { coins, reopen, disk, clock, go } = setup(t, "2026-12-01T23:59:59.999");
+  const both = await Promise.all([coins.attend(), coins.attend()]);
+  assert.deepEqual(both.map((r) => r.rewarded), [5, 0]);
+  assert.equal((await reopen().attend()).rewarded, 0);
+  clock.now += 1;
+  const app = reopen();
+  assert.equal((await app.getAttendance()).checkedToday, false);
+  assert.equal((await app.attend()).rewarded, 5);
+  // Total days 3..8 pay 10, 5, 5, 5, the costume only, 5 (coin-plan §1).
+  const paid = [];
+  for (let day = 3; day <= 8; day++) {
+    go(`2026-12-0${day}T09:00:00`);
+    const [r] = await Promise.all([app.attend(), app.attend()]);
+    paid.push([r.rewarded, r.outfitId]);
+  }
+  assert.deepEqual(paid, [[10, null], [5, null], [5, null], [5, null], [0, "outfit-06"], [5, null]]);
+  assert.equal(saved(disk, "coins").filter((c) => c.reason === "ATTENDANCE").length, 8);
+  assert.deepEqual(saved(disk, "outfits").map((o) => o.outfitId), ["outfit-06"]);
+  assert.equal(wallet(disk).balance, 540);
+  await assertSynced(app, reopen);
+});
+
+test("yesterday's budget bonus is given once, by the first check-in after midnight", async (t) => {
+  const { coins, reopen, disk, go } = setup(t);
+  await coins.checkIn();
+  disk.rows.set("dailyBudgets\u00002026-12-01", { date: "2026-12-01", dailyBudget: 10000 });
+  go("2026-12-02T00:00:00");
+  const app = reopen();
+  await Promise.all([app.checkIn(), app.checkIn()]);
+  await reopen().checkIn();
+  const bonus = saved(disk, "coins").filter((c) => c.reason === "BUDGET_BONUS");
+  assert.deepEqual(bonus.map((c) => [c.refKey, c.amount]), [["2026-12-01", 5]]);
+  assert.equal(wallet(disk).balance, 505);
+});
+
+test("hourly coins are collected once and stop at 10 a day", async (t) => {
+  const { coins, disk, clock } = setup(t, "2026-12-01T00:00:00");
+  await coins.checkIn();
+  clock.now += 3 * 3600_000;
+  const both = await Promise.all([coins.collectCoins(), coins.collectCoins()]);
+  assert.deepEqual(both.map((r) => r.collected), [3, 0]);
+  clock.now += 20 * 3600_000;
+  assert.equal((await coins.collectCoins()).collected, 7);
+  clock.now += 3600_000; // midnight: nothing carries over
+  assert.equal((await coins.collectCoins()).collected, 0);
+  assert.equal(wallet(disk).balance, 510);
+});
+
+test("an ad pays once per request id and three times a day, and midnight opens the next three", async (t) => {
+  const { coins, reopen, disk, clock } = setup(t, "2026-12-01T23:59:59.999");
+  await coins.checkIn();
+  const same = await Promise.all([1, 2, 3].map(() => coins.grantAdReward("ad-000001")));
+  assert.deepEqual(same.map((r) => r.rewarded), [true, false, false]);
+  const more = await Promise.all([2, 3, 4, 5].map((n) => coins.grantAdReward("ad-00000" + n)));
+  assert.deepEqual(more.map((r) => r.rewarded), [true, true, false, false]);
+  assert.equal(more[3].wallet.ad.rewardedToday, 3);
+  assert.equal(wallet(disk).balance, 530);
+  clock.now += 1;
+  const next = reopen();
+  assert.equal((await next.getWallet()).ad.rewardedToday, 0);
+  assert.equal((await next.grantAdReward("ad-000001")).rewarded, false); // an old id never pays again
+  assert.equal((await next.grantAdReward("ad-000006")).rewarded, true);
+  assert.equal(wallet(disk).balance, 540);
+});
+
+test("the watch-time bonus needs a paid ad, pays once per ad and follows the seconds", async (t) => {
+  const { coins, disk } = setup(t);
+  await coins.checkIn();
+  await assert.rejects(coins.claimAdBonus("ad-000001", 40), code("AD_NOT_REWARDED"));
+  const totals = [];
+  for (const [id, seconds] of [["ad-000001", 30], ["ad-000002", 29], ["ad-000003", 14]]) {
+    await coins.grantAdReward(id);
+    const again = await Promise.all([coins.claimAdBonus(id, seconds), coins.claimAdBonus(id, seconds)]);
+    totals.push(again[0].total);
+  }
+  assert.deepEqual(totals, [20, 15, 10]);
+  assert.deepEqual(saved(disk, "coins").filter((c) => c.reason === "AD_BONUS").map((c) => c.amount), [10, 5]);
+  assert.equal(wallet(disk).balance, 545);
+});
+
+test("buying: two taps charge once; too few coins, unsold and locked costumes change nothing", async (t) => {
+  const { coins, reopen, disk } = setup(t);
+  await coins.checkIn();
+  const taps = await Promise.allSettled([coins.purchaseOutfit("outfit-03"), coins.purchaseOutfit("outfit-03")]);
+  assert.deepEqual(taps.map((r) => r.status), ["fulfilled", "rejected"]);
+  assert.equal(taps[1].reason.code, "OUTFIT_OWNED");
+  await coins.purchaseOutfit("outfit-04");
+  assert.equal(wallet(disk).balance, 100);
+  const before = everything(disk);
+  await assert.rejects(coins.purchaseOutfit("outfit-05"), code("COINS_NOT_ENOUGH"));
+  for (const id of ["costume-lv2", "outfit-06", "outfit-09", "nope"])
+    await assert.rejects(coins.purchaseOutfit(id), code("OUTFIT_NOT_FOR_SALE"));
+  for (const id of ["outfit-05", "costume-lv2", "nope"]) await assert.rejects(coins.equipOutfit(id), code("OUTFIT_LOCKED"));
+  assert.deepEqual(everything(disk), before);
+  await assertSynced(coins, reopen);
+});
+
+test("a failed save undoes the whole operation; trying again pays or charges once", async (t) => {
+  const { coins, reopen, disk, clock } = setup(t, "2026-12-01T00:00:00");
+  await coins.checkIn();
+  clock.now += 2 * 3600_000;
+  const steps = [
+    ["ack", () => coins.ackRewards([1]), 0],
+    ["attend", () => coins.attend(), 5],
+    ["ad", () => coins.grantAdReward("ad-000001"), 10],
+    ["ad bonus", () => coins.claimAdBonus("ad-000001", 30), 10],
+    ["collect", () => coins.collectCoins(), 2],
+    ["purchase", () => coins.purchaseOutfit("outfit-03"), -200],
+    ["equip", () => coins.equipOutfit("outfit-03"), 0],
+  ];
+  for (const [name, run, change] of steps) {
+    const rows = everything(disk);
+    const shown = await views(coins);
+    const { balance } = wallet(disk);
+    disk.fail = true;
+    await assert.rejects(run(), code("STORAGE"), name);
+    disk.fail = false;
+    assert.deepEqual(everything(disk), rows, name);
+    assert.deepEqual(await views(coins), shown, name);
+    await run();
+    assert.equal(wallet(disk).balance, balance + change, name);
+    assert.notDeepEqual(everything(disk), rows, name);
+    await assertSynced(coins, reopen);
+  }
+  // The balance is always the sum of its ledger rows.
+  assert.equal(wallet(disk).balance, saved(disk, "coins").reduce((n, c) => n + c.amount, 0));
+  assert.equal(wallet(disk).equippedOutfitId, "outfit-03");
+});

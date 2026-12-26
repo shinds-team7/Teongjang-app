@@ -6,6 +6,7 @@ import { colors } from "@/theme";
 import { sessionGeneration } from "./api/client";
 import { CoinCard } from "./CoinCard";
 import { collectCoins, getLedger } from "./coinApi";
+import { useCoinLedger, useCoinWallet } from "./coinHooks";
 import { publishWallet } from "./wallet";
 import { ledgerDetail, ledgerTitle } from "./coinLedger";
 import type { CoinLedgerEntry, CoinLedgerPage, CoinWallet } from "./types";
@@ -14,19 +15,18 @@ import {
   Loading,
   seoulDate,
   toSeoulInput,
-  useResource,
 } from "./ui";
 
-/** 코인 적립·사용 내역. 홈 캐릭터 영상 위 코인 칩에서 들어온다(GET /coins/ledger, 최신순). 맨 위 카드에서 시간 적립 코인을 모은다. */
+/** 코인 적립·사용 내역. 홈 캐릭터 영상 위 코인 칩에서 들어온다(최신순). 맨 위 카드에서 시간 적립 코인을 모은다. */
 export function CoinHistoryScreen() {
-  const first = useResource<CoinLedgerPage>("/coins/ledger");
-  const wallet = useResource<CoinWallet>("/coins");
+  const first = useCoinLedger();
+  const wallet = useCoinWallet();
   // Older pages hang off the first page they were read after; a refetched first page starts over.
   const [older, setOlder] = useState<{
     base: CoinLedgerPage;
     page: CoinLedgerPage;
   }>();
-  // 모은 직후 서버가 돌려준 지갑. 처음 읽은 지갑(wallet.data)보다 새롭다.
+  // 모은 직후 돌려받은 지갑. 처음 읽은 지갑(wallet.data)보다 새롭다.
   const [collected, setCollected] = useState<CoinWallet>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
