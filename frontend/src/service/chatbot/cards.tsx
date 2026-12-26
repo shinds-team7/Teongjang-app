@@ -4,8 +4,8 @@ import { T } from "@/components/ui";
 import { colors, space, type } from "@/theme";
 import { won } from "@/utils/format";
 import { ApiError } from "../api/client";
-import type { Analysis, Today } from "../types";
-import { CategoryIcon, seoulDate, useResource } from "../ui";
+import type { Analysis } from "../types";
+import { CategoryIcon, seoulDate, useResource, useTodayBudget } from "../ui";
 import { addDays, shortDate } from "./model";
 import { styles } from "./styles";
 
@@ -14,7 +14,7 @@ import { styles } from "./styles";
  * 직전 기간은 그 바로 앞 같은 일수.
  */
 function usePeriods() {
-  const today = useResource<Today>("/budget/today");
+  const today = useTodayBudget();
   if (today.loading && !today.data) return null;
   const to = today.data?.date ?? seoulDate();
   let from = today.data?.cycleStart ?? to.slice(0, 8) + "01";
@@ -47,7 +47,7 @@ function CardNote({ text }: { text: string }) {
 }
 
 export function BudgetCard() {
-  const r = useResource<Today>("/budget/today");
+  const r = useTodayBudget();
   if (r.loading && !r.data)
     return <CardNote text="오늘 예산을 불러오고 있어요" />;
   if (!r.data)

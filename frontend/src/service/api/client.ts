@@ -1,7 +1,6 @@
-// The app's data API. Since 3.0 there is no server: the same paths are answered by the encrypted ledger on the
-// device (src/local). Screens keep calling api("/budget/today") etc. and get the same shapes as before.
+// Shared error reporting and web fixtures during the migration to typed device operations.
 import { Platform } from "react-native";
-import { localApi, LocalError } from "@/local";
+import { loadTodayBudget, localApi, LocalError } from "@/local";
 
 type Answer = { status: number; body?: unknown };
 type E2EApi = (path: string, req: { method: string; body?: unknown; key?: string }) => Promise<Answer>;
@@ -62,10 +61,22 @@ export async function api<T>(
     timeoutMs?: number;
   } = {},
 ): Promise<T> {
+  return runOperation(path, options, () => localApi<T>(path, options));
+}
+
+export function getTodayBudget() {
+  return runOperation("/budget/today", {}, loadTodayBudget);
+}
+
+async function runOperation<T>(
+  path: string,
+  options: { method?: string; body?: unknown; key?: string },
+  execute: () => Promise<T>,
+): Promise<T> {
   try {
     const e2e = e2eApi();
     if (e2e) return await viaE2E<T>(e2e, path, options.method ?? "GET", options.body, options.key);
-    return await localApi<T>(path, { method: options.method, body: options.body, key: options.key });
+    return await execute();
   } catch (e) {
     const error =
       e instanceof ApiError

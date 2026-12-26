@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 import * as Notifications from "expo-notifications";
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { api, sessionGeneration } from "./api/client";
+import { getTodayBudget, sessionGeneration } from "./api/client";
 import { notificationsAllowed } from "./localNotifications";
 import { useBudgetNotificationSetting } from "./reminderSetting";
 import { useSession } from "./Session";
@@ -101,7 +101,6 @@ export function useBudgetNotification() {
       return;
     }
     const generation = sessionGeneration();
-    const controller = new AbortController();
     let active = true;
     setStatus("checking");
     (async () => {
@@ -112,7 +111,7 @@ export function useBudgetNotification() {
         return;
       }
       if (!active) return;
-      const today = await api<Today>("/budget/today", { signal: controller.signal });
+      const today = await getTodayBudget();
       if (!active || generation !== sessionGeneration()) return;
       const shown = await publishBudgetNotification(today);
       if (!active) return;
@@ -121,7 +120,6 @@ export function useBudgetNotification() {
     })().catch(() => { if (active) setStatus("error"); });
     return () => {
       active = false;
-      controller.abort();
     };
   }, [userId, onboarded, on, revision, resumed]);
 }

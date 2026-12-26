@@ -55,3 +55,29 @@ test("sessionGeneration changes when the ledger is reset", () => {
   bumpSession();
   assert.notEqual(sessionGeneration(), first);
 });
+
+test("direct today budget matches routed data and persisted changes after a failed save", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-26T12:00:00+09:00"));
+  const { MemoryPersistence } = loadTs("local/store.ts");
+  const open = (persistence) => loadTs("service/api/client.ts", {
+    "./persist": { persistence },
+    "react-native": { Platform: { OS: "android" } },
+  });
+  const disk = new MemoryPersistence();
+  const direct = open(disk);
+  await assert.rejects(direct.getTodayBudget(), { code: "BUDGET_NOT_SET" });
+  await direct.api("/budget/settings", {
+    method: "PUT", body: { balance: 100000, payday: 25, incomeAmount: 0 },
+  });
+  const before = await disk.load();
+  const reference = new MemoryPersistence();
+  await reference.save(before);
+  const expected = await open(reference).api("/budget/today");
+  disk.fail = true;
+  await assert.rejects(direct.getTodayBudget(), { code: "STORAGE" });
+  assert.deepEqual(await disk.load(), before);
+  disk.fail = false;
+  // loadTs creates separate VM contexts with different object prototypes.
+  assert.deepEqual(structuredClone(await direct.getTodayBudget()), structuredClone(expected));
+  assert.deepEqual(await disk.load(), await reference.load());
+});

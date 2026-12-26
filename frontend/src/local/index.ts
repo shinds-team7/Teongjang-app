@@ -1,11 +1,17 @@
 // The app's single on-device ledger.
 import { persistence } from "./persist";
-import { createRouter, type LocalRequest } from "./router";
+import { bindRouter, type LocalRequest } from "./router";
 import { Store, type Change } from "./store";
-import type { Ledger } from "./ledger";
+import { Ledger } from "./ledger";
 
 export const store = new Store(persistence);
-const router = createRouter(store);
+const ledger = new Ledger(store, Date.now);
+const router = bindRouter(store, ledger);
+
+// Includes due postings and the daily snapshot in one transaction.
+export function loadTodayBudget() {
+  return store.run(() => ledger.todayBudget());
+}
 
 export function localApi<T>(path: string, req: LocalRequest = {}): Promise<T> {
   return router.handle<T>(path, req);
@@ -16,7 +22,7 @@ export function localApi<T>(path: string, req: LocalRequest = {}): Promise<T> {
  * inside the same serialized access as every request. Callers must not write through it.
  */
 export function mateRead<T>(query: (s: Store, ledger: Ledger) => T): Promise<T> {
-  return store.run((s) => query(s, router.ledger));
+  return store.run((s) => query(s, ledger));
 }
 
 /** Every row of the ledger (for file backup). */

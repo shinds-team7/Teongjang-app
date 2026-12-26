@@ -20,7 +20,11 @@ docs/                     API 계약, 기능 기준표, 운영 인수인계, Pla
 
 **의존 방향:** 공통 UI(`src/components`)는 값을 props로 받아 표시만 하고, 데이터는 서비스 쪽이 넘긴다.
 
-**요청 하나가 지나가는 길(예: 거래 수정, 3.0):**
+**[기기 기능 직접 호출 전환](decisions/2026-12-26-local-services.md)**
+
+오늘 예산은 화면의 `useTodayBudget()` 또는 알림 등의 `getTodayBudget()` → `local/index.ts`의 `loadTodayBudget()` → `Store.run` 안의 `Ledger.todayBudget()` 순서로 처리한다. 오류 변환과 웹 테스트 대역은 전환 기간에 `service/api/client.ts`를 공유한다. 실제 기기에서는 경로 매칭을 하지 않는다.
+
+**전환 전 요청의 예(거래 수정):**
 `src/app/(service)/transactions/[id].tsx` → `src/service/TransactionForm.tsx` → `src/service/api/client.ts` → `src/local/router.ts`(`PATCH /transactions/{id}`) → `src/local/ledger.ts` `updateTransaction`(서버 `TransactionService`를 옮긴 것) → `src/local/store.ts`(요청 하나를 한 번에 저장, 실패하면 되돌림) → `src/local/persist.ts`(기기 SQLCipher DB `ledger-v3.db`, 웹은 `persist.web.ts` localStorage)
 
 2.x까지는 `api/client.ts`가 `PATCH /api/v1/transactions/{id}`로 `backend/.../TransactionController.java` → MySQL에 저장했다. 결정: [3.0 서버 없는 앱](decisions/2026-12-16-serverless-v3.md).

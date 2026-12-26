@@ -13,8 +13,8 @@ import {
   protectedValid,
 } from "./BudgetFields";
 import { useSession } from "./Session";
-import type { BudgetSettings, Today } from "./types";
-import { ErrorNotice, Loading, money, MoneyField, useResource } from "./ui";
+import type { BudgetSettings } from "./types";
+import { ErrorNotice, Loading, money, MoneyField, useResource, useTodayBudget } from "./ui";
 import { SeedMoneyHelp } from "./SeedMoneyHelp";
 
 type Saved = BudgetSettings & {
@@ -27,12 +27,12 @@ type Saved = BudgetSettings & {
 /**
  * 마이 → 예산 설정. 저장된 설정 전체(잔액, 수입일·수입액, 고정지출, 카드 미결제액, 모아둔 돈, 매달 저축할 돈)를
  * 한 화면에 순서대로 보여 주고 바로 고쳐 저장한다(PUT /budget/settings). 처음 가입할 때의 단계별 설정은 그대로다.
- * 생활비 잔액 칸은 마지막 입력액이 아니라 홈과 같은 지금 추정 잔액(GET /budget/today `estimatedBalance`)을 보여 준다(#500).
+ * 생활비 잔액 칸은 마지막 입력액이 아니라 홈과 같은 지금 추정 잔액(`estimatedBalance`)을 보여 준다(#500).
  * 잔액 칸을 고치지 않으면 저장된 잔액·기준 시각을 그대로 보낸다. 추정액을 옛 기준 시각과 함께 보내면 그 뒤 거래를 또 빼게 된다.
  */
 export function BudgetSettingsScreen() {
   const res = useResource<Saved>("/budget/settings");
-  const today = useResource<Today>("/budget/today");
+  const today = useTodayBudget();
   const failed = !res.data ? res : !today.data ? today : undefined;
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>

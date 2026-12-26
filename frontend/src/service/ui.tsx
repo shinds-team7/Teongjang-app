@@ -21,7 +21,7 @@ import { Button, Card, Screen, T } from "@/components/ui";
 import { SubHeader } from "@/components/SubHeader";
 import { colors, fontStyle, noOutline, radius } from "@/theme";
 import { useSession } from "./Session";
-import { api, errorText } from "./api/client";
+import { api, errorText, getTodayBudget } from "./api/client";
 export const money = (n: number) => n.toLocaleString("ko-KR");
 export const digits = (s: string) =>
   s
@@ -214,7 +214,15 @@ export function CategoryIcon({ icon, color }: { icon: string; color: string }) {
   return <Ionicons name={name} color={color} size={22} />;
 }
 // Retain the last successful snapshot on connection failure, but never reuse it across users or date ranges.
+export function useTodayBudget(enabled = true) {
+  return useLoadedResource(enabled ? "todayBudget" : null, getTodayBudget);
+}
+
 export function useResource<T>(path: string | null) {
+  return useLoadedResource<T>(path);
+}
+
+function useLoadedResource<T>(path: string | null, load?: () => Promise<T>) {
   const { revision, user } = useSession();
   const [nonce, bump] = useState(0);
   const userId = user?.id;
@@ -238,7 +246,8 @@ export function useResource<T>(path: string | null) {
         error: undefined,
       }));
       if (!path) return;
-      api<T>(path, { signal: controller.signal })
+      const request = load ? load() : api<T>(path, { signal: controller.signal });
+      request
         .then((data) => {
           if (seq === current.current && refresh)
             setState({
@@ -256,7 +265,7 @@ export function useResource<T>(path: string | null) {
         ++current.current;
         controller.abort();
       };
-    }, [identity, path, revision, nonce]),
+    }, [identity, path, revision, nonce, load]),
   );
   return {
     ...(state.identity === identity

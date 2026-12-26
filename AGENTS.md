@@ -30,7 +30,7 @@
 
 - 문서끼리 충돌하거나 정책이 없으면 임의로 확정하지 않고 알린다.
 - 작업 요청 없이 `docs/` 문서를 고치지 않는다. 기능을 추가하거나 바꾸면 `docs/FEATURES.md` 표는 같은 PR에서 고친다.
-- API 응답은 `docs/contracts/*.yaml`과 맞춘다(백엔드 `ContractTest`가 검사, 기기 원장 `src/local/router.ts`도 같은 모양으로 답한다). 계약을 바꿔야 하면 구현하지 말고 먼저 알린다. 프론트 타입은 `npm run gen:api`로 만든다.
+- 2.x 서버와 전환 중인 기존 경로는 `docs/contracts/*.yaml`을 따른다. 계약 변경은 먼저 알리고 타입은 `npm run gen:api`로 만든다. 기기 기능은 [직접 호출 전환 결정](docs/decisions/2026-12-26-local-services.md)에 따라 타입이 있는 함수로 연결한다. 2.x 이관 요청과 화면 이동 경로는 구분한다.
 - 정책에 없는 결정은 PR의 "새로 내린 결정" 칸에 적는다. 다른 파트(앱 화면·앱 서버·웹)에 영향을 주면 `docs/decisions/`에 기록한다.
 - 제품 공통 규칙:
   - **예산 금액은 기기 계산(`frontend/src/local/budget.ts`, 서버 `BudgetCalculator`를 옮긴 것)이 최종값이다.** 원 단위 정수, 나눗셈은 내림. 화면에서 따로 계산하지 않는다. 계산을 바꾸면 `docs/policies.md`·`tests/policy/*.json`과 함께 바꾸고, 기기 계산(`test/local-policy.test.cjs`)과 서버(`*PolicyTest`)가 둘 다 통과해야 한다.
