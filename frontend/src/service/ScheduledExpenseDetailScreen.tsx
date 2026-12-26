@@ -1,9 +1,9 @@
+import { updatePlan, deletePlan } from "./recordCommands";
 import { useCategories, usePlans } from "./recordHooks";
 import { useRef, useState } from "react";
 import { Button, Card, ConfirmModal, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
-import { api } from "./api/client";
 import { CategoryPicker } from "./CategoryPicker";
 import { DateField } from "./DateField";
 import { validDate } from "./occurredAt";
@@ -88,20 +88,17 @@ function Detail({ item }: { item: ScheduledExpense }) {
       { amount, title, date, categoryId: selectedCategory },
       item.date,
     );
-    if (invalid) {
-      setError(invalid);
+    if (invalid || selectedCategory == null) {
+      setError(invalid ?? "카테고리를 선택해 주세요");
       return;
     }
     void run(
       () =>
-        api(`/scheduled-expenses/${item.id}`, {
-          method: "PUT",
-          body: {
-            amount,
-            categoryId: selectedCategory,
-            title: title.trim(),
-            date,
-          },
+        updatePlan(item.id, {
+          amount,
+          categoryId: selectedCategory,
+          title: title.trim(),
+          date,
         }).then(() => undefined),
       "예정 지출을 수정했어요",
     );
@@ -156,9 +153,7 @@ function Detail({ item }: { item: ScheduledExpense }) {
           setConfirm(false);
           void run(
             () =>
-              api(`/scheduled-expenses/${item.id}`, {
-                method: "DELETE",
-              }).then(() => undefined),
+              deletePlan(item.id).then(() => undefined),
             "예정 지출을 삭제했어요",
           );
         }}
