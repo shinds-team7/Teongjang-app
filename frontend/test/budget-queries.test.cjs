@@ -36,3 +36,27 @@ test("budget queries match routes, including due postings, and isolate editable 
   }
   assert.deepEqual(await disk.load(), await original.load());
 });
+
+test("budget commands preserve settings and roll back rejected changes", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-24T12:00:00+09:00"));
+  const { MemoryPersistence, Store } = loadTs("local/store.ts");
+  const { createRouter } = loadTs("local/router.ts");
+  const disk = new MemoryPersistence();
+  const commands = loadTs("service/budgetCommands.ts", {
+    "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } },
+  });
+  await commands.saveBudgetSettings({ balance: 100000, payday: 25, incomeAmount: 0 });
+  await commands.saveDayWeights({ preset: "WEEKEND" });
+  await commands.changeIncome({ payday: 26, incomeAmount: 50000, expectedPayday: 25, expectedIncomeAmount: 0 });
+  await commands.setSeedTotal(500);
+  const before = await disk.load();
+  disk.fail = true;
+  await assert.rejects(commands.transferSeed(1000), { code: "STORAGE" });
+  assert.deepEqual(await disk.load(), before);
+  disk.fail = false;
+  await commands.transferSeed(1000);
+  const { handle } = createRouter(new Store(disk));
+  assert.equal((await handle("/budget/settings")).payday, 26);
+  assert.equal((await handle("/budget/day-weights")).preset, "WEEKEND");
+  assert.equal((await handle("/budget/seed-money")).total, 1500);
+});

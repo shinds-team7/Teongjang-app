@@ -12,7 +12,7 @@ import {
 } from "./BudgetFields";
 import { useBudgetDraft } from "./BudgetDraft";
 import { markHomeGuidePending } from "./HomeGuide";
-import { api } from "./api/client";
+import { saveBudgetSettings } from "./budgetCommands";
 import { useSession } from "./Session";
 import { SeedMoneyHelp } from "./SeedMoneyHelp";
 import { statementResultText, useStatementImport } from "./StatementImport";
@@ -142,7 +142,7 @@ function Content({ step }: { step: Step }) {
       setBusy(true);
       try {
         if (saved.current !== v) {
-          await api("/budget/settings", { method: "PUT", body: v });
+          await saveBudgetSettings(v);
           saved.current = v;
         }
         // 처음 가입해 설정을 마쳤을 때만 첫 홈 가이드를 남긴다(다시 설정할 때는 아님)

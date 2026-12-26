@@ -11,9 +11,9 @@ import {
   recordHint,
   sameWeights,
 } from "@/utils/dayWeights";
-import { api } from "./api/client";
+import { saveDayWeights } from "./budgetCommands";
 import { useSession } from "./Session";
-import type { DayPreset, DayWeights } from "./types";
+import type { DayPreset } from "./types";
 import { getDayWeights } from "./budgetQueries";
 import { ErrorNotice, Loading, seoulDate, useLoadedResource } from "./ui";
 
@@ -61,13 +61,9 @@ export function DayWeightsScreen() {
     setBusy(true);
     setError(undefined);
     try {
-      await api<DayWeights>("/budget/day-weights", {
-        method: "PUT",
-        body:
-          current.preset === "CUSTOM"
-            ? { preset: "CUSTOM", weights: current.weights }
-            : { preset: current.preset },
-      });
+      await saveDayWeights(current.preset === "CUSTOM"
+        ? { preset: "CUSTOM", weights: current.weights }
+        : { preset: current.preset });
       session.invalidate();
       toast("요일별 배분을 바꿨어요", undefined, "top");
       goBack("/home");

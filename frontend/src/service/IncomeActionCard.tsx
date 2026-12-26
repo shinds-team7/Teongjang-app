@@ -1,3 +1,4 @@
+import { changeIncome } from "./budgetCommands";
 import { getTransaction } from "./recordQueries";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -33,7 +34,7 @@ export function IncomeActionCard({ action, disabled, onSaved }: {
     const generation = sessionGeneration();
     try {
       if (action.type === "INCOME_SETTINGS" && settings) {
-        await api("/budget/settings/income", { method: "PATCH", body: settings });
+        await changeIncome(settings);
       } else if ((action.type === "INCOME_TRANSACTION" || action.type === "EXPENSE_TRANSACTION") && tx) {
         if (tx.operation === "CREATE") {
           await api("/transactions", { method: "POST", key, body: {
