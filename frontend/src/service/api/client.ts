@@ -68,7 +68,7 @@ export function getTodayBudget() {
   return runOperation("/budget/today", {}, loadTodayBudget);
 }
 
-async function runOperation<T>(
+export async function runOperation<T>(
   path: string,
   options: { method?: string; body?: unknown; key?: string },
   execute: () => Promise<T>,

@@ -222,7 +222,7 @@ export function useResource<T>(path: string | null) {
   return useLoadedResource<T>(path);
 }
 
-function useLoadedResource<T>(path: string | null, load?: () => Promise<T>) {
+export function useLoadedResource<T>(path: string | null, load?: () => Promise<T>) {
   const { revision, user } = useSession();
   const [nonce, bump] = useState(0);
   const userId = user?.id;

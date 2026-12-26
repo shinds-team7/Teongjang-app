@@ -14,7 +14,8 @@ import {
 } from "./BudgetFields";
 import { useSession } from "./Session";
 import type { BudgetSettings } from "./types";
-import { ErrorNotice, Loading, money, MoneyField, useResource, useTodayBudget } from "./ui";
+import { getBudgetSettings } from "./budgetQueries";
+import { ErrorNotice, Loading, money, MoneyField, useLoadedResource, useTodayBudget } from "./ui";
 import { SeedMoneyHelp } from "./SeedMoneyHelp";
 
 type Saved = BudgetSettings & {
@@ -31,7 +32,7 @@ type Saved = BudgetSettings & {
  * 잔액 칸을 고치지 않으면 저장된 잔액·기준 시각을 그대로 보낸다. 추정액을 옛 기준 시각과 함께 보내면 그 뒤 거래를 또 빼게 된다.
  */
 export function BudgetSettingsScreen() {
-  const res = useResource<Saved>("/budget/settings");
+  const res = useLoadedResource("getBudgetSettings", getBudgetSettings);
   const today = useTodayBudget();
   const failed = !res.data ? res : !today.data ? today : undefined;
   return (

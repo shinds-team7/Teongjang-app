@@ -14,14 +14,15 @@ import {
 import { api } from "./api/client";
 import { useSession } from "./Session";
 import type { DayPreset, DayWeights } from "./types";
-import { ErrorNotice, Loading, seoulDate, useResource } from "./ui";
+import { getDayWeights } from "./budgetQueries";
+import { ErrorNotice, Loading, seoulDate, useLoadedResource } from "./ui";
 
 /**
  * 요일별 생활비 배분 바꾸기(GET·PUT /budget/day-weights). 프리셋을 고르고 막대를 위아래로 끌어 요일 비중을 정한다.
  * 금액은 저장한 뒤 서버가 다시 계산하고, 이 화면은 비중(%)만 보여 준다.
  */
 export function DayWeightsScreen() {
-  const res = useResource<DayWeights>("/budget/day-weights");
+  const res = useLoadedResource("getDayWeights", getDayWeights);
   const session = useSession();
   const toast = useToast();
   const [draft, setDraft] = useState<{

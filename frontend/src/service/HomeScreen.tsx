@@ -31,15 +31,16 @@ import { DayBudgets } from "@/components/DayBudgets";
 import { SwipePager } from "@/components/SwipePager";
 import { useSeedReminderSetting } from "./reminderSetting";
 import { cancelSeedReminder, scheduleSeedReminder } from "./seedReminder";
-import { ErrorNotice, Loading, money, useResource, useTodayBudget } from "./ui";
-import type { CoinReward, SeedMoney, Today } from "./types";
+import { getSeedMoney } from "./budgetQueries";
+import { ErrorNotice, Loading, money, useLoadedResource, useTodayBudget } from "./ui";
+import type { CoinReward, Today } from "./types";
 import { publishWallet, useWallet } from "./wallet";
 import { afterSplashHidden } from "./splashVisibility";
 export function HomeScreen() {
   const { source } = useLocalSearchParams<{ source?: string }>();
   const result = useTodayBudget();
   // Seed money is the hero's second page, swiped in from the right.
-  const seed = useResource<SeedMoney>("/budget/seed-money");
+  const seed = useLoadedResource("getSeedMoney", getSeedMoney);
   const [basis, setBasis] = useState(false);
   const [splashHidden, setSplashHidden] = useState(false);
   useEffect(() => afterSplashHidden(() => setSplashHidden(true)), []);
