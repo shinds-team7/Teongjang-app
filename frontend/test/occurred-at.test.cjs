@@ -1,26 +1,9 @@
 // Runs the real src/service/occurredAt.ts (transpiled).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/occurredAt.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {}, Date };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const { occurredAtFor, seoulDateOf, validDate } = load();
+const { occurredAtFor, seoulDateOf, validDate } = loadTs("service/occurredAt.ts");
 // 2026-10-26 16:30 Seoul
 const now = new Date("2026-10-26T07:30:00Z");
 

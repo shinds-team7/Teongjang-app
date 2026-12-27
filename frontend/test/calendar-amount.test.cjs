@@ -1,17 +1,9 @@
 // Runs the real src/utils/format.ts (transpiled): 달력 칸 금액 줄임 규칙.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-const source = fs.readFileSync(require.resolve("../src/utils/format.ts"), "utf8");
-const js = ts.transpileModule(source, {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-}).outputText;
-const context = { exports: {} };
-vm.runInNewContext(js, context);
-const { calendarAmount } = context.exports;
+const { calendarAmount } = loadTs("utils/format.ts");
 
 test("calendar amounts keep full numbers under 1,000,000 and shorten to 만 above, without 원", () => {
   const cases = [

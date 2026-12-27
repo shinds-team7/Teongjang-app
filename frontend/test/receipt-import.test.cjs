@@ -2,26 +2,9 @@
 // Coordinates follow the pixel positions of the screenshots; text is what ML Kit is expected to return per line.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/receiptImport/parse.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {}, Date };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const api = load();
+const api = loadTs("service/receiptImport/parse.ts");
 // The module runs in a vm realm: copy results so deepEqual compares plain objects.
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const parseReceipt = (l, t) => plain(api.parseReceipt(l, t));

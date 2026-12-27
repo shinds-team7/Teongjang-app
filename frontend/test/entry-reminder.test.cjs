@@ -1,26 +1,9 @@
 // Runs the real src/service/entryReminderTimes.ts (transpiled). Dates are built in local time like the app.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/entryReminderTimes.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {}, Date };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const { entryReminderTimes } = load();
+const { entryReminderTimes } = loadTs("service/entryReminderTimes.ts");
 const at = (d, h, m = 0) => new Date(2026, 9, d, h, m);
 const times = (last, now, count) =>
   Array.from(entryReminderTimes(last, now, count), (x) => x.getTime());

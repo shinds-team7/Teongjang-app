@@ -1,37 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const path = require("node:path");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-const cache = {};
-function load(file) {
-  file = path.resolve(__dirname, "../src/service", file);
-  if (cache[file]) return cache[file];
-  const exports = {};
-  cache[file] = exports;
-  vm.runInNewContext(
-    ts.transpileModule(fs.readFileSync(file, "utf8"), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    }).outputText,
-    {
-      exports,
-      Date,
-      require: (name) => load(path.resolve(path.dirname(file), name + ".ts")),
-    },
-  );
-  return exports;
-}
-const { parsePaymentNotice, extraPaymentSources } = load(
-  "paymentNotifications/sources.ts",
-);
-const { maskNoticeText, maskedCaptureJson, maskedNoticeJson } = load(
-  "paymentNotifications/mask.ts",
-);
+const { parsePaymentNotice, extraPaymentSources } = loadTs("service/paymentNotifications/sources.ts");
+const { maskNoticeText, maskedCaptureJson, maskedNoticeJson } = loadTs("service/paymentNotifications/mask.ts");
 
 const shinhan = {
   id: "a".repeat(64),

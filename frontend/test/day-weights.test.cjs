@@ -1,26 +1,9 @@
 // Runs the real src/utils/dayWeights.ts (transpiled): drag position → weight, record hints.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/utils/dayWeights.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {} };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const { weightAt, percents, recordHint, sameWeights } = load();
+const { weightAt, percents, recordHint, sameWeights } = loadTs("utils/dayWeights.ts");
 
 test("top of the bar is the max weight, bottom is the min, outside is clamped", () => {
   assert.equal(weightAt(0, 200, 5, 30), 30);
