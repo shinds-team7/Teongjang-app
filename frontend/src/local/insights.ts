@@ -8,13 +8,11 @@ export function periodInsights(s: Store, start: string, end: string) {
     .map(b => [b.date, b.dailyBudget] as [string, number]);
   const spent = new Map<string, number>();
   const recorded = new Set<string>();
-  const weekdays = Array<number>(7).fill(0);
   s.scan<TxRow>(C.transactions, (tx) => {
     const date = dateOf(tx.occurredAt);
     recorded.add(date);
     if (tx.type !== "EXPENSE") return;
     if (!tx.fromFixed) spent.set(date, (spent.get(date) ?? 0) + tx.amount);
-    if (date >= start && date <= end) weekdays[new Date(date + "T00:00:00Z").getUTCDay()] += tx.amount;
   });
   const attended = new Set(s.all<CoinRow>(C.coins).filter(c => c.reason === "ATTENDANCE").map(c => c.refKey));
   const score = (date: string) => characterScore(budgets, spent, attended, date).points;
@@ -28,9 +26,7 @@ export function periodInsights(s: Store, start: string, end: string) {
   const savings = [...s.all<SeedEntryRow>(C.seedEntries), ...s.all<SeedAdditionRow>(C.seedAdditions)]
     .filter(row => !("adjustment" in row && row.adjustment) && dateOf(row.createdAt) >= start && dateOf(row.createdAt) <= end)
     .reduce((sum, row) => sum + row.amount, 0);
-  const max = Math.max(...weekdays);
-  return { kept, over, missing, unset, savings, growth: score(end) - score(start),
-    top: max ? weekdays.flatMap((v,i) => v === max ? ["일월화수목금토"[i] + "요일"] : []).join("·") : "" };
+  return { kept, over, missing, unset, savings, growth: score(end) - score(start) };
 }
 
 /** Use only an exact merchant match from prior device records, never a removed category. */

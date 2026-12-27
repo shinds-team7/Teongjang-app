@@ -142,7 +142,6 @@ test("monthly report distinguishes missing days, excludes adjustments and rememb
     assert.equal(view.over, 1);
     assert.equal(view.missing, 1);
     assert.equal(view.savings, 5000);
-    assert.equal(view.top, "수요일");
     assert.equal(merchantCategory(s, "가상카페"), 2);
     assert.equal(merchantCategory(s, "가상카페 본점"), undefined);
   });

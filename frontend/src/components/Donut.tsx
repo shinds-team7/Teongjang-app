@@ -31,7 +31,8 @@ export function Donut({
   onSelect?: (index: number) => void;
   selectedIndex?: number;
 }) {
-  const r = (size - stroke) / 2;
+  // 고른 조각은 4 두꺼워진다. 누를 수 있는 도넛은 바깥 2를 비워 가장자리가 잘리지 않게 한다
+  const r = (size - stroke) / 2 - (onSelect ? 2 : 0);
   const c = 2 * Math.PI * r;
   const sum = segments.reduce((a, s) => a + s.value, 0);
   const denom = Math.max(total, sum, 1);
