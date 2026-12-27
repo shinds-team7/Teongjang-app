@@ -239,6 +239,8 @@ export function HomeScreen() {
                 </T>
               </Card>
             </View>
+            <Button label="한 줄 입력" variant="soft"
+              onPress={() => router.push({ pathname: "/transactions/new", params: { quick: "1" } })} />
             {upcoming && (
               <Card onPress={() => router.push({ pathname: "/scheduled-expenses", params: { date: upcoming.date } })}
                 accessibilityLabel="다가오는 예정 지출 보기">
