@@ -31,7 +31,7 @@ export function TodayHeroView({
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.5}
-        style={{ marginTop: 12, lineHeight: 46 }}
+        style={{ marginTop: 6, lineHeight: 46 }}
         accessibilityLiveRegion="polite"
         accessibilityLabel={`오늘 쓸 수 있는 돈 ${won(todayAvailable)}원`}
       >

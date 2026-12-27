@@ -42,23 +42,11 @@ export function ScheduledExpensesScreen() {
     );
   return <ScheduledForm key={initial} initial={initial} />;
 }
-type Draft = { date: string; amount: number; title: string; category: string };
-export function ScheduledDraft({ draft, cancel }: { draft: Draft; cancel: () => void }) {
-  const extensions = useServerExtensions();
-  if (!extensions.available) return (
-    <Page title="지출 예정 등록">
-      <T>예정 지출 등록을 사용할 수 없어요.</T>
-      <Button label="한 줄 입력으로 돌아가기" onPress={cancel} />
-    </Page>
-  );
-  return <ScheduledForm initial={draft.date} draft={draft} cancel={cancel} />;
-}
-function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Draft; cancel?: () => void }) {
+function ScheduledForm({ initial }: { initial: string }) {
   const [activeDate, setActiveDate] = useState(initial);
   const [date, setDate] = useState(initial);
-  const [amount, setAmount] = useState(draft?.amount ?? 0);
-  const [title, setTitle] = useState(draft?.title ?? "");
-  const [submitted, setSubmitted] = useState(false);
+  const [amount, setAmount] = useState(0);
+  const [title, setTitle] = useState("");
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [remove, setRemove] = useState<ScheduledExpense | null>(null);
   const [error, setError] = useState<unknown>();
@@ -70,7 +58,7 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
   const result = usePlans({ from: activeDate, to: activeDate });
   const selectedCategory = categories.data?.some((c) => c.id === categoryId)
     ? categoryId
-    : (categories.data?.find(c => c.name === draft?.category)?.id ?? categories.data?.[0]?.id ?? null);
+    : (categories.data?.[0]?.id ?? null);
   const run = async (action: () => Promise<void>) => {
     if (lock.current) return;
     lock.current = true;
@@ -105,7 +93,6 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
         date,
       });
       setActiveDate(date);
-      setSubmitted(true);
       setAmount(0);
       setTitle("");
       toast("지출 예정을 저장했어요");
@@ -113,7 +100,6 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
   };
   return (
     <Page title="지출 예정 등록">
-      {cancel && !submitted && <Button label="한 줄 입력으로 돌아가기" variant="soft" disabled={busy} onPress={cancel} />}
       <Card style={{ gap: 12 }}>
         <T weight="700">미리 기록해 둘 지출</T>
         <T size={13}>
@@ -134,9 +120,6 @@ function ScheduledForm({ initial, draft, cancel }: { initial: string; draft?: Dr
           placeholder="예: 친구 생일 선물"
         />
         <DateField label="예정 날짜" value={date} onChange={setDate} />
-        <T size={14} weight="700">
-          카테고리
-        </T>
         <ErrorNotice error={categories.error} retry={categories.retry} />
         {/* 거래 등록의 지출 카테고리와 같은 목록·순서다. 카테고리 추가는 거래 등록·카테고리 관리에서 한다 */}
         <CategoryPicker

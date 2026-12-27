@@ -15,6 +15,7 @@ import {
   pointsStatus,
   type PaceStatus,
 } from "@/components/CharacterStage";
+import { QuickEntryField } from "./QuickEntryField";
 import { LevelGuide } from "./LevelGuide";
 import { FirstPaymentSetup } from "./paymentNotifications/PaymentSetup";
 import { HomeGuide, useHomeGuide } from "./HomeGuide";
@@ -239,8 +240,7 @@ export function HomeScreen() {
                 </T>
               </Card>
             </View>
-            <Button label="한 줄 입력" variant="soft"
-              onPress={() => router.push({ pathname: "/transactions/new", params: { quick: "1" } })} />
+            <QuickEntryField />
             {upcoming && (
               <Card onPress={() => router.push({ pathname: "/scheduled-expenses", params: { date: upcoming.date } })}
                 accessibilityLabel="다가오는 예정 지출 보기">
@@ -258,7 +258,7 @@ export function HomeScreen() {
               <Card style={{ gap: 4 }}>
                 <T weight="700">아직 기록한 거래가 없어요</T>
                 <T size={13} color={colors.textMuted}>
-                  아래 + 버튼으로 첫 거래를 기록해 보세요
+                  위에 한 줄로 입력하거나 아래 + 버튼을 눌러 보세요
                 </T>
               </Card>
             )}

@@ -453,11 +453,11 @@ function ReflectModal({
 const styles = StyleSheet.create({
   amountRow: {
     flexShrink: 0,
-    marginBottom: 10,
+    marginBottom: 8,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginTop: 6,
+    marginTop: 2,
   },
   icon: {
     width: 48,

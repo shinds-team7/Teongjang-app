@@ -11,22 +11,25 @@ const Ctx = createContext<(message: string, undo?: () => void, placement?: Place
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<Toast | null>(null);
+  const sequence = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const p = useAnimValue(0);
   const reduced = useReducedMotion();
   const native = Platform.OS !== 'web';
 
-  const hide = useCallback(() => {
+  const hide = useCallback((id: number) => {
+    if (sequence.current !== id) return;
     Animated.timing(p, { toValue: 0, duration: reduced ? 0 : motion.exit, easing: motion.easeOut, useNativeDriver: native }).start(
-      () => setToast(null),
+      () => setToast(current => current?.id === id ? null : current),
     );
   }, [p, reduced, native]);
 
   const show = useCallback(
     (message: string, undo?: () => void, placement: Placement = 'bottom') => {
       if (timer.current) clearTimeout(timer.current);
-      setToast({ id: Date.now(), message, undo, placement });
-      timer.current = setTimeout(hide, 4000);
+      const id = ++sequence.current;
+      setToast({ id, message, undo, placement });
+      timer.current = setTimeout(() => hide(id), 4000);
     },
     [hide],
   );
@@ -61,9 +64,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 hitSlop={8}
                 style={({ pressed }) => [styles.undo, pressed && { opacity: 0.7 }]}
                 onPress={() => {
+                  if (!timer.current || toast.id !== sequence.current) return;
+                  clearTimeout(timer.current);
+                  timer.current = null;
+                  hide(toast.id);
                   toast.undo?.();
-                  if (timer.current) clearTimeout(timer.current);
-                  hide();
                 }}
               >
                 <T size={14} weight="700" color="#9DB7FF">

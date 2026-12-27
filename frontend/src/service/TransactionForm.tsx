@@ -5,19 +5,17 @@ import { randomUUID } from "expo-crypto";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { paymentNative } from "./paymentNotifications/native";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { parsePaymentMessage } from "./paymentNotifications/cards";
 import { sharedLookupRange, similarExpense } from "./paymentNotifications/sharedDuplicate";
 import { store } from "@/local";
-import { merchantCategory, recentExpenseCategory } from "@/local/insights";
+import { merchantCategory } from "@/local/insights";
 import { guessCategoryName } from "./receiptImport/guessCategory";
 import { Button, Card, ConfirmModal, Segment, T } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { goBack } from "@/components/SubHeader";
 import { colors } from "@/theme";
 import { sessionGeneration } from "./api/client";
-import { quickEntry } from "./quickEntry";
-import { ScheduledDraft } from "./ScheduledExpensesScreen";
 import { CategoryPicker } from "./CategoryPicker";
 import { CategorySheet } from "./CategorySheet";
 import { DateField } from "./DateField";
@@ -40,12 +38,11 @@ const seoulDayTime = (iso: string) => {
   return `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일 ${s.slice(11, 16)}`;
 };
 export function TransactionForm({ id }: { id?: string }) {
-  const { date, copy, approval, quick } = useLocalSearchParams<{ quick?: string; date?: string; copy?: string; approval?: string }>();
+  const { date, copy, approval } = useLocalSearchParams<{ date?: string; copy?: string; approval?: string }>();
   const source = id ?? (copy && /^[1-9]\d*$/.test(copy) ? copy : undefined);
   const initialDate =
     date && validDate(date) && date <= seoulDate() ? date : undefined;
   const loaded = useTransaction(source);
-  if (quick === "1" && !source && !approval) return <QuickEntry />;
   if (source && loaded.error)
     return (
       <Page title="거래 상세">
@@ -63,60 +60,12 @@ export function TransactionForm({ id }: { id?: string }) {
     />
   );
 }
-type EntryDraft = NonNullable<ReturnType<typeof quickEntry>> & { categoryId: number | null };
-
-function QuickEntry() {
-  const [line, setLine] = useState("");
-  const [draft, setDraft] = useState<EntryDraft>();
-  const [error, setError] = useState<unknown>();
-  const [busy, setBusy] = useState(false);
-  const checking = useRef(false);
-  async function preview() {
-    if (checking.current) return;
-    const parsed = quickEntry(line, seoulDate());
-    if (!parsed) {
-      setError("내용과 금액을 띄어 써 주세요. 수입은 오늘까지 기록할 수 있어요.");
-      return;
-    }
-    checking.current = true;
-    setBusy(true);
-    setError(undefined);
-    const generation = sessionGeneration();
-    try {
-      const choices = await getCategories(parsed.income ? "INCOME" : "EXPENSE");
-      const remembered = parsed.income ? undefined : await store.run(s => merchantCategory(s, parsed.title));
-      if (generation !== sessionGeneration()) return;
-      const category = choices.find(c => c.id === remembered) ?? choices.find(c => c.name === parsed.category);
-      setDraft({ ...parsed, category: category?.name ?? parsed.category, categoryId: category?.id ?? null });
-    } catch (e) {
-      setError(e);
-    } finally {
-      checking.current = false;
-      setBusy(false);
-    }
-  }
-  if (draft?.planned) return <ScheduledDraft draft={draft} cancel={() => setDraft(undefined)} />;
-  if (draft) return <Form draft={draft} initialDate={draft.date} />;
-  return (
-    <Page title="한 줄 입력">
-      <Field label="내용과 금액" autoFocus placeholder="어제 택시 8500" value={line}
-        onChangeText={value => { setLine(value); setError(undefined); }}
-        maxLength={80} editable={!busy} onSubmitEditing={preview} returnKeyType="next" />
-      <T color={colors.textSub}>점심 12000, 월급 250만원처럼 입력해 보세요. 내일 약속 3만원처럼 미래 날짜를 입력하면 예정 지출로 확인할 수 있어요.</T>
-      <ErrorNotice error={error} />
-      <Button label="입력 내용 확인" disabled={busy || !line.trim()} onPress={preview} />
-    </Page>
-  );
-}
-
 function Form({
-  draft,
   sharedId,
   existing,
   copied,
   initialDate,
 }: {
-  draft?: EntryDraft;
   sharedId?: string;
   existing?: Transaction;
   copied?: Transaction;
@@ -125,13 +74,13 @@ function Form({
   const session = useSession();
   const toast = useToast();
   const initial = existing ?? copied;
-  const [type, setType] = useState<Kind>(initial?.type ?? (draft?.income ? "INCOME" : "EXPENSE"));
-  const [amount, setAmount] = useState(String(initial?.amount ?? draft?.amount ?? ""));
+  const [type, setType] = useState<Kind>(initial?.type ?? "EXPENSE");
+  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
   const [categoryId, setCategoryId] = useState<number | null>(
-    initial?.categoryId ?? draft?.categoryId ?? null,
+    initial?.categoryId ?? null,
   );
-  const [title, setTitle] = useState(initial?.title ?? (draft?.income ? "" : draft?.title ?? ""));
-  const [incomeTitle, setIncomeTitle] = useState(draft?.income ? draft.title : "");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [incomeTitle, setIncomeTitle] = useState("");
   const [approvalTime, setApprovalTime] = useState<string>();
   /** 공유한 승인 문자와 같은 결제로 보이는 기존 지출(닫으면 null) */
   const [similar, setSimilar] = useState<Transaction | null>(null);
@@ -219,17 +168,6 @@ function Form({
     [navigation],
   );
   const categories = useCategories(type);
-  const [recentId, setRecentId] = useState<number>();
-  const plainEntry = !initial && !draft && !sharedId;
-  useEffect(() => {
-    if (!plainEntry) return;
-    let active = true;
-    void store.run(s => recentExpenseCategory(s)).then(id => {
-      if (active) setRecentId(id);
-    }).catch(() => {}); // A suggestion is optional. The full picker remains available.
-    return () => { active = false; };
-  }, [plainEntry]);
-  const recent = plainEntry && type === "EXPENSE" ? categories.data?.find(c => c.id === recentId) : undefined;
   const [added, setAdded] = useState<Category[]>([]);
   const list = [
     ...(categories.data ?? []),
@@ -388,7 +326,6 @@ function Form({
             </View>
           </Card>
         )}
-        {draft && <T weight="700">{!expense && incomeTitle ? incomeTitle + " · " : ""}날짜와 금액, 카테고리를 확인해 주세요</T>}
         <Segment
           items={[
             { key: "EXPENSE", label: "지출" },
@@ -406,7 +343,7 @@ function Form({
           editable={!busy && !uncertain}
           label="금액"
           hideLabel
-          autoFocus={!initial && !draft}
+          autoFocus={!initial}
           placeholder="금액 입력"
           value={amount ? money(Number(amount)) : ""}
           keyboardType="number-pad"
@@ -423,16 +360,6 @@ function Form({
             </T>
           }
         />
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <T size={14} weight="700" color={colors.textSub}>카테고리</T>
-          {recent && (
-            <Pressable accessibilityRole="button" accessibilityLabel={`최근 분류 ${recent.name}`}
-              disabled={busy || uncertain} onPress={() => setCategoryId(recent.id)}
-              style={{ maxWidth: "70%", paddingVertical: 10 }} hitSlop={4}>
-              <T size={14} weight="700" color={colors.brand}>최근 · {recent.name}</T>
-            </Pressable>
-          )}
-        </View>
         {categories.loading && <Loading />}
         <ErrorNotice error={categories.error} retry={categories.retry} />
         <CategoryPicker
