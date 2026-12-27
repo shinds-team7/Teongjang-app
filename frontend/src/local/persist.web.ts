@@ -17,7 +17,8 @@ export class EncryptionUnavailable extends Error {}
 export const persistence: Persistence = {
   async load() {
     const s = storage();
-    if (!s) return [];
+    // Not an empty ledger: new rows would reuse the ids of the rows we cannot see.
+    if (!s) throw new Error("Storage unavailable");
     const out: Change[] = [];
     for (let i = 0; i < s.length; i++) {
       const key = s.key(i);

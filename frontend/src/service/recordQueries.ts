@@ -1,4 +1,4 @@
-import { runLedger } from "@/local";
+import { runLedger, runLedgerAfterDue } from "@/local";
 import { runOperation } from "./api/client";
 import type { Kind } from "./types";
 
@@ -17,7 +17,7 @@ export function getTransaction(id: number) {
 export function getTransactions({ from, to, type, categoryId }: TransactionFilter) {
   const path = `/transactions?from=${from}&to=${to}` +
     (type ? "&type=" + type : "") + (categoryId == null ? "" : "&categoryId=" + categoryId);
-  return runOperation(path, {}, () => runLedger((ledger) =>
+  return runOperation(path, {}, () => runLedgerAfterDue((ledger) =>
     ledger.listTransactions({ from, to, type, categoryId: categoryId?.toString() }),
   ));
 }
@@ -30,6 +30,6 @@ export function getPlans({ from, to }: Dates) {
 
 export function getAnalysis({ from, to }: Dates) {
   return runOperation(`/analysis/summary?from=${from}&to=${to}`, {}, () =>
-    runLedger((ledger) => ledger.summary({ from, to })),
+    runLedgerAfterDue((ledger) => ledger.summary({ from, to })),
   );
 }

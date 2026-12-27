@@ -10,6 +10,17 @@ export function runLedger<T>(operation: (ledger: Ledger) => T): Promise<T> {
   return store.run(() => operation(ledger));
 }
 
+/**
+ * History and analysis: records what came due in its own request first. If that cannot be saved, the read still
+ * answers with what is stored and the next read tries again (docs/API.md 고정지출 자동 기록).
+ */
+export async function runLedgerAfterDue<T>(operation: (ledger: Ledger) => T): Promise<T> {
+  await runLedger((book) => book.postDue()).catch((e) =>
+    console.warn("[ledger] automatic records not saved:", e instanceof Error ? e.message : e),
+  );
+  return runLedger(operation);
+}
+
 // Includes due postings and the daily snapshot in one transaction.
 export function loadTodayBudget() {
   return runLedger((book) => book.todayBudget());

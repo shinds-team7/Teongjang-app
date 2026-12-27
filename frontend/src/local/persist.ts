@@ -53,12 +53,19 @@ export const persistence: Persistence = {
     const db = await database();
     // Same keyed connection (an exclusive transaction would open a second, unkeyed one). Store.run already
     // serializes requests, so nothing else writes in between.
-    await db.withTransactionAsync(async () => {
+    // Not withTransactionAsync: on a full disk SQLite ends the transaction itself, and that helper's ROLLBACK then
+    // fails and replaces the real error.
+    try {
+      await db.execAsync("BEGIN");
       for (const c of changes) {
         if (c.value === null) await db.runAsync("DELETE FROM rows WHERE col = ? AND id = ?", c.col, c.id);
         else await db.runAsync("INSERT OR REPLACE INTO rows (col, id, json) VALUES (?, ?, ?)", c.col, c.id, JSON.stringify(c.value));
       }
-    });
+      await db.execAsync("COMMIT");
+    } catch (error) {
+      await db.execAsync("ROLLBACK").catch(() => {});
+      throw error;
+    }
   },
   async clear() {
     await (await database()).runAsync("DELETE FROM rows");
