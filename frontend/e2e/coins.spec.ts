@@ -82,7 +82,7 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   const collect = page.getByRole("button", { name: "모으기", exact: true });
   await expect(collect).toHaveCount(0);
   await openShop(page);
-  await balance(page, 500);
+  await balance(page, 505);
   await expect(page.getByText(/앱에서만 쓰는 코인/)).toHaveCount(0);
   await expect(page.getByLabel("준비 중인 코스튬, 업데이트 예정")).toHaveCount(2);
   // The shop's top card has the [광고 🪙] button instead of [모으기]; the web build cannot show ads, so it is disabled.
@@ -96,7 +96,7 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
   await page.reload();
-  await expect(page.getByLabel(/^보유 코인 500개/)).toBeVisible();
+  await expect(page.getByLabel(/^보유 코인 505개/)).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "시작 선물 500코인" }),
   ).toHaveCount(0);
@@ -125,7 +125,7 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   await expect(
     page.getByRole("button", { name: "적용 중", exact: true }),
   ).toBeDisabled();
-  // 미해금 레벨은 미리볼 수 있지만 적용 동작은 자물쇠만 보인다.
+  // 미해금 등급은 미리볼 수 있지만 적용 동작은 자물쇠만 보인다.
   await page.getByRole("button", { name: "귀족", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "🔒", exact: true }),
@@ -175,21 +175,22 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   // Back on the home with the new costume; the shop shows the balance spent.
   await expect(page).toHaveURL(/\/home$/);
   const saved = await wallet(page);
-  expect(saved.balance).toBe(300);
+  expect(saved.balance).toBe(305);
   expect(saved.equippedOutfitId).toBe("outfit-03");
   // The coin chip over the video opens the history, newest first with the amount in front.
   await page
-    .getByRole("button", { name: "보유 코인 300개, 코인 내역 보기", exact: true })
+    .getByRole("button", { name: "보유 코인 305개, 코인 내역 보기", exact: true })
     .click();
   await expect(page).toHaveURL(/\/coins\/history$/);
   const history = page.getByLabel(/^[+-]\d[\d,]* .+, \d\d:\d\d$/);
-  await expect(history).toHaveCount(2);
+  await expect(history).toHaveCount(3);
   await expect(history.nth(0)).toHaveText(/^-200 코스튬 구매/);
-  await expect(history.nth(1)).toHaveText(/^\+500 시작 선물/);
+  await expect(history.nth(1)).toHaveText(/^\+5 출석체크/);
+  await expect(history.nth(2)).toHaveText(/^\+500 시작 선물/);
   await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
   await openShop(page);
-  await balance(page, 300);
+  await balance(page, 305);
   await expect(page.getByRole("button", { name: "광부", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "선비냥이", exact: true })).toBeVisible();
   await expect(
@@ -222,7 +223,7 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   expect(errors).toEqual([]);
 });
 
-test("the top level caps the home gauge and a costume refund is acknowledged once", async ({
+test("the top rank appears on the home and a costume refund is acknowledged once", async ({
   page,
 }) => {
   // Fixed answers (ui-ux-fixtures), with the top level and a pending refund on top.
@@ -259,9 +260,8 @@ test("the top level caps the home gauge and a costume refund is acknowledged onc
   await expect(page.getByText(/코스튬은 계속 쓸 수 있어요/)).toBeVisible();
   await closeReward(page, "코스튬 구매 코인을 돌려드려요", 200, false);
   await expect.poll(() => pending).toBe(false);
-  const gauge = page.getByRole("progressbar");
-  await expect(gauge).toHaveAccessibleName(/최고 단계/);
-  await expect(gauge).not.toContainText("%");
+  await expect(page.getByRole("button", { name: "왕족 등급, 등급 안내 열기" })).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(
     page.getByText("광부에서 시작! 예산을 지키면 조금씩 올라가요", {
       exact: true,
@@ -347,11 +347,11 @@ test("collect takes the coins that accrued since the first check-in (accrual moc
   await Promise.all([checkedIn(page), page.goto("/home")]);
   await openShop(page);
   await expect(
-    page.getByLabel("준비 중인 코스튬, 레벨 달성 시 해금", { exact: true }),
+    page.getByLabel("준비 중인 코스튬, 등급 달성 시 해금", { exact: true }),
   ).toHaveCount(5);
   await expect(
     page
-      .getByLabel("준비 중인 코스튬, 레벨 달성 시 해금", { exact: true })
+      .getByLabel("준비 중인 코스튬, 등급 달성 시 해금", { exact: true })
       .first(),
   ).toBeVisible();
   await page.goBack();
@@ -368,13 +368,16 @@ test("collect takes the coins that accrued since the first check-in (accrual moc
   expect(collects).toBe(1);
 });
 
-test("home does not award attendance while the feature is paused", async ({ page }) => {
+test("home grants attendance once and the calendar shows today's credit", async ({ page }) => {
   await onboard(page);
   await closeReward(page, "시작 선물 500코인", 500);
-  await expect(page.getByRole("button", { name: "출석체크 열기" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "보유 코인 500개, 코인 내역 보기" })).toBeVisible();
+  await page.getByRole("button", { name: "출석체크 열기" }).click();
+  await expect(page.getByText(/오늘 출석 보상/)).toBeVisible();
+  await page.getByRole("button", { name: "확인", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "보유 코인 505개, 코인 내역 보기" })).toBeVisible();
   const coins = await rows<{ reason: string }>(page, "coins");
-  expect(coins.map((c) => c.reason)).toEqual(["SIGNUP_GIFT"]);
+  expect(coins.filter(c => c.reason === "ATTENDANCE")).toHaveLength(1);
 });
 
 test("collecting real accrued coins updates the card, the history and the home without a reload", async ({ page }) => {
@@ -383,13 +386,13 @@ test("collecting real accrued coins updates the card, the history and the home w
   await closeReward(page, "시작 선물 500코인", 500);
   await page.clock.fastForward("02:05:00");
   await openCoins(page);
-  await balance(page, 500);
+  await balance(page, 505);
   await page.getByRole("button", { name: "모으기 +2", exact: true }).click();
-  await balance(page, 502);
+  await balance(page, 507);
   await expect(page.getByLabel(/^\+2 코인 모으기, /)).toBeVisible();
   await expect(page.getByRole("button", { name: "모으기", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
-  await expect(page.getByRole("button", { name: "보유 코인 502개, 코인 내역 보기", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "보유 코인 507개, 코인 내역 보기", exact: true })).toBeVisible();
   const coins = await rows<{ reason: string; amount: number }>(page, "coins");
   expect(coins.filter((c) => c.reason === "PASSIVE").map((c) => c.amount)).toEqual([2]);
 });
@@ -416,13 +419,13 @@ test("a purchase that cannot be saved takes no coins and can be tried again", as
   await buy.click();
   await expect(page.getByText(/기기에 저장된 기록을 읽거나 쓰지 못했어요/)).toBeVisible();
   await expect(page.getByText("구매했어요", { exact: true })).toHaveCount(0);
-  await balance(page, 500);
-  expect((await wallet(page)).balance).toBe(500);
-  expect((await rows<{ reason: string }>(page, "coins")).map((c) => c.reason)).toEqual(["SIGNUP_GIFT"]);
+  await balance(page, 505);
+  expect((await wallet(page)).balance).toBe(505);
+  expect((await rows<{ reason: string }>(page, "coins")).map((c) => c.reason).sort()).toEqual(["ATTENDANCE", "SIGNUP_GIFT"]);
   expect(await rows(page, "outfits")).toEqual([]);
 
   await buy.click();
   await expect(page.getByText("구매했어요", { exact: true })).toBeVisible();
-  expect((await wallet(page)).balance).toBe(300);
+  expect((await wallet(page)).balance).toBe(305);
   expect(await rows(page, "outfits")).toHaveLength(1);
 });

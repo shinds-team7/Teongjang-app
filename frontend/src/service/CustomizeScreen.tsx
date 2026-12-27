@@ -212,7 +212,7 @@ export function CustomizeScreen() {
               onSelect={setSelected}
               placeholders={Array<string>(
                 Math.max(0, LEVEL_SLOTS - levels.length),
-              ).fill("레벨 달성 시 해금")}
+              ).fill("등급 달성 시 해금")}
             />
             {concepts.map((concept, index) => (
               <View key={index} style={{ marginTop: 16 }}>
@@ -320,7 +320,7 @@ function Grid({
         const label = o.owned
           ? "보유 중"
           : o.unlockLevel !== null
-            ? "레벨 달성 시 해금"
+            ? "등급 달성 시 해금"
             : hideLocked
               ? "도전과제 달성하기"
               : `🪙 ${money(o.price ?? 0)}`;

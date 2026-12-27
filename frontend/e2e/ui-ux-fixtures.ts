@@ -91,6 +91,7 @@ export async function session(page: Page, today = date) {
         ],
       });
     if (path === "/coins") return json(wallet);
+    if (path === "/coins/attendance") return json({ wallet, rewarded: 0 });
     if (path === "/coins/check-in") return json({ wallet, rewards: [] });
     if (path === "/coins/ledger")
       return json({

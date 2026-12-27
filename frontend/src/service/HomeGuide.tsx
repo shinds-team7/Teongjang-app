@@ -78,9 +78,9 @@ const STEPS: Step[] = [
     body: "코인으로 코스튬을 사고 바꿔 입힐 수 있어요",
   },
   {
-    target: "gauge",
-    title: "예산을 지키면 단계가 올라가요",
-    body: "하루 예산을 지키면 점수가 쌓여요. 위의 [레벨 안내]에서 점수 규칙과 단계를 볼 수 있어요",
+    target: "rank",
+    title: "예산을 지키면 등급이 올라가요",
+    body: "왼쪽 위 등급을 누르면 점수 규칙과 달성한 등급을 볼 수 있어요",
   },
   {
     target: "coin",
@@ -191,7 +191,7 @@ export function HomeGuide({
   };
   if (!visible || !prepared || !step) return null;
 
-  const circular = !["hero", "character", "gauge"].includes(step.target);
+  const circular = !["hero", "character", "rank"].includes(step.target);
   const diameter = rect ? Math.max(rect.width, rect.height) + PAD * 2 : 0;
   const hole =
     rect &&

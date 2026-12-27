@@ -1,150 +1,87 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, StyleSheet, View } from "react-native";
-
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { LEVELS } from "@/components/LevelIcon";
 import { T } from "@/components/ui";
+import { characterLevel } from "@/local/budget";
 import { colors, radius } from "@/theme";
 
-/** 점수 규칙. 서버 CharacterScore(ATTEND 10·UP 20·DOWN 50)와 docs/policies.md §4를 따른다 */
-const RULES: {
-  icon: keyof typeof Ionicons.glyphMap;
-  tint: string;
-  bg: string;
-  title: string;
-  points: string;
-}[] = [
-  {
-    icon: "shield-checkmark",
-    tint: colors.positive,
-    bg: colors.positiveSoft,
-    title: "하루 예산을 지키면",
-    points: "+20점",
-  },
-  {
-    icon: "alert-circle",
-    tint: colors.danger,
-    bg: colors.dangerSoft,
-    title: "하루 예산을 넘기면",
-    points: "−50점",
-  },
+const faces = [
+  require("../../assets/levels/cat-miner-icon.png"),
+  require("../../assets/levels/cat-farmer-icon.png"),
+  require("../../assets/levels/cat-trader-icon.png"),
+  require("../../assets/levels/cat-knight-icon.png"),
+  require("../../assets/levels/cat-noble-icon.png"),
+  require("../../assets/levels/cat-king-icon.png"),
 ];
-const LEVEL_ICONS: Record<number, number> = {
-  1: require("../../assets/levels/cat-miner-icon.png"),
-  2: require("../../assets/levels/cat-farmer-icon.png"),
-  3: require("../../assets/levels/cat-trader-icon.png"),
-  4: require("../../assets/levels/cat-knight-icon.png"),
-  5: require("../../assets/levels/cat-noble-icon.png"),
-  6: require("../../assets/levels/cat-king-icon.png"),
-};
+const ticks = ["-100", "-50", "0", "+50", "+100"];
 
-/** 캐릭터 홈의 '레벨업 조건 및 가이드' 시트 안쪽 */
-export function LevelGuide() {
+export function LevelGuide({ points, peakLevel }: { points: number; peakLevel: number }) {
+  const current = characterLevel(points);
   return (
-    <View style={{ gap: 16 }}>
-      <View style={{ gap: 8 }}>
-        <T weight="700">점수는 이렇게 달라져요</T>
-        {RULES.map((r) => (
-          <View key={r.title} style={styles.row}>
-            <View style={[styles.badge, { backgroundColor: r.bg }]}>
-              <Ionicons name={r.icon} size={20} color={r.tint} />
-            </View>
-            <T style={{ flex: 1 }}>{r.title}</T>
-            <T weight="800" color={r.tint}>
-              {r.points}
-            </T>
-          </View>
-        ))}
-        <T size={13} color={colors.textMuted}>
-          출석 체크는 잠시 쉬어요. 이전에 받은 출석 점수는 유지돼요.
-        </T>
+    <View style={{ gap: 20, paddingVertical: 6 }}>
+      <View style={{ gap: 9 }}>
+        <View style={styles.row}>
+          <T size={14} weight="700" color={colors.danger}>하루 예산을 넘기면</T>
+          <T size={14} weight="700" color={colors.positive}>하루 예산을 지키면</T>
+        </View>
+        <View style={{ paddingHorizontal: 15 }}>
+          <Svg width="100%" height={12}>
+            <Defs>
+              <LinearGradient id="score" x1="0%" y1="0%" x2="100%" y2="0%">
+                <Stop offset="0%" stopColor="#E33C42" />
+                <Stop offset="25%" stopColor="#F78B55" />
+                <Stop offset="50%" stopColor="#F6D567" />
+                <Stop offset="75%" stopColor="#80CA85" />
+                <Stop offset="100%" stopColor="#039861" />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height={12} rx={6} fill="url(#score)" />
+          </Svg>
+        </View>
+        <View style={styles.row}>
+          {ticks.map((tick, i) => (
+            <T key={tick} size={13} num weight="700" style={{ width: 36, textAlign: "center" }}
+              color={i < 2 ? colors.danger : i > 2 ? colors.positive : colors.textSub}>{tick}</T>
+          ))}
+        </View>
       </View>
-
-      <View style={{ gap: 8 }}>
-        <T weight="700" accessibilityRole="header">
-          레벨업 마일스톤
-        </T>
-        {/* 6단계는 한 줄에 안 들어가서 3개씩 두 줄로 보여 준다. 칸에는 아이콘만 두고 이름·점수 구간은 화면 읽기 라벨로만 말한다(11-08) */}
-        {[
-          [1, 2, 3],
-          [4, 5, 6],
-        ].map((row) => (
-          <View key={row[0]} style={styles.levels}>
-            {row.map((n, i) => (
-              <View key={n} style={styles.levelWrap}>
-                {i > 0 && (
-                  <Ionicons
-                    name="chevron-forward"
-                    size={16}
-                    color={colors.textFaint}
-                  />
-                )}
-                <View
-                  style={styles.level}
-                  accessible
-                  accessibilityLabel={`${LEVELS[n].name}, ${LEVELS[n].range}`}
-                >
-                  <Image
-                    source={LEVEL_ICONS[n]}
-                    style={styles.levelIcon}
-                    resizeMode="contain"
-                    accessibilityLabel={`${LEVELS[n].name} 레벨 아이콘`}
-                  />
+      <View style={styles.row}>
+        <T weight="700">{LEVELS[current].name} · {points}점</T>
+        <T size={13} color={colors.textSub}>출석 +10점 포함 하루 최대 100점</T>
+      </View>
+      <View style={{ gap: 10 }}>
+        {[[1, 2, 3], [4, 5, 6]].map(row => (
+          <View key={row[0]} style={{ flexDirection: "row", gap: 10 }}>
+            {row.map(n => {
+              const locked = n > peakLevel;
+              const { name, range } = LEVELS[n];
+              return (
+                <View key={n} style={[styles.card, n === current && styles.current]} accessible
+                  accessibilityLabel={`${name}, ${range}${locked ? ", 잠김" : n === current ? ", 현재 등급" : ", 달성"}`}>
+                  <View style={[styles.portrait, locked && { backgroundColor: "#8993a5" }]}>
+                    <Image source={faces[n - 1]} tintColor={locked ? "#fff" : undefined}
+                      resizeMode="contain" style={{ width: "100%", height: "100%" }} />
+                    {locked && <View style={[StyleSheet.absoluteFill, styles.shade]}>
+                      <Ionicons name="lock-closed" size={19} color="#fff" />
+                    </View>}
+                  </View>
+                  <T size={14} weight="700" color={n === current ? colors.positive : colors.text}>{name}</T>
+                  <T size={12} num color={colors.textMuted}>{range}</T>
                 </View>
-              </View>
-            ))}
-          </View>
-        ))}
-      </View>
-
-      <View style={{ gap: 6 }}>
-        {[
-          "고정지출 자동 기록은 판정에서 제외해요",
-          "앱을 열지 않은 날은 마지막으로 확인한 하루 예산을 기준으로 해요",
-          "한 번 달성한 단계의 코스튬은 점수가 내려가도 해금 상태가 유지돼요",
-        ].map((text) => (
-          <View key={text} style={styles.note}>
-            <T size={13} color={colors.textSub}>
-              ·
-            </T>
-            <T size={13} color={colors.textSub} style={{ flex: 1 }}>
-              {text}
-            </T>
+              );
+            })}
           </View>
         ))}
       </View>
     </View>
   );
 }
-
 const styles = StyleSheet.create({
-  note: { flexDirection: "row", alignItems: "flex-start", gap: 4 },
-  levelIcon: { width: "100%", height: 72 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
-  badge: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.soft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  levels: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  levelWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    flex: 1,
-    justifyContent: "center",
-  },
-  level: {
-    alignItems: "center",
-    gap: 2,
-    flex: 1,
-    backgroundColor: colors.sunken,
-    borderRadius: radius.soft,
-    paddingVertical: 12,
-  },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" },
+  card: { flex: 1, gap: 4, padding: 6, paddingBottom: 10, alignItems: "center", borderWidth: 2,
+    borderColor: "transparent", backgroundColor: colors.sunken, borderRadius: radius.soft },
+  current: { borderColor: colors.positive, backgroundColor: colors.positiveSoft },
+  portrait: { width: "100%", height: 72, overflow: "hidden", borderRadius: radius.sm },
+  shade: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(16,24,40,0.55)" },
 });
