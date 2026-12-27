@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -248,7 +249,7 @@ export function HomeScreen() {
                     <T weight="700">{money(Number(n))}원</T>
                   </View>
                 ))}
-                <T size={13}>
+                <T size={12} color={colors.textMuted} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#dce1eb", paddingTop: 10 }}>
                   입력한 잔액·기록 기준 추정으로, 실제 은행 잔액과 다를 수
                   있어요
                 </T>
@@ -299,7 +300,7 @@ function CoinChip({ balance }: { balance: number }) {
       style={styles.coinChip}
     >
       <T size={14} weight="800" num>
-        🪙 {money(balance)}
+        <CoinIcon /> {money(balance)}
       </T>
     </Pressable>
   );

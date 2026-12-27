@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import { Modal, StyleSheet, View } from "react-native";
 import { Button, T } from "@/components/ui";
 import { colors, floating } from "@/theme";
@@ -47,9 +48,7 @@ export function RewardModal({
       <View style={styles.dim}>
         {reward && (
           <View style={[styles.dialog, floating]} accessibilityViewIsModal>
-            <T size={32} style={{ textAlign: "center" }}>
-              🪙
-            </T>
+            <CoinIcon size={44} />
             <T
               size={18}
               weight="700"

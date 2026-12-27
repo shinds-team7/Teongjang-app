@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import { View } from "react-native";
 import { Button, Card, T } from "@/components/ui";
 import { colors } from "@/theme";
@@ -23,7 +24,7 @@ export function CoinCard({
       <View style={{ flex: 1, gap: 2 }}>
         <View accessible accessibilityLabel={`코인 ${balance}개`}>
           <T size={24} weight="800" num>
-            🪙 {money(balance)}
+            <CoinIcon /> {money(balance)}
           </T>
         </View>
         {hint !== "" && (

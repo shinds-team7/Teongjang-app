@@ -37,7 +37,7 @@ test("weekday allocation: a new user cannot use the record preset, picks a prese
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + 2, { steps: 8 });
   await page.mouse.up();
-  await expect(page.getByText("직접 조정", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
   await expect(save).toBeEnabled();
   await save.click();
 

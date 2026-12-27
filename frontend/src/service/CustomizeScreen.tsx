@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { randomUUID } from "expo-crypto";
 import { router, useFocusEffect } from "expo-router";
@@ -323,7 +324,7 @@ function Grid({
             ? "등급 달성 시 해금"
             : hideLocked
               ? "도전과제 달성하기"
-              : `🪙 ${money(o.price ?? 0)}`;
+              : <><CoinIcon size={13} /> {money(o.price ?? 0)}</>;
         return (
           <Pressable
             key={o.id}

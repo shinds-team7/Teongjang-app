@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -58,7 +59,7 @@ export function NotificationsScreen() {
               {[...groups].map(([date, list], i) => (
                 <View key={date}>
                   <View style={styles.dateRow}>
-                    <T size={13} weight="700" color={colors.onBrand}>
+                    <T size={14} weight="700" color={colors.textSub}>
                       {date === seoulDate() ? "오늘" : date}
                     </T>
                     {i === 0 && (
@@ -75,7 +76,7 @@ export function NotificationsScreen() {
                       >
                         <T
                           size={12}
-                          color={colors.onBrand}
+                          color={colors.brandDark}
                           style={[
                             styles.readAll,
                             unread.length === 0 && { opacity: 0.5 },
@@ -90,7 +91,7 @@ export function NotificationsScreen() {
                     <View key={item.key} style={styles.swipe}>
                       <SwipeToDelete
                         background={
-                          isUnread(item) ? colors.brandSoft : colors.card
+                          colors.card
                         }
                         deleteLabel="알림 삭제"
                         onDelete={() => {
@@ -145,25 +146,26 @@ function Row({
         .filter(Boolean)
         .join(", ")}
       onPress={onOpen}
-      style={[styles.row, fresh && styles.fresh]}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.sunken }]}
     >
-      <View style={[styles.icon, { backgroundColor: item.color + "1F" }]}>
+      <View style={[styles.icon, { backgroundColor: item.color + "12" }]}>
         {item.icon === "coin" ? (
-          <T size={18}>🪙</T>
+          <CoinIcon size={23} />
         ) : (
           <Ionicons name={item.icon} size={20} color={item.color} />
         )}
       </View>
       <View style={{ flex: 1, gap: 3 }}>
-        <T weight="700" num numberOfLines={1}>
+        <T size={15} weight={fresh ? "700" : "500"} num>
           {item.title}
         </T>
         {item.detail !== "" && (
-          <T size={12} color={colors.textMuted} numberOfLines={2}>
+          <T size={13} color={colors.textSub} style={{ lineHeight: 20 }}>
             {item.detail}
           </T>
         )}
       </View>
+      {fresh && <View style={styles.fresh} />}
       <T size={12} color={colors.textMuted} num>
         {time}
       </T>
@@ -172,27 +174,15 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  // 날짜 줄은 카드 양 끝까지 닿는 파란 띠(흰 글씨)로 날짜를 구분한다(구분선 대신).
   dateRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    backgroundColor: colors.brand,
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 20, paddingVertical: 12, backgroundColor: "#F5F7FA",
   },
-  readAll: { textDecorationLine: "underline" },
-  // The unread background and the swipe area span the card edge to edge (card padding 20) without moving the text.
-  swipe: {},
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-  },
-  // 이번에 새로 온(안 읽은) 알림은 옅은 블루 바탕으로 구분한다.
-  fresh: { backgroundColor: colors.brandSoft },
+  readAll: { fontWeight: "600" },
+  swipe: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E6EAF0" },
+  row: { flexDirection: "row", alignItems: "center", gap: 10,
+    paddingVertical: 17, paddingHorizontal: 18, backgroundColor: colors.card },
+  fresh: { height: 7, width: 7, borderRadius: 4, backgroundColor: "#386AD8" },
   icon: {
     width: 40,
     height: 40,

@@ -100,7 +100,7 @@ export function DayWeightsScreen() {
                     label={PRESET_LABEL[p.id]}
                     caption={
                       p.id === "RECORD"
-                        ? `${PRESET_DETAIL.RECORD} · ${recordHint(data.record, available)}`
+                        ? recordHint(data.record, available)
                         : PRESET_DETAIL[id]
                     }
                     accessibilityRole="radio"
@@ -124,12 +124,9 @@ export function DayWeightsScreen() {
                 <T size={16} weight="700" accessibilityRole="header">
                   요일 비중
                 </T>
-                <T size={13} weight="700" color={colors.brandDark}>
-                  {PRESET_LABEL[current.preset]}
-                </T>
               </View>
               <T size={13} color={colors.textMuted}>
-                막대를 위아래로 끌어 요일마다 비중을 정해요. 프리셋을 다시
+                막대를 위아래로 끌어 요일마다 비중을 정해요.{"\n"}프리셋을 다시
                 고르면 처음 값으로 돌아가요.
               </T>
               <DayWeightBars
