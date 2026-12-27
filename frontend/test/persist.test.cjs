@@ -1,9 +1,12 @@
 // The phone's real save code (src/local/persist.ts) on a real SQLite file, through a small stand-in for expo-sqlite.
-// Encryption itself is not covered: node:sqlite has no SQLCipher, so the cipher check is answered by the stand-in.
+// The web version runs on a stand-in for localStorage. Encryption itself is not covered: node:sqlite has no SQLCipher, so the cipher check is answered by the stand-in.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
 const { DatabaseSync } = require("node:sqlite");
-const { loadTs } = require("./helpers/load-ts.cjs");
+const { loadTs, SRC } = require("./helpers/load-ts.cjs");
 
 function setup(t) {
   const db = new DatabaseSync(":memory:");
@@ -54,4 +57,40 @@ test("a failed COMMIT is rolled back, so the next save can start", async (t) => 
   expo.execAsync = exec;
   await persistence.save([row("3", 3)]);
   assert.deepEqual(plain(await persistence.load()), [row("1", 1), row("3", 3)]);
+});
+
+test("web: storage blocked for a while keeps the rows in memory and their ids, then saves again", async (t) => {
+  const kept = new Map();
+  const browser = {
+    get length() { return kept.size; },
+    key: (i) => [...kept.keys()][i] ?? null,
+    getItem: (k) => kept.get(k) ?? null,
+    setItem: (k, v) => void kept.set(k, String(v)),
+    removeItem: (k) => void kept.delete(k),
+  };
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => (real ? Object.defineProperty(globalThis, "localStorage", real) : delete globalThis.localStorage));
+  let blocked = false;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() { if (blocked) throw new Error("SecurityError"); return browser; },
+  });
+  const js = ts.transpileModule(fs.readFileSync(path.join(SRC, "local/persist.web.ts"), "utf8"), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const web = {};
+  new Function("exports", js)(web);
+  const { Store } = loadTs("local/store.ts");
+  const store = new Store(web.persistence);
+  const add = (title) => store.run((s) => { const id = s.nextId("transactions"); s.put("transactions", id, { id, title }); });
+  const titles = () => store.run((s) => plain(s.all("transactions")).map((r) => [r.id, r.title]));
+  await add("하나");
+  blocked = true;
+  await assert.rejects(add("막힘"), /Storage unavailable/);
+  assert.deepEqual(await titles(), [[1, "하나"]]);
+  await assert.rejects(new Store(web.persistence).run(() => 1), /Storage unavailable/); // never opens as an empty ledger
+  blocked = false;
+  await add("둘");
+  assert.deepEqual(await titles(), [[1, "하나"], [2, "둘"]]);
+  assert.deepEqual(plain(await web.persistence.load()).filter((r) => r.col === "transactions").map((r) => r.id).sort(), ["1", "2"]);
 });
