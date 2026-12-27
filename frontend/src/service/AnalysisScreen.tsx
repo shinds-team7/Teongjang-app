@@ -18,6 +18,7 @@ import { colors } from "@/theme";
 import { store } from "@/local";
 import { periodInsights } from "@/local/insights";
 import { useSession } from "./Session";
+import { ReportExplanation } from "./ReportExplanation";
 import { monthReportRange, reportRange } from "./periodReport";
 const SPANS = [
   [3, "3개월"],
@@ -151,16 +152,21 @@ export function AnalysisScreen() {
         <ErrorNotice error={current.error} retry={current.retry} />
         <ErrorNotice error={previous.error} retry={previous.retry} />
         {current.loading && <Loading />}
-        {range && !current.loading && summary && summary.from === range.start && (
+        {range && !current.loading && summary && summary.from === range.start && summary.to === range.end && (
           <View style={{ gap: 12, paddingVertical: 16 }}>
             <T weight="700">{range.start} ~ {range.end}</T>
             <ReportHeading>수입·지출</ReportHeading>
             <T>수입 {money(summary.incomeTotal)}원</T>
             <T weight="800" size={20}>지출 {money(summary.expenseTotal)}원 · {summary.expenseCount}건</T>
-            {difference !== undefined && previous.data?.from === range.previousStart && (
+            {difference !== undefined && previous.data?.from === range.previousStart && previous.data.to === range.previousEnd && (
               <T>{cycle ? "직전 같은 일수" : "지난달 같은 기간"}({range.previousStart.slice(5)} ~ {range.previousEnd.slice(5)}) 지출 {money(previous.data.expenseTotal)}원보다{" "}
                 {difference === 0 ? "지출이 같아요" : `${money(Math.abs(difference))}원 ${difference > 0 ? "더 썼어요" : "덜 썼어요"}`}</T>
             )}
+            {previous.data?.from === range.previousStart && previous.data.to === range.previousEnd &&
+              !previous.loading && !previous.error && !current.error && (
+                <ReportExplanation key={`${report}:${start}:${end}:${revision}`}
+                  current={summary} previous={previous.data} />
+              )}
             {summary.byCategory.length > 0 && <>
               <ReportHeading>많이 쓴 분류</ReportHeading>
               {summary.byCategory.slice(0, 3).map(c => (
