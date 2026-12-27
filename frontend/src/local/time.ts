@@ -74,6 +74,11 @@ export function dateOf(instant: number): LocalDate {
   return new Date(instant + ZONE_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** Seoul midnight containing this instant, without formatting and parsing a date. */
+export function dayStartOfInstant(instant: number) {
+  return Math.floor((instant + ZONE_OFFSET_MS) / DAY_MS) * DAY_MS - ZONE_OFFSET_MS;
+}
+
 /** Seoul midnight of a date as an instant. */
 export function startOf(date: LocalDate) {
   return utc(date) - ZONE_OFFSET_MS;
