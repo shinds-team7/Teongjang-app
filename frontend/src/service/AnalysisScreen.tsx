@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useCallback, useRef, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { Donut } from "@/components/Donut";
 import { Button, Card, Screen, Segment, Sheet, T } from "@/components/ui";
 import {
@@ -25,7 +25,13 @@ const SPANS = [
   [6, "6개월"],
   [12, "1년"],
 ] as const;
+/** 태블릿에서 차트가 화면을 다 차지하지 않게 두는 상한 */
+const CHART_MAX = 360;
 export function AnalysisScreen() {
+  // 첫 그림은 창 너비(화면 여백 16·카드 여백 20)로 어림하고, 배치되면 실제 카드 안쪽 너비를 쓴다
+  const { width: windowWidth } = useWindowDimensions();
+  const [chartWidth, setChartWidth] = useState<number>();
+  const chartSize = Math.min(Math.floor(chartWidth ?? windowWidth - 72), CHART_MAX);
   const [period, setPeriod] = useState("month");
   const [report, setReport] = useState<"month" | "cycle">();
   // "전체"에서 고르는 기간(개월). 서버가 한 번에 읽는 최대 366일 안이다
@@ -300,17 +306,12 @@ export function AnalysisScreen() {
               </>
             )}
             <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                flexWrap: "wrap",
-                gap: 12,
-                alignSelf: "stretch",
-              }}
+              onLayout={(e) => setChartWidth(e.nativeEvent.layout.width)}
+              style={{ alignSelf: "stretch", alignItems: "center" }}
             >
               <Donut
-                size={180}
+                size={chartSize}
+                stroke={Math.round(chartSize * 0.19)}
                 total={s.expenseTotal}
                 selectedIndex={
                   selected ? s.byCategory.indexOf(selected) : undefined
@@ -332,42 +333,35 @@ export function AnalysisScreen() {
                       : undefined,
                 }))}
               >
-                <T size={13}>사용 금액</T>
-                <T size={22} weight="800">
-                  {money(s.expenseTotal)}원
-                </T>
+                {/* 고른 분류는 빈 가운데에 보여 차트 크기와 위치가 그대로다 */}
+                {selected && (
+                  <View
+                    accessibilityLiveRegion="polite"
+                    pointerEvents="none"
+                    style={{
+                      width: Math.floor(chartSize * 0.56),
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <T weight="700" numberOfLines={2} style={{ textAlign: "center" }}>
+                      {selected.name}
+                    </T>
+                    <T size={16} weight="800" num numberOfLines={1} adjustsFontSizeToFit>
+                      {money(selected.amount)}원
+                    </T>
+                    <T size={13}>
+                      {selected.count}건 · {Math.round(selected.ratio * 100)}%
+                    </T>
+                  </View>
+                )}
               </Donut>
-              {selected && (
-                <View
-                  accessibilityLiveRegion="polite"
-                  style={{
-                    flexBasis: 120,
-                    flexGrow: 1,
-                    maxWidth: 200,
-                    backgroundColor: colors.brandSoft,
-                    borderRadius: 12,
-                    padding: 12,
-                    gap: 6,
-                  }}
-                >
-                  <T weight="700">{selected.name}</T>
-                  <T weight="700">{money(selected.amount)}원</T>
-                  <T size={13}>
-                    {selected.count}건 · {Math.round(selected.ratio * 100)}%
-                  </T>
-                </View>
-              )}
             </View>
-            <View
-              style={{
-                alignSelf: "stretch",
-                backgroundColor: colors.bg,
-                borderRadius: 16,
-                padding: 14,
-                marginTop: 14,
-              }}
-            >
-              <T>수입 {money(s.incomeTotal)}원</T>
+            <View style={{ alignSelf: "stretch", gap: 14, marginTop: 8 }}>
+              <TotalBar label="수입" amount={s.incomeTotal} color={colors.brand}
+                max={Math.max(s.incomeTotal, s.expenseTotal)} />
+              <TotalBar label="지출" amount={s.expenseTotal} color={colors.text}
+                max={Math.max(s.incomeTotal, s.expenseTotal)} />
             </View>
           </Card>
           <Card>
@@ -494,6 +488,32 @@ export function AnalysisScreen() {
         </View>
       </Sheet>
     </Screen>
+  );
+}
+
+/** 수입·지출 한 줄. 두 줄이 같은 max를 써서 막대 길이로 바로 비교된다 */
+function TotalBar({ label, amount, max, color }: {
+  label: string;
+  amount: number;
+  max: number;
+  color: string;
+}) {
+  return (
+    <View accessible accessibilityLabel={`${label} ${money(amount)}원`} style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+        <T weight="600">{label}</T>
+        <T weight="700" num style={{ flexShrink: 1, textAlign: "right" }}>{money(amount)}원</T>
+      </View>
+      <View testID={`${label}-track`}
+        style={{ height: 10, borderRadius: 5, overflow: "hidden", backgroundColor: colors.sunken }}>
+        <View testID={`${label}-bar`} style={{
+          height: 10,
+          width: `${max > 0 ? (amount / max) * 100 : 0}%`,
+          borderRadius: 5,
+          backgroundColor: color,
+        }} />
+      </View>
+    </View>
   );
 }
 
