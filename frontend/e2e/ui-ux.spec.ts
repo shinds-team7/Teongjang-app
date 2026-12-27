@@ -5,53 +5,35 @@ test.use({ reducedMotion: "reduce" });
 
 import { category, session, todayAnswer } from "./ui-ux-fixtures";
 
-for (const points of [0, 500]) {
-  test(`level cat stays on the gauge edge at ${points} points`, async ({ page }) => {
-    await session(page);
-    await page.route("**/api/v1/budget/today*", route =>
-      route.fulfill({ json: { ...todayAnswer(), characterPoints: points } }),
-    );
-    await page.goto("/home");
-    const gauge = page.getByRole("progressbar").first();
-    const cat = page.getByTestId("level-cat");
-    const card = page.getByLabel("오늘 예산 카드", { exact: true });
-    for (const width of [320, 390]) {
-      await page.setViewportSize({ width, height: 844 });
-      await expect(cat).toBeVisible();
-      await expect.poll(async () => {
-        const marker = await cat.boundingBox();
-        const edge = await (points ? gauge : card).boundingBox();
-        if (!marker || !edge) return Infinity;
-        return Math.abs(points
-          ? marker.x + marker.width - edge.x - edge.width
-          : marker.x - edge.x);
-      }).toBeLessThan(1);
-    }
-  });
-}
+test("rank follows current points while prior unlocks stay visible", async ({ page }) => {
+  await session(page);
+  await page.route("**/api/v1/budget/today*", route =>
+    route.fulfill({ json: { ...todayAnswer(), characterPoints: 125 } }));
+  await page.route("**/api/v1/outfits", route => route.fulfill({ json: { peakLevel: 3, items: [] } }));
+  await page.goto("/home");
+  await expect(page.getByTestId("level-cat")).toHaveCount(0);
+  const input = page.getByLabel("한 줄 입력", { exact: true });
+  const hero = page.getByLabel("오늘 예산 카드", { exact: true });
+  await expect(input).toBeVisible();
+  expect((await input.boundingBox())!.y).toBeLessThan((await hero.boundingBox())!.y);
+  await expect(hero.getByText("다음 수입일까지")).toBeVisible();
+  await page.getByRole("button", { name: "농부 등급, 등급 안내 열기" }).click();
+  await expect(page.getByLabel("농부, 100~199점, 현재 등급")).toBeVisible();
+  await expect(page.getByLabel("상인, 200~299점, 달성")).toBeVisible();
+  await expect(page.getByLabel("기사, 300~399점, 잠김")).toBeVisible();
+});
 
 test("home help, weekly expenses and seed history use recorded data", async ({
   page,
 }) => {
   await session(page);
   await page.goto("/home");
-  await page.getByRole("button", { name: "레벨업 조건 및 가이드" }).click();
-  await expect(
-    page.getByText("하루 예산을 지키면", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText("+20점", { exact: true })).toBeVisible();
-  await expect(page.getByText("출석만 해도", { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "레벨업 마일스톤", exact: true }),
-  ).toBeVisible();
-  for (const name of ["광부", "농부", "상인", "기사", "귀족", "왕족"]) {
-    await expect(
-      page.getByLabel(`${name} 레벨 아이콘`, { exact: true }),
-    ).toBeVisible();
+  await page.getByRole("button", { name: /등급 안내 열기/ }).click();
+  const dialog = page.getByRole("dialog");
+  for (const label of ["하루 예산을 넘기면", "하루 예산을 지키면", "-100", "-50", "0", "+50", "+100"]) {
+    await expect(dialog.getByText(label, { exact: true })).toBeVisible();
   }
-  await expect(
-    page.getByText(/오늘 결과는 내일 반영돼요|점수는 0~500점이에요/),
-  ).toHaveCount(0);
+  await expect(dialog.getByText(/마일스톤|잠시 쉬어요|점수는 이렇게/)).toHaveCount(0);
   await page.screenshot({
     path: test.info().outputPath("level-milestones.png"),
     animations: "disabled",

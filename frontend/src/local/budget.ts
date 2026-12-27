@@ -181,9 +181,17 @@ export function splitByWeights(base: number, weights: number[], today: LocalDate
 
 // ---- Character score (§4) ----
 
-export const CHARACTER_UP = 20;
+const RATIO_START = "2026-12-27";
+const LEGACY_UP = 20;
 export const CHARACTER_ATTEND = 10;
-export const CHARACTER_DOWN = 50;
+const LEGACY_DOWN = 50;
+
+/** Keep the old daily rule through Dec 26 so historical peaks survive the change. */
+function budgetPoints(day: LocalDate, budget: number, expense: number) {
+  if (day < RATIO_START) return expense <= budget ? LEGACY_UP : -LEGACY_DOWN;
+  if (budget <= 0) return -Math.min(100, Math.floor(expense / 1000));
+  return Math.max(-100, Math.trunc((budget - expense) * 100 / budget));
+}
 export const CHARACTER_MAX = 500;
 export const CHARACTER_PER_LEVEL = 100;
 export type CharacterResult = { points: number; delta: number; peak: number };
@@ -216,9 +224,9 @@ export function characterScore(
   let budget: number | undefined;
   for (let d = budgets[0][0]; d < today; d = addDays(d, 1)) {
     while (index < budgets.length && budgets[index][0] <= d) budget = budgets[index++][1];
-    const kept = budget !== undefined && (spent.get(d) ?? 0) <= budget;
+    const base = budgetPoints(d, budget ?? 0, spent.get(d) ?? 0);
     const before = points;
-    const change = (attended.has(d) ? CHARACTER_ATTEND : 0) + (kept ? CHARACTER_UP : -CHARACTER_DOWN);
+    const change = Math.min(100, base + (attended.has(d) ? CHARACTER_ATTEND : 0));
     points = Math.max(0, Math.min(CHARACTER_MAX, points + change));
     delta = points - before;
     peak = Math.max(peak, points);

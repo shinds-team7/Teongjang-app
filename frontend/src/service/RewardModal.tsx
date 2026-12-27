@@ -15,7 +15,7 @@ function bodyOf(r: CoinReward): string {
   if (r.reason === "BUDGET_BONUS")
     return `보너스 코인 ${r.amount}개를 받았어요`;
   if (r.reason === "REFUND")
-    return `구매한 코스튬이 레벨 코스튬으로 바뀌어 코인 ${r.amount}개를 돌려드려요. 코스튬은 계속 쓸 수 있어요`;
+    return `구매한 코스튬이 등급 코스튬으로 바뀌어 코인 ${r.amount}개를 돌려드려요. 코스튬은 계속 쓸 수 있어요`;
   if (r.reason === "REFERRAL_INVITER")
     return `친구가 내 추천 코드를 입력해서 코인 ${r.amount}개를 받았어요`;
   return `코인 ${r.amount}개를 받았어요`;

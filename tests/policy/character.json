@@ -154,6 +154,248 @@
         "level": 1,
         "peakLevel": 2
       }
+    },
+    {
+      "name": "전환 전 +30과 첫날 절반 남김 +50",
+      "budgets": {
+        "2026-12-26": 20000
+      },
+      "spent": {
+        "2026-12-27": 10000
+      },
+      "attended": [
+        "2026-12-26"
+      ],
+      "today": "2026-12-28",
+      "expected": {
+        "points": 80,
+        "delta": 50,
+        "peak": 80,
+        "level": 1,
+        "peakLevel": 1
+      }
+    },
+    {
+      "name": "절반 초과와 출석 −40, 최고 등급 유지",
+      "budgets": {
+        "2026-12-27": 20000
+      },
+      "spent": {
+        "2026-12-28": 30000
+      },
+      "attended": [
+        "2026-12-28"
+      ],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 60,
+        "delta": -40,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "정확히 사용하면 0",
+      "budgets": {
+        "2026-12-27": 20000
+      },
+      "spent": {
+        "2026-12-27": 20000
+      },
+      "attended": [],
+      "today": "2026-12-28",
+      "expected": {
+        "points": 0,
+        "delta": 0,
+        "peak": 0,
+        "level": 1,
+        "peakLevel": 1
+      }
+    },
+    {
+      "name": "출석 포함 최대 +100",
+      "budgets": {
+        "2026-12-27": 20000
+      },
+      "spent": {},
+      "attended": [
+        "2026-12-27"
+      ],
+      "today": "2026-12-28",
+      "expected": {
+        "points": 100,
+        "delta": 100,
+        "peak": 100,
+        "level": 2,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "예산 0원 무지출 0",
+      "budgets": {
+        "2026-12-27": 0
+      },
+      "spent": {},
+      "attended": [],
+      "today": "2026-12-28",
+      "expected": {
+        "points": 0,
+        "delta": 0,
+        "peak": 0,
+        "level": 1,
+        "peakLevel": 1
+      }
+    },
+    {
+      "name": "예산 0원 지출 1000원당 1점",
+      "budgets": {
+        "2026-12-27": 20000,
+        "2026-12-28": 0
+      },
+      "spent": {
+        "2026-12-28": 8500
+      },
+      "attended": [],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 92,
+        "delta": -8,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "두 배를 초과해도 −100에 출석 +10",
+      "budgets": {
+        "2026-12-27": 100
+      },
+      "spent": {
+        "2026-12-28": 999
+      },
+      "attended": [
+        "2026-12-28"
+      ],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 10,
+        "delta": -90,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "초과율 절댓값 소수점 버림",
+      "budgets": {
+        "2026-12-27": 300
+      },
+      "spent": {
+        "2026-12-28": 400
+      },
+      "attended": [],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 67,
+        "delta": -33,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "남은 비율 절댓값 소수점 버림",
+      "budgets": {
+        "2026-12-27": 300
+      },
+      "spent": {
+        "2026-12-27": 200
+      },
+      "attended": [],
+      "today": "2026-12-28",
+      "expected": {
+        "points": 33,
+        "delta": 33,
+        "peak": 33,
+        "level": 1,
+        "peakLevel": 1
+      }
+    },
+    {
+      "name": "전환 전 기존 최고 등급 해금 유지",
+      "budgets": {
+        "2026-12-22": 20000
+      },
+      "spent": {
+        "2026-12-27": 40000
+      },
+      "attended": [],
+      "today": "2026-12-28",
+      "expected": {
+        "points": 0,
+        "delta": -100,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "예산 0원 지출 999원",
+      "budgets": {
+        "2026-12-27": 20000,
+        "2026-12-28": 0
+      },
+      "spent": {
+        "2026-12-28": 999
+      },
+      "attended": [],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 100,
+        "delta": 0,
+        "peak": 100,
+        "level": 2,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "예산 0원 지출 1000원",
+      "budgets": {
+        "2026-12-27": 20000,
+        "2026-12-28": 0
+      },
+      "spent": {
+        "2026-12-28": 1000
+      },
+      "attended": [],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 99,
+        "delta": -1,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
+    },
+    {
+      "name": "예산 0원 지출 120000원",
+      "budgets": {
+        "2026-12-27": 20000,
+        "2026-12-28": 0
+      },
+      "spent": {
+        "2026-12-28": 120000
+      },
+      "attended": [],
+      "today": "2026-12-29",
+      "expected": {
+        "points": 0,
+        "delta": -100,
+        "peak": 100,
+        "level": 1,
+        "peakLevel": 2
+      }
     }
   ]
 }

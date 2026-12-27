@@ -10,11 +10,9 @@ import {
   View,
 } from "react-native";
 import { Button, Card, Screen, Sheet, T } from "@/components/ui";
-import {
-  CharacterStage,
-  pointsStatus,
-  type PaceStatus,
-} from "@/components/CharacterStage";
+import { CharacterStage } from "@/components/CharacterStage";
+import { characterLevel } from "@/local/budget";
+import { AttendanceModal } from "./AttendanceModal";
 import { QuickEntryField } from "./QuickEntryField";
 import { LevelGuide } from "./LevelGuide";
 import { FirstPaymentSetup } from "./paymentNotifications/PaymentSetup";
@@ -23,7 +21,7 @@ import { WeekExpensesSheet } from "./WeekExpensesSheet";
 import { OutfitView } from "./OutfitView";
 import { RewardModal } from "./RewardModal";
 import { sessionGeneration } from "./api/client";
-import { ackRewards, checkIn } from "./coinApi";
+import { ackRewards, attend, checkIn, getOutfits } from "./coinApi";
 import { levelName } from "@/components/LevelIcon";
 import { TodayHeroView } from "@/components/TodayHeroView";
 import { colors } from "@/theme";
@@ -34,7 +32,7 @@ import { useSeedReminderSetting } from "./reminderSetting";
 import { cancelSeedReminder, scheduleSeedReminder } from "./seedReminder";
 import { getSeedMoney } from "./budgetQueries";
 import { ErrorNotice, Loading, money, useLoadedResource, useTodayBudget } from "./ui";
-import type { CoinReward, Today } from "./types";
+import type { CoinReward } from "./types";
 import { publishWallet, useWallet } from "./wallet";
 import { afterSplashHidden } from "./splashVisibility";
 export function HomeScreen() {
@@ -45,7 +43,9 @@ export function HomeScreen() {
   const [basis, setBasis] = useState(false);
   const [splashHidden, setSplashHidden] = useState(false);
   useEffect(() => afterSplashHidden(() => setSplashHidden(true)), []);
+  const [attendance, setAttendance] = useState(false);
   const [levelHelp, setLevelHelp] = useState(false);
+  const outfits = useLoadedResource(levelHelp ? "rank-outfits" : null, getOutfits);
   const [week, setWeek] = useState(false);
   const [remind] = useSeedReminderSetting();
   const wallet = useWallet();
@@ -79,7 +79,8 @@ export function HomeScreen() {
     checking.current = true;
     const generation = sessionGeneration();
     checkIn()
-      .then((r) => {
+      .then(async (r) => {
+        if (generation !== sessionGeneration()) return;
         publishWallet(r.wallet, generation);
         if (r.rewards.length) {
           setRewards((q) => [
@@ -87,6 +88,8 @@ export function HomeScreen() {
             ...r.rewards.filter((x) => !q.some((y) => y.id === x.id)),
           ]);
         }
+        const daily = await attend();
+        publishWallet(daily.wallet, generation);
       })
       .catch(() => {})
       .finally(() => {
@@ -110,7 +113,7 @@ export function HomeScreen() {
     if (shownReward) ackReward(shownReward);
   };
   const s = result.data;
-  const status = s && statusOf(s);
+  const level = characterLevel(s?.characterPoints ?? 0);
   const nextPayday = s?.nextPayday;
   const upcoming = s?.dayPlans?.find(p => p.date > s.date && p.planned > 0);
   useEffect(() => {
@@ -122,6 +125,9 @@ export function HomeScreen() {
     <SwipePager>
       <TodayHeroView
         todayAvailable={s.todayAvailable}
+        weekAvailable={s.weekAvailable}
+        remaining={s.remaining}
+        onWeek={() => setWeek(true)}
         onDetails={() => setBasis(true)}
       />
       {seed.data && (
@@ -141,7 +147,7 @@ export function HomeScreen() {
       <Screen scrollRef={homeScroll} accessibilityLabel="홈 내용">
         {result.loading && !s && <Loading />}
         <ErrorNotice error={result.error} retry={result.retry} />
-        {s && status && (
+        {s && (
           <>
             <CharacterStage
               character={
@@ -151,96 +157,36 @@ export function HomeScreen() {
                   <OutfitView
                     outfitId={wallet?.equippedOutfitId ?? null}
                     style={{ flex: 1 }}
-                    accessibilityLabel={`${levelName(status.level)} 단계 캐릭터`}
+                    accessibilityLabel={`${levelName(level)} 단계 캐릭터`}
                   />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${levelName(status.level)} 단계 캐릭터, 상점 열기`}
+                    accessibilityLabel={`${levelName(level)} 단계 캐릭터, 상점 열기`}
                     onPress={() => router.push("/customize")}
                     style={StyleSheet.absoluteFill}
                   />
                 </View>
               }
               coin={<CoinChip balance={wallet?.balance ?? 0} />}
-              gauge={status}
-              help={
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="레벨업 조건 및 가이드"
-                  hitSlop={8}
-                  onPress={() => setLevelHelp(true)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    minHeight: 40,
-                  }}
-                >
-                  <T size={12}>레벨 안내</T>
-                  <Ionicons
-                    name="help-circle-outline"
-                    size={14}
-                    color={colors.textSub}
-                  />
+              entry={<QuickEntryField />}
+              rank={
+                <Pressable accessibilityRole="button" accessibilityLabel={`${levelName(level)} 등급, 등급 안내 열기`}
+                  onPress={() => setLevelHelp(true)} hitSlop={6} style={styles.coinChip}>
+                  <Ionicons name="ribbon" size={17} color={colors.brand} />
+                  <T size={14} weight="700">{levelName(level)}</T>
+                  <Ionicons name="chevron-forward" size={12} color={colors.textSub} />
+                </Pressable>
+              }
+              attendance={
+                <Pressable accessibilityRole="button" accessibilityLabel="출석체크 열기"
+                  onPress={() => setAttendance(true)} hitSlop={5}
+                  style={[styles.coinChip, { paddingHorizontal: 9 }]}>
+                  <Ionicons name="calendar-outline" size={19} color={colors.text} />
                 </Pressable>
               }
             >
               {hero}
             </CharacterStage>
-            <View style={styles.pair}>
-              <Card
-                style={[styles.half, s.weekAvailable < 0 && styles.navy]}
-                onPress={() => setWeek(true)}
-                accessibilityLabel="이번 주 일별 지출 내역 보기"
-              >
-                <T
-                  size={13}
-                  color={s.weekAvailable < 0 ? colors.onBrand : colors.textSub}
-                >
-                  이번 주 쓸 수 있는 돈
-                </T>
-                <T
-                  size={20}
-                  weight="800"
-                  num
-                  color={s.weekAvailable < 0 ? colors.onBrand : colors.text}
-                >
-                  {money(s.weekAvailable)}원
-                </T>
-                <T
-                  size={12}
-                  color={
-                    s.weekAvailable < 0 ? colors.onBrandSub : colors.textMuted
-                  }
-                  num
-                >
-                  남은 {s.weekDaysLeft}일 · 이번 주 쓴 돈 {money(s.weekSpent)}원
-                </T>
-              </Card>
-              <Card style={[styles.half, s.remaining < 0 && styles.navy]}>
-                <T
-                  size={13}
-                  color={s.remaining < 0 ? colors.onBrand : colors.textSub}
-                >
-                  다음 수입일까지
-                </T>
-                <T
-                  size={20}
-                  weight="800"
-                  num
-                  color={s.remaining < 0 ? colors.onBrand : colors.text}
-                >
-                  {money(s.remaining)}원
-                </T>
-                <T
-                  size={12}
-                  color={s.remaining < 0 ? colors.onBrandSub : colors.textMuted}
-                >
-                  {s.remaining < 0 ? "생활비 부족" : "남은 생활비"}
-                </T>
-              </Card>
-            </View>
-            <QuickEntryField />
             {upcoming && (
               <Card onPress={() => router.push({ pathname: "/scheduled-expenses", params: { date: upcoming.date } })}
                 accessibilityLabel="다가오는 예정 지출 보기">
@@ -265,10 +211,10 @@ export function HomeScreen() {
             <Sheet
               visible={levelHelp}
               onClose={() => setLevelHelp(false)}
-              title="레벨업 조건 및 가이드"
+              title="등급 상승 조건 및 가이드"
             >
               <ScrollView>
-                <LevelGuide />
+                <LevelGuide points={s.characterPoints} peakLevel={Math.max(level, outfits.data?.peakLevel ?? level)} />
               </ScrollView>
             </Sheet>
             <WeekExpensesSheet
@@ -289,6 +235,7 @@ export function HomeScreen() {
                   ["매달 저축할 돈", s.protectedTotal],
                   ["하루 예산", s.dailyBudget],
                   ["오늘 지출", s.todaySpent],
+                  [`이번 주 쓴 돈 (남은 ${s.weekDaysLeft}일)`, s.weekSpent],
                 ].map(([label, n]) => (
                   <View
                     key={label}
@@ -318,6 +265,7 @@ export function HomeScreen() {
         )}
       </Screen>
       <RewardModal reward={splashHidden ? shownReward : null} onClose={closeReward} />
+      {attendance && <AttendanceModal visible budgetBonus={null} onClose={() => setAttendance(false)} />}
       <FirstPaymentSetup ready={splashHidden && checkedIn && !shownReward && !guide.pending && !!s} />
       <HomeGuide
         onPrepare={prepareGuide}
@@ -330,10 +278,6 @@ export function HomeScreen() {
   );
 }
 const styles = StyleSheet.create({
-  pair: { flexDirection: "row", gap: 12 },
-  half: { flex: 1, gap: 4, padding: 16 },
-  // A negative amount turns the card navy, like the empty today card.
-  navy: { backgroundColor: colors.text },
   coinChip: {
     flexDirection: "row",
     alignItems: "center",
@@ -344,30 +288,6 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.9)",
   },
 });
-const UP = 20;
-const DOWN = 50;
-const MAX = 500;
-function statusOf(s: Today): PaceStatus {
-  const points = Math.min(MAX, Math.max(0, s.characterPoints ?? 0));
-  const delta = s.characterDelta ?? 0;
-  const yesterday =
-    delta > 0
-      ? `어제 지켜서 +${delta}점`
-      : delta < 0
-        ? `어제 넘어서 ${delta}점`
-        : null;
-  const up = Math.min(UP, MAX - points);
-  const down = Math.min(DOWN, points);
-  const today =
-    s.todaySpent <= s.dailyBudget
-      ? up > 0
-        ? `오늘 지키면 내일 +${up}점`
-        : "오늘도 지키면 최고 단계 유지"
-      : down > 0
-        ? `오늘 예산을 넘어서 내일 -${down}점`
-        : "오늘 예산을 넘었어요";
-  return pointsStatus(points, yesterday ? `${yesterday} · ${today}` : today);
-}
 /** Coin balance floating over the character video; it opens the coin history, where [모으기] is. */
 function CoinChip({ balance }: { balance: number }) {
   return (

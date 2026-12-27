@@ -12,14 +12,19 @@ import java.util.Set;
  */
 public final class CharacterScore {
 
-	/** 예산을 지킨 날 오르는 점수 */
-	public static final int UP = 20;
+	private static final LocalDate RATIO_START = LocalDate.of(2026, 12, 27);
+	private static final int LEGACY_UP = 20;
+	private static final int LEGACY_DOWN = 50;
 
 	/** 그날 출석만 해도 오르는 점수(예산을 지켰는지와 따로 더한다) */
 	public static final int ATTEND = 10;
 
-	/** 예산을 넘긴 날 내려가는 점수. 출석한 날이면 출석 점수를 더한 뒤라 순변화는 -40 */
-	public static final int DOWN = 50;
+	private static int budgetPoints(LocalDate day, long budget, long expense) {
+		if (day.isBefore(RATIO_START)) return expense <= budget ? LEGACY_UP : -LEGACY_DOWN;
+		if (budget <= 0) return -(int) Math.min(100, expense / 1000);
+		if (expense - budget >= budget) return -100;
+		return (int) ((budget - expense) * 100 / budget);
+	}
 
 	/** 6단계까지(11-05). 3단계(200)로 줄였던 것(10-22)을 다시 늘렸다 */
 	public static final int MAX = 500;
@@ -47,7 +52,7 @@ public final class CharacterScore {
 
 	/**
 	 * budgets: 날짜별 하루 예산(기록이 없는 날은 그 전 마지막 값). spent: 날짜별 지출 합(고정지출 자동 기록 제외).
-	 * attended: 출석한 날짜. 출석한 날은 예산 결과와 상관없이 ATTEND를 더하고, 지키면 UP을 더하고 넘기면 DOWN을 뺀다(0~MAX로 자름).
+	 * attended: 출석한 날짜. 예산 점수에 ATTEND를 더해 하루 최대 100점, 누적 0~MAX로 제한한다.
 	 */
 	public static Result compute(NavigableMap<LocalDate, Long> budgets, Map<LocalDate, Long> spent, Set<LocalDate> attended,
 			LocalDate today) {
@@ -59,7 +64,8 @@ public final class CharacterScore {
 		int peak = 0;
 		for (LocalDate d = budgets.firstKey(); d.isBefore(today); d = d.plusDays(1)) {
 			int before = points;
-			int change = (attended.contains(d) ? ATTEND : 0) + (kept(budgets, spent, d) ? UP : -DOWN);
+			int base = budgetPoints(d, budgets.floorEntry(d).getValue(), spent.getOrDefault(d, 0L));
+			int change = Math.min(100, base + (attended.contains(d) ? ATTEND : 0));
 			points = Math.max(0, Math.min(MAX, points + change));
 			delta = points - before;
 			peak = Math.max(peak, points);

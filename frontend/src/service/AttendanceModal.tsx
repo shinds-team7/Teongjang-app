@@ -32,7 +32,7 @@ const GOLD_TEXT = "#B07F00";
 const AUTO_DELAY = 700;
 
 /**
- * 출석 모달. 자정이 지난 뒤 처음 홈에 오면 홈이 자동으로 열고, 열리면 오늘 출석을 자동으로 처리한다
+ * 홈이 오늘 출석을 처리한다. 달력을 열었을 때 아직 출석하지 않았으면 한 번 더 시도한다
  * (홈 캐릭터 오른쪽 위 달력 버튼으로도 열 수 있다. 자동 출석이 실패하면 [출석하기]로 다시 한다).
  * 누적 일수·보상은 서버 값만 보여 준다(docs/coin-plan.md §1 출석). 어제 예산을 지킨 보너스가 있으면 같은 모달의 설명 줄에 함께 보여 준다.
  */
@@ -225,7 +225,7 @@ function AttendanceBody({
         )}
         {a.checkedToday && !rewarded && !outfitId && (
           <T size={15} color={colors.textSub} style={{ textAlign: "center" }}>
-            오늘 출석을 마쳤어요
+            {a.todayOutfitId ? "7일차 코스튬을 받았어요" : `오늘 출석 보상 +${a.todayReward} 🪙`}
           </T>
         )}
       </View>
