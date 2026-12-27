@@ -1,4 +1,5 @@
-import { runLedger, runLedgerAfterDue } from "@/local";
+import { runLedger, runLedgerAfterDue, store } from "@/local";
+import { periodInsights } from "@/local/insights";
 import { runOperation } from "./api/client";
 import type { Kind } from "./types";
 
@@ -32,4 +33,9 @@ export function getAnalysis({ from, to }: Dates) {
   return runOperation(`/analysis/summary?from=${from}&to=${to}`, {}, () =>
     runLedgerAfterDue((ledger) => ledger.summary({ from, to })),
   );
+}
+
+/** 리포트의 기록·예산 일수와 저축·등급 변화. 기기 원장에서만 읽는다 */
+export async function getPeriodInsights({ from, to }: Dates) {
+  return { from, to, ...await store.run((s) => periodInsights(s, from, to)) };
 }
