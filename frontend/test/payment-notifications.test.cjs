@@ -1,34 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const path = require("node:path");
-const ts = require("typescript");
-const cache = {};
-function load(file) {
-  file = path.resolve(__dirname, "../src/service", file);
-  if (cache[file]) return cache[file];
-  const exports = {};
-  cache[file] = exports;
-  vm.runInNewContext(
-    ts.transpileModule(fs.readFileSync(file, "utf8"), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    }).outputText,
-    {
-      exports,
-      Date,
-      require: (name) => load(path.resolve(path.dirname(file), name + ".ts")),
-    },
-  );
-  return exports;
-}
-const { parseShinhanNotice } = load("paymentNotifications/parse.ts");
-const { importPaymentNotices, paymentIdempotencyKey, rejectionReason } = load(
-  "paymentNotifications/process.ts",
-);
+const { loadTs } = require("./helpers/load-ts.cjs");
+
+const { parseShinhanNotice } = loadTs("service/paymentNotifications/parse.ts");
+const { importPaymentNotices, paymentIdempotencyKey, rejectionReason, pickExpenseCategory } =
+  loadTs("service/paymentNotifications/process.ts");
+const sources = loadTs("service/paymentNotifications/sources.ts");
+const cards = loadTs("service/paymentNotifications/cards.ts");
 
 test("the idempotency key for a native SHA-256 id fits the server limit of 64 characters", () => {
   const id = "a".repeat(64);
@@ -325,26 +303,10 @@ function nativeAdapter() {
       calls.push("clear");
     },
   };
-  const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(
-      fs.readFileSync(
-        path.resolve(
-          __dirname,
-          "../src/service/paymentNotifications/native.ts",
-        ),
-        "utf8",
-      ),
-      {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2022,
-        },
-      },
-    ).outputText,
-    { exports, require: () => ({ requireOptionalNativeModule: () => native }) },
-  );
-  return { ...exports, calls };
+  const adapter = loadTs("service/paymentNotifications/native.ts", {
+    "expo-modules-core": { requireOptionalNativeModule: () => native },
+  });
+  return { ...adapter, calls };
 }
 
 test("logout cleanup follows an in-flight consent change, so a late native response cannot re-enable collection", async () => {
@@ -463,8 +425,8 @@ function settingsScreen(platform = "android", present = true) {
     "./api/client": { sessionGeneration: () => 1 },
     "./paymentNotifications/HistoryPicker": { HistoryPicker: () => null },
     "./paymentNotifications/mask": { maskedNoticeJson: () => "{}" },
-    "./paymentNotifications/sources": load("paymentNotifications/sources.ts"),
-    "./paymentNotifications/cards": load("paymentNotifications/cards.ts"),
+    "./paymentNotifications/sources": sources,
+    "./paymentNotifications/cards": cards,
     "./paymentNotifications/native": {
       paymentNative: present
         ? {
@@ -492,36 +454,9 @@ function settingsScreen(platform = "android", present = true) {
     "../Session": modules["./Session"],
     "../storage": {},
   });
-  function component(file) {
-    const exports = {};
-    vm.runInNewContext(
-      ts.transpileModule(
-        fs.readFileSync(
-          path.resolve(__dirname, "../src/service", file),
-          "utf8",
-        ),
-        {
-          compilerOptions: {
-            module: ts.ModuleKind.CommonJS,
-            target: ts.ScriptTarget.ES2022,
-            jsx: ts.JsxEmit.ReactJSX,
-          },
-        },
-      ).outputText,
-      {
-        exports,
-        Date,
-        require: (name) => {
-          assert.ok(name in modules, name);
-          return modules[name];
-        },
-      },
-    );
-    return exports;
-  }
-  const setup = component("paymentNotifications/PaymentSetup.tsx");
+  const setup = loadTs("service/paymentNotifications/PaymentSetup.tsx", modules, { stubsOnly: true });
   modules["./paymentNotifications/PaymentSetup"] = setup;
-  const screen = component("PaymentNotificationsScreen.tsx");
+  const screen = loadTs("service/PaymentNotificationsScreen.tsx", modules, { stubsOnly: true });
   function render(consent = false) {
     cursor = 0;
     const nodes = [];
@@ -725,7 +660,6 @@ test("network, server, rate-limit and session failures still stop the run and ke
 });
 
 test("auto-record picks the category guessed from the merchant, else the default 기타, never a random one", () => {
-  const { pickExpenseCategory } = load("paymentNotifications/process.ts");
   const categories = [
     { id: 1, name: "식비", isDefault: true },
     { id: 3, name: "생활", isDefault: true },
@@ -801,7 +735,7 @@ test("a confirmed payment blocks automatic or bulk approval of its earlier SMS a
 });
 
 test("optional wallet sources always require review, never import transfers or show raw notices", async () => {
-  for (const packageName of Object.keys(load("paymentNotifications/sources.ts").WALLETS)) {
+  for (const packageName of Object.keys(sources.WALLETS)) {
     const e = environment();
     const n = { ...notice(), packageName, title: "결제 완료", body: "가상카페에서 5,200원 결제" };
     const review = await importPaymentNotices([n], e.deps);
@@ -814,61 +748,6 @@ test("optional wallet sources always require review, never import transfers or s
     assert.deepEqual(e.calls, []);
   }
 });
-
-test("one-line entry separates expenses and plans, including month boundaries", () => {
-  const { quickEntry } = load("quickEntry.ts");
-  const parse = text => plain(quickEntry(text, "2027-01-01"));
-  assert.deepEqual(parse("어제 택시 8500"), {
-    date: "2026-12-31", title: "택시", amount: 8500, category: "교통", planned: false,
-  });
-  assert.equal(parse("점심 12,000원").category, "식비");
-  assert.equal(parse("편의점 1.2만").amount, 12000);
-  assert.equal(parse("토요일 약속 3만원").date, "2027-01-02");
-  assert.equal(parse("내일 점심 15000").planned, true);
-  for (const bad of ["점심 0","택시 1,00","카페 2.3원","커피 5000 3000","점심 1000000000000"]) {
-    assert.equal(quickEntry(bad, "2027-01-01"), undefined);
-  }
-});
-
-test("report comparison uses equal days over leap years and year boundaries", () => {
-  const { reportRange } = load("periodReport.ts");
-  assert.deepEqual(plain(reportRange("2024-03-01","2024-03-03")), {
-    start:"2024-03-01", end:"2024-03-03", previousStart:"2024-02-27", previousEnd:"2024-02-29"
-  });
-  assert.equal(reportRange("2027-01-01","2027-01-01").previousStart, "2026-12-31");
-  assert.equal(reportRange("2027-01-02","2027-01-01"), undefined);
-});
-
-test("monthly report compares with the same days of last month, clamped to its last day", () => {
-  const { monthReportRange } = load("periodReport.ts");
-  assert.deepEqual(plain(monthReportRange("2026-12-16")), {
-    start:"2026-12-01", end:"2026-12-16", previousStart:"2026-11-01", previousEnd:"2026-11-16"
-  });
-  assert.equal(monthReportRange("2027-03-31").previousEnd, "2027-02-28");
-  assert.equal(monthReportRange("2024-03-30").previousEnd, "2024-02-29");
-  assert.equal(monthReportRange("2027-01-05").previousStart, "2026-12-01");
-});
-
-test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows", () => {
-  const { importLedger, exportLedger } = load("ledgerCsv.ts");
-  const tx = { title: '=SUM(1,2)"한글"', category: {name: "기타"}, type: "EXPENSE",
-    occurredAt: "2026-12-14T16:00:00Z", amount: 9800 };
-  const csv = exportLedger([tx,tx]);
-  assert.ok(csv.includes("\u0027=SUM"));
-  const rows = importLedger(csv, "2026-12-15").items;
-  assert.equal(rows[0].date, "2026-12-15");
-  assert.equal(rows[0].title, tx.title);
-  assert.equal(rows[0].categoryName, "기타");
-  assert.equal(rows[1].review.length, 1);
-  assert.throws(() => importLedger(csv, "2026-12-14"));
-  // One bad amount skips only that row (line 2), the other still imports.
-  const partial = importLedger(csv.replace("9800","-5"), "2026-12-15");
-  assert.equal(partial.items.length, 1);
-  assert.equal(partial.skipped[0].line, 2);
-  assert.throws(() => importLedger(csv.replaceAll("9800","-5"), "2026-12-15"));
-  assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
-});
-
 
 test("a later card push checks a saved SMS even when merchant labels differ", async () => {
   const e = environment();
@@ -887,7 +766,7 @@ test("a later card push checks a saved SMS even when merchant labels differ", as
 });
 
 test("shared approval SMS flags an existing expense from a push, a manual entry or an earlier share, but not other payments", () => {
-  const { similarExpense, sharedLookupRange } = load("paymentNotifications/sharedDuplicate.ts");
+  const { similarExpense, sharedLookupRange } = loadTs("service/paymentNotifications/sharedDuplicate.ts");
   const draft = { amount: 5500, title: "스타벅스강남점", occurredAt: "2026-12-17T05:32:00Z" }; // 14:32 KST
   const tx = (id, over) => ({ id, type: "EXPENSE", amount: 5500, title: "다른가게", occurredAt: "2026-12-17T01:00:00Z", ...over });
   // 카드 앱 알림 자동 기록: 제목이 달라도 2분 차이면 같은 결제로 본다

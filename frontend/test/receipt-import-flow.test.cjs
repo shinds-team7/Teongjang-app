@@ -1,9 +1,7 @@
 // Exercises the actual review screen with deferred resource and save results.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
 function reviewScreen() {
   let generation = 1;
@@ -114,36 +112,7 @@ function reviewScreen() {
       useTransactions: () => existing,
     },
   };
-  const cache = {};
-  function load(file) {
-    if (cache[file]) return cache[file];
-    const exports = {};
-    cache[file] = exports;
-    const source = fs.readFileSync(
-      require.resolve(`../src/service/${file}`),
-      "utf8",
-    );
-    vm.runInNewContext(
-      ts.transpileModule(source, {
-        compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
-          module: ts.ModuleKind.CommonJS,
-          jsx: ts.JsxEmit.ReactJSX,
-        },
-      }).outputText,
-      {
-        exports,
-        Date,
-        Error,
-        require: (name) => {
-          if (name in modules) return modules[name];
-          return load(name.slice(2) + ".ts");
-        },
-      },
-    );
-    return exports;
-  }
-  const { ImportReview } = load("ImportReview.tsx");
+  const { ImportReview } = loadTs("service/ImportReview.tsx", modules);
   function render() {
     cursor = 0;
     const component = ImportReview();
@@ -321,23 +290,10 @@ test("image import prevents double taps, avoids state changes after navigation a
     "./parse": { parseReceipt: () => ({ items: [{ title: "CU" }] }) },
     "./store": { setPending() {} },
   };
-  const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(
-      fs.readFileSync(
-        require.resolve("../src/service/receiptImport/useImageImport.ts"),
-        "utf8",
-      ),
-      { compilerOptions: { module: ts.ModuleKind.CommonJS } },
-    ).outputText,
-    {
-      exports,
-      require: (name) => modules[name],
-    },
-  );
+  const { useImageImport } = loadTs("service/receiptImport/useImageImport.ts", modules);
   const render = () => {
     cursor = 0;
-    return exports.useImageImport();
+    return useImageImport();
   };
   const hook = render();
   const first = hook.start();
@@ -392,20 +348,10 @@ test("image import asks to retry while Play services is still downloading the OC
     "./parse": { parseReceipt: () => ({ items: [] }) },
     "./store": { setPending() {} },
   };
-  const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(
-      fs.readFileSync(
-        require.resolve("../src/service/receiptImport/useImageImport.ts"),
-        "utf8",
-      ),
-      { compilerOptions: { module: ts.ModuleKind.CommonJS } },
-    ).outputText,
-    { exports, require: (name) => modules[name] },
-  );
+  const { useImageImport } = loadTs("service/receiptImport/useImageImport.ts", modules);
   const render = () => {
     cursor = 0;
-    return exports.useImageImport();
+    return useImageImport();
   };
   failure = Object.assign(new Error("preparing"), {
     code: "ERR_OCR_MODEL_DOWNLOADING",

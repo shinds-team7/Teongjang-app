@@ -1,9 +1,7 @@
 // Executes the real component with native-like release semantics. This is not a device test.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
 function loadOutfit() {
   const players = [];
@@ -77,27 +75,7 @@ function loadOutfit() {
       },
     },
   };
-  const source = fs.readFileSync(
-    require.resolve("../src/service/OutfitView.tsx"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
-    },
-  }).outputText;
-  const context = {
-    exports: {},
-    setTimeout,
-    clearTimeout,
-    require: (id) => {
-      assert.ok(modules[id], `Unexpected import: ${id}`);
-      return modules[id];
-    },
-  };
-  vm.runInNewContext(js, context);
+  const { OutfitView } = loadTs("service/OutfitView.tsx", modules, { stubsOnly: true });
   function renderNode(node) {
     if (!node || typeof node !== "object") return node;
     if (Array.isArray(node)) return node.map(renderNode);
@@ -118,7 +96,7 @@ function loadOutfit() {
     },
     mount: (props) => {
       cleanups = [];
-      const tree = renderNode(context.exports.OutfitView(props));
+      const tree = renderNode(OutfitView(props));
       const registered = cleanups;
       return {
         tree,

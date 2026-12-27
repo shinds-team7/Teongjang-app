@@ -1,11 +1,14 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadTs } = require("./helpers/load-ts.cjs");
-const { inspectCsv, importLedger } = loadTs("service/ledgerCsv.ts");
+const { inspectCsv, importLedger, exportLedger } = loadTs("service/ledgerCsv.ts");
 const { approvalHistory } = loadTs("service/paymentNotifications/history.ts");
 const { periodInsights, merchantCategory } = loadTs("local/insights.ts");
 const { Store, MemoryPersistence } = loadTs("local/store.ts");
 const { quickEntry } = loadTs("service/quickEntry.ts");
+
+const { reportRange, monthReportRange } = loadTs("service/periodReport.ts");
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test("bank CSV maps both layouts without silently guessing a direction", () => {
   const source = '거래 내역\n거래일시,적요,출금금액(원),입금금액(원),잔액\n2026.12.01 11:30:03,커피,"3,500",,4000\n20261202,급여,-,20000,24000';
@@ -17,7 +20,7 @@ test("bank CSV maps both layouts without silently guessing a direction", () => {
   // A row with both directions is skipped with its real line number (the bank title line counts), the rest still import.
   const mixed = importLedger(source.replace(",-,", ",10,"), "2026-12-10");
   assert.equal(mixed.items.length, 1);
-  assert.deepEqual(JSON.parse(JSON.stringify(mixed.skipped)), [{ line: 4, reason: "입금·출금 구분을 알 수 없어요" }]);
+  assert.deepEqual(plain(mixed.skipped), [{ line: 4, reason: "입금·출금 구분을 알 수 없어요" }]);
   const manual = "시점,상점,거래유형,원화\n2026/12/05,점심,출금,12000";
   const fields = { ...inspectCsv(manual).mapping, date: 0, title: 1, amount: 3 };
   assert.equal(importLedger(manual, "2026-12-10", fields).items[0].amount, 12000);
@@ -54,7 +57,26 @@ test("CSV import keeps good rows, names bad ones by their file line, and reads �
   assert.throws(() => importLedger("날짜,내용,구분,금액\n2026-12-01,커피,지출,abc", "2026-12-10"), /2번째 줄: 금액을 읽지 못했어요/);
   // The same file twice in one import is flagged for review, not silently doubled.
   const twice = importLedger("날짜,내용,구분,금액\n2026-12-01,커피,지출,3500\n2026-12-01,커피,지출,3500", "2026-12-10").items;
-  assert.deepEqual(JSON.parse(JSON.stringify(twice.map((r) => r.review.length))), [0, 1]);
+  assert.deepEqual(plain(twice.map((r) => r.review.length)), [0, 1]);
+});
+
+test("ledger CSV round-trips quoted Korean, formulas, and flags duplicate rows", () => {
+  const tx = { title: '=SUM(1,2)"한글"', category: {name: "기타"}, type: "EXPENSE",
+    occurredAt: "2026-12-14T16:00:00Z", amount: 9800 };
+  const csv = exportLedger([tx,tx]);
+  assert.ok(csv.includes("\u0027=SUM"));
+  const rows = importLedger(csv, "2026-12-15").items;
+  assert.equal(rows[0].date, "2026-12-15");
+  assert.equal(rows[0].title, tx.title);
+  assert.equal(rows[0].categoryName, "기타");
+  assert.equal(rows[1].review.length, 1);
+  assert.throws(() => importLedger(csv, "2026-12-14"));
+  // One bad amount skips only that row (line 2), the other still imports.
+  const partial = importLedger(csv.replace("9800","-5"), "2026-12-15");
+  assert.equal(partial.items.length, 1);
+  assert.equal(partial.skipped[0].line, 2);
+  assert.throws(() => importLedger(csv.replaceAll("9800","-5"), "2026-12-15"));
+  assert.throws(() => importLedger(csv.slice(0,-1), "2026-12-15"));
 });
 
 test("approval history retains only transaction fields and rejects sensitive, duplicate and reversed texts", () => {
@@ -68,11 +90,42 @@ test("approval history retains only transaction fields and rejects sensitive, du
   assert.ok(!JSON.stringify(rows).includes("Web발신"));
 });
 
+test("one-line entry separates expenses and plans, including month boundaries", () => {
+  const parse = text => plain(quickEntry(text, "2027-01-01"));
+  assert.deepEqual(parse("어제 택시 8500"), {
+    date: "2026-12-31", title: "택시", amount: 8500, category: "교통", planned: false,
+  });
+  assert.equal(parse("점심 12,000원").category, "식비");
+  assert.equal(parse("편의점 1.2만").amount, 12000);
+  assert.equal(parse("토요일 약속 3만원").date, "2027-01-02");
+  assert.equal(parse("내일 점심 15000").planned, true);
+  for (const bad of ["점심 0","택시 1,00","카페 2.3원","커피 5000 3000","점심 1000000000000"]) {
+    assert.equal(quickEntry(bad, "2027-01-01"), undefined);
+  }
+});
+
 test("salary is income, future income is never converted to a scheduled expense", () => {
   assert.equal(quickEntry("월급 250만원", "2026-12-16").income, true);
   assert.equal(quickEntry("월급 250만원", "2026-12-16").amount, 2500000);
   assert.equal(quickEntry("내일 월급 250만원", "2026-12-16"), undefined);
   assert.equal(quickEntry("월급날 점심 10000", "2026-12-16").income, undefined);
+});
+
+test("report comparison uses equal days over leap years and year boundaries", () => {
+  assert.deepEqual(plain(reportRange("2024-03-01","2024-03-03")), {
+    start:"2024-03-01", end:"2024-03-03", previousStart:"2024-02-27", previousEnd:"2024-02-29"
+  });
+  assert.equal(reportRange("2027-01-01","2027-01-01").previousStart, "2026-12-31");
+  assert.equal(reportRange("2027-01-02","2027-01-01"), undefined);
+});
+
+test("monthly report compares with the same days of last month, clamped to its last day", () => {
+  assert.deepEqual(plain(monthReportRange("2026-12-16")), {
+    start:"2026-12-01", end:"2026-12-16", previousStart:"2026-11-01", previousEnd:"2026-11-16"
+  });
+  assert.equal(monthReportRange("2027-03-31").previousEnd, "2027-02-28");
+  assert.equal(monthReportRange("2024-03-30").previousEnd, "2024-02-29");
+  assert.equal(monthReportRange("2027-01-05").previousStart, "2026-12-01");
 });
 
 test("monthly report distinguishes missing days, excludes adjustments and remembers a corrected merchant", async () => {

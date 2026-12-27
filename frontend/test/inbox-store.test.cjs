@@ -1,48 +1,23 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
 // Exercise the real storage queue with isolated device storage and SecureStore's size limit.
 function loadStore(saved = new Map()) {
-  const modules = {};
-  function load(name) {
-    if (modules[name]) return modules[name];
-    const source = fs.readFileSync(
-      require.resolve(`../src/service/${name}.ts`),
-      "utf8",
-    );
-    const js = ts.transpileModule(source, {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.CommonJS,
+  const store = loadTs("service/inboxStore.ts", {
+    react: {},
+    "./storage": {
+      readStorage: async (key) => saved.get(key) ?? null,
+      writeStorage: async (key, value) => {
+        if (value === null) saved.delete(key);
+        else {
+          assert.ok(Buffer.byteLength(value, "utf8") <= 2048);
+          saved.set(key, value);
+        }
       },
-    }).outputText;
-    const context = {
-      exports: {},
-      require: (path) => {
-        if (path === "react") return {};
-        if (path === "./storage")
-          return {
-            readStorage: async (key) => saved.get(key) ?? null,
-            writeStorage: async (key, value) => {
-              if (value === null) saved.delete(key);
-              else {
-                assert.ok(Buffer.byteLength(value, "utf8") <= 2048);
-                saved.set(key, value);
-              }
-            },
-          };
-        if (path === "./inboxRecords") return load("inboxRecords");
-        throw new Error(`Unexpected import: ${path}`);
-      },
-    };
-    vm.runInNewContext(js, context);
-    modules[name] = context.exports;
-    return context.exports;
-  }
-  return { ...load("inboxStore"), saved };
+    },
+  });
+  return { ...store, saved };
 }
 
 test("concurrent taps persist individually across restart and are isolated by user", async () => {
