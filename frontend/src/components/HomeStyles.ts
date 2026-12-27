@@ -3,12 +3,12 @@ import { colors, radius } from "@/theme";
 
 export const styles = StyleSheet.create({
   hero: {
-    minHeight: 196,
+    minHeight: 160,
     flexGrow: 1,
     backgroundColor: colors.brand,
     borderRadius: radius.soft,
-    padding: 18,
-    paddingBottom: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
   },
   // Nothing left to spend today: the panel turns navy ink instead of red (design system: no red on the hero).
   heroEmpty: { backgroundColor: colors.text },

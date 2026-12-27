@@ -38,13 +38,9 @@ export function merchantCategory(s: Store, title: string) {
   const key = (v: string) => v.trim().replace(/\s+/g, "").toLowerCase();
   const wanted = key(title);
   if (!wanted) return;
-  return recentExpenseCategory(s, row => key(row.title) === wanted);
-}
-
-export function recentExpenseCategory(s: Store, matches: (row: Readonly<TxRow>) => boolean = () => true) {
   let recent: { categoryId: number; updatedAt: number } | undefined;
   s.scan<TxRow>(C.transactions, (row) => {
-    if (row.type === "EXPENSE" && !row.fromFixed && matches(row) &&
+    if (row.type === "EXPENSE" && !row.fromFixed && key(row.title) === wanted &&
         (!recent || row.updatedAt >= recent.updatedAt)) recent = { categoryId: row.categoryId, updatedAt: row.updatedAt };
   });
   return recent?.categoryId;

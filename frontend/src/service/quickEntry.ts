@@ -5,6 +5,7 @@ export function quickEntry(line: string, today: string, defaultDate = today) {
   if (!match) return;
   const [, when, rawTitle, digits, fraction, man] = match;
   const title = rawTitle.trim();
+  if (/^(오늘|어제|내일|[일월화수목금토]요일)(?:\s|$)/.test(title)) return;
   if (!title || /(?:^|\s)[\d,]+원?(?:\s|$)/.test(title) || (fraction && !man)) return;
   const amount = Number(digits.replace(/,/g, "")) * (man ? 10000 : 1)
     + Number((fraction ?? "").padEnd(4, "0"));
