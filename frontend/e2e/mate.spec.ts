@@ -119,7 +119,7 @@ test("AI 메이트 (fake model): a downloadable model offers 준비하기, not '
     return g.__downloads;
   })).toBe(1);
   await openMate(page);
-  await expect(page.getByRole("button", { name: "오늘 예산", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "지난달과 비교", exact: true })).toBeVisible();
 });
 
 test("AI 메이트: a failed download while on home surfaces its cause and allows retry", async ({ page }) => {
@@ -170,7 +170,8 @@ test("AI 메이트 (fake model): today's budget comes from the ledger, the comme
   await onboard(page);
   await closeGift(page);
   await openMate(page);
-  await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
+  await page.getByLabel("AI 메이트에게 질문").fill(text);
+  await page.getByLabel("AI 메이트에게 질문").press("Enter");
   await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.\n천천히 써 봐요\.$/)).toBeVisible();
 });
 
@@ -180,7 +181,8 @@ test("AI 메이트 (fake model): a comment with numbers is dropped and only the 
   await onboard(page);
   await closeGift(page);
   await openMate(page);
-  await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
+  await page.getByLabel("AI 메이트에게 질문").fill(text);
+  await page.getByLabel("AI 메이트에게 질문").press("Enter");
   await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.$/)).toBeVisible();
   await expect(page.getByText(/777,777/)).toHaveCount(0);
 });
@@ -232,7 +234,8 @@ test("AI 메이트 (fake model): report the newest answer from the header, nothi
   await onboard(page);
   await closeGift(page);
   await openMate(page);
-  await page.getByRole("button", { name: "오늘 예산", exact: true }).click();
+  await page.getByLabel("AI 메이트에게 질문").fill(text);
+  await page.getByLabel("AI 메이트에게 질문").press("Enter");
   await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\./)).toBeVisible();
   const flag = page.getByRole("button", { name: "AI 답변 신고", exact: true });
   await expect(flag).toBeEnabled();
@@ -311,7 +314,7 @@ test("AI 메이트 (fake model): offline report fails without breaking the chat;
   await onboard(page);
   await closeGift(page);
   await openMate(page);
-  await page.getByRole("button", { name: "지출 기록", exact: true }).click();
+  await page.getByRole("button", { name: "지금 사도 될까?", exact: true }).click();
   const flag = page.getByRole("button", { name: "AI 답변 신고", exact: true });
   await expect(flag).toBeDisabled();
   const input = page.getByLabel("AI 메이트에게 질문");
@@ -346,13 +349,13 @@ test("AI 메이트 (fake model): asks 18+ once before touching the model; closin
   await openMate(page);
   await expect(title).toBeVisible();
   await page.getByRole("button", { name: "만 18세 이상이에요", exact: true }).click();
-  await expect(page.getByRole("button", { name: "오늘 예산", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "지난달과 비교", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (globalThis as Record<string, unknown>).__nanoCalls)).toBeGreaterThan(0);
   expect(await page.evaluate(() => localStorage.getItem("mate.adultConfirmed"))).toBe("yes");
   // Asked once: a new visit goes straight in.
   await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
   await expect(page).toHaveURL(/\/home$/);
   await openMate(page);
-  await expect(page.getByRole("button", { name: "오늘 예산", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "지난달과 비교", exact: true })).toBeVisible();
   await expect(title).toHaveCount(0);
 });

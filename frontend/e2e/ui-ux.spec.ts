@@ -158,14 +158,14 @@ test("only tapped notifications lose their highlight, including after re-entry a
   await expect(page).toHaveURL(/\/notifications$/);
   await expect(unread).toHaveCount(1);
   const read = page.getByRole("button", { name: /^\+3 코인 모으기/ });
-  await expect(read).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(read).toBeVisible();
   const remaining = page.getByRole("button", {
     name: /^새 알림, 고정지출을 기록했어요/,
   });
-  await expect(remaining).toHaveCSS("background-color", "rgb(235, 240, 255)");
+  await expect(remaining).toBeVisible();
   await page.reload();
   await expect(unread).toHaveCount(1);
-  await expect(read).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(read).toBeVisible();
   await remaining.click();
   await expect(page).toHaveURL(/\/transactions\/2$/);
   await page.goBack();

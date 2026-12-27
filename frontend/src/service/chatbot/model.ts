@@ -3,7 +3,11 @@ import { type ComponentProps } from "react";
 import { ApiError } from "../api/client";
 import type { ChatRequest, ChatResponse } from "../types";
 
-export const mateImg = require("../../../assets/chatbot/mate.png");
+export const mateImg = {
+  ANALYST: require("../../../assets/chatbot/analyst.png"),
+  FRIEND: require("../../../assets/chatbot/friend.png"),
+  COACH: require("../../../assets/chatbot/coach.png"),
+};
 
 export const MATE_KEY = "chatbot.mate";
 
@@ -45,7 +49,7 @@ export type Msg = {
 
 export type Step = "loading" | "select" | "menu" | "chat";
 
-/** AI 메이트 스타일. 처음 한 번 고르고, 이후엔 설정(톱니)에서만 바꾼다. */
+/** AI 메이트 스타일. 처음 한 번 고르고, 이후엔 고양이에서만 바꾼다. */
 export const mates: {
   id: MateId;
   name: string;
@@ -76,29 +80,26 @@ export const mates: {
   },
 ];
 
-export type TopicId = "today" | "analysis" | "record" | "plan";
+export type TopicId = "buy" | "save" | "compare" | "plan";
 
-/** 메뉴. ask가 있으면 그 질문을 바로 보내고, 없으면 안내와 예시 질문을 보여 준다. */
-export const topics: {
-  id: TopicId;
-  title: string;
-  desc: string;
-  icon: IconName;
-  ask?: string;
-}[] = [
-  { id: "today", title: "오늘 예산", desc: "오늘 얼마까지\n써도 되는지", icon: "wallet", ask: "오늘 얼마까지 써도 돼?" },
-  { id: "analysis", title: "소비 분석", desc: "이번 달\n어디에 썼는지", icon: "stats-chart", ask: "이번 달 소비 분석해줘" },
-  { id: "record", title: "지출 기록", desc: "말로 쓴 돈을\n기록해요", icon: "create" },
-  { id: "plan", title: "예정 지출", desc: "약속을 말하면\n예정 지출로", icon: "calendar" },
+export const topics: { id: TopicId; title: string; desc: string; icon: IconName }[] = [
+  { id: "buy", title: "지금 사도 될까?", desc: "구매 후 남는 생활비", icon: "bag-handle-outline" },
+  { id: "save", title: "더 모을 수 있을까?", desc: "저축을 늘린 뒤 예산", icon: "wallet-outline" },
+  { id: "compare", title: "지난달과 비교", desc: "같은 기간 지출 차이", icon: "git-compare-outline" },
+  { id: "plan", title: "약속 비용 잡기", desc: "날짜별 지출 계획", icon: "calendar-outline" },
 ];
 
-export const topicIntro: Record<"record" | "plan", { text: string; quick: string[] }> = {
-  record: {
-    text: "쓴 돈을 말해 주세요. 확인한 뒤에 기록해요.",
-    quick: ["점심 12000원", "어제 택시 8500원", "점심 12000원 저녁 18000원 썼어"],
+export const topicIntro: Record<Exclude<TopicId, "compare">, { text: string; quick: string[] }> = {
+  buy: {
+    text: "사고 싶은 물건과 가격을 알려 주세요.",
+    quick: ["오늘 신발 8만원 사도 돼?", "내일 3만원 써도 돼?"],
+  },
+  save: {
+    text: "얼마를 더 모으고 싶으세요?",
+    quick: ["이번 달 5만원 더 모으면 얼마나 줄어?", "10만원 더 저축해도 괜찮아?"],
   },
   plan: {
-    text: "약속을 날짜와 함께 말해 주세요. 확인한 뒤에 예정 지출로 등록해요.",
+    text: "약속 날짜와 내용을 알려 주세요.",
     quick: ["다음 주 금요일 친구랑 술 약속", "이번 주말 데이트 10만원 잡아줘"],
   },
 };

@@ -20,7 +20,7 @@ import { getTodayBudget, ApiError, sessionGeneration } from "../api/client";
 import { MyBubble, TypingBubble } from "../chatbot/bubbles";
 import { BudgetCard } from "../chatbot/cards";
 import { Composer, KeyboardFrame } from "../chatbot/Composer";
-import { MATE_KEY, mates, topicIntro, topics, whenText, type MateId, type TopicId } from "../chatbot/model";
+import { MATE_KEY, mates, topicIntro, whenText, type MateId, type TopicId } from "../chatbot/model";
 import { EnterView, MateSelect, Menu, RoomHeader } from "../chatbot/parts";
 import { styles } from "../chatbot/styles";
 import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
@@ -287,9 +287,8 @@ function Room() {
   };
 
   const openTopic = (id: TopicId) => {
-    const t = topics.find((x) => x.id === id)!;
-    if (t.ask) return void ask(t.ask);
-    const intro = topicIntro[id as "record" | "plan"];
+    if (id === "compare") return void ask("이번 달 지출을 지난달 같은 기간과 비교해 줘");
+    const intro = topicIntro[id];
     setStep("chat");
     push({ from: "bot", text: intro.text, quick: intro.quick });
   };
@@ -336,6 +335,7 @@ function Room() {
   return (
     <>
       <Chat
+        mate={mate}
         msgs={msgs}
         canReport={reportable.length > 0}
         onReport={() => {
@@ -383,6 +383,7 @@ function Room() {
 }
 
 function Chat({
+  mate,
   msgs,
   canReport,
   onReport,
@@ -395,6 +396,7 @@ function Chat({
   onSchedule,
   onSend,
 }: {
+  mate: MateId;
   msgs: Msg[];
   canReport: boolean;
   onReport: () => void;
@@ -416,7 +418,7 @@ function Chat({
   }, []);
   return (
     <KeyboardFrame>
-      <RoomHeader onBack={onBack} onSettings={onSettings} report={{ onPress: onReport, disabled: !canReport || busy }} />
+      <RoomHeader onBack={onBack} mate={mate} onSettings={onSettings} report={{ onPress: onReport, disabled: !canReport || busy }} />
       <EnterView style={{ backgroundColor: "#F6F8FC" }}>
         <ScrollView
           ref={scroll}

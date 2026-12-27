@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -191,7 +192,7 @@ function AttendanceBody({
           <T size={15} style={{ textAlign: "center", lineHeight: 23 }}>
             어제 예산을 지켰어요{" "}
             <T size={15} weight="800" color={colors.brandDark} num>
-              +{budgetBonus.amount} 🪙
+              +{budgetBonus.amount} <CoinIcon />
             </T>
           </T>
         )}
@@ -199,7 +200,7 @@ function AttendanceBody({
           <T size={15} style={{ textAlign: "center", lineHeight: 23 }}>
             출석 보상{" "}
             <T size={15} weight="800" color={colors.brandDark} num>
-              +{rewarded} 🪙
+              +{rewarded} <CoinIcon />
             </T>
           </T>
         )}
@@ -217,7 +218,7 @@ function AttendanceBody({
             오늘 출석하면{" "}
             {a.todayReward > 0 && (
               <T size={15} weight="800" color={colors.brandDark} num>
-                +{a.todayReward} 🪙
+                +{a.todayReward} <CoinIcon />
               </T>
             )}
             {a.todayOutfitId ? "코스튬" : ""}
@@ -225,7 +226,7 @@ function AttendanceBody({
         )}
         {a.checkedToday && !rewarded && !outfitId && (
           <T size={15} color={colors.textSub} style={{ textAlign: "center" }}>
-            {a.todayOutfitId ? "7일차 코스튬을 받았어요" : `오늘 출석 보상 +${a.todayReward} 🪙`}
+            {a.todayOutfitId ? "7일차 코스튬을 받았어요" : <>오늘 출석 보상 +{a.todayReward} <CoinIcon /></>}
           </T>
         )}
       </View>

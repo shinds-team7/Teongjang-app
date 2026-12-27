@@ -15,9 +15,7 @@ import {
 import Svg, {
   Defs,
   Ellipse,
-  LinearGradient,
   RadialGradient,
-  Rect,
   Stop,
 } from "react-native-svg";
 import { Button, T } from "@/components/ui";
@@ -27,7 +25,7 @@ import { mateImg, type MateId, mates, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
 /** 캐릭터 뒤의 옅은 파란 빛. */
-function Hero({ dots, compact = false }: { dots?: boolean; compact?: boolean }) {
+function Hero({ mate, dots, compact = false }: { mate: MateId; dots?: boolean; compact?: boolean }) {
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
       <Svg
@@ -45,7 +43,7 @@ function Hero({ dots, compact = false }: { dots?: boolean; compact?: boolean }) 
         <Ellipse cx="150" cy="110" rx="150" ry="95" fill="url(#glow)" />
       </Svg>
       <Image
-        source={mateImg}
+        source={mateImg[mate]}
         style={[styles.heroImg, compact && styles.menuHeroImg]}
         accessibilityLabel="AI 메이트 캐릭터"
       />
@@ -76,11 +74,13 @@ function BackButton({ onPress }: { onPress: () => void }) {
 
 /** 선택·메뉴·대화 공통 헤더. 세 화면이 같은 헤더를 써서 가운데만 바뀌는 한 대화방처럼 보인다. 설정 버튼이 없으면 자리만 둬 제목을 가운데에 맞춘다. */
 export function RoomHeader({
+  mate,
   onBack,
   onSettings,
   report,
 }: {
   onBack: () => void;
+  mate?: MateId;
   onSettings?: () => void;
   /** AI 답변 신고(대화 화면). 신고할 답변이 없으면 disabled */
   report?: { onPress: () => void; disabled: boolean };
@@ -106,8 +106,8 @@ export function RoomHeader({
           <Ionicons name="flag-outline" size={22} color={colors.text} />
         </Pressable>
       )}
-      {onSettings ? (
-        <SettingsButton onPress={onSettings} />
+      {onSettings && mate ? (
+        <SettingsButton mate={mate} onPress={onSettings} />
       ) : (
         <View style={styles.backBtn} />
       )}
@@ -147,8 +147,8 @@ export function EnterView({
   );
 }
 
-/** 메이트 스타일 선택을 연다(메뉴·대화 화면 오른쪽 위). */
-function SettingsButton({ onPress }: { onPress: () => void }) {
+/** 메이트 스타일 선택을 연다(대화 화면 오른쪽 위). */
+function SettingsButton({ mate, onPress }: { mate: MateId; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -157,12 +157,12 @@ function SettingsButton({ onPress }: { onPress: () => void }) {
       hitSlop={10}
       style={styles.backBtn}
     >
-      <Ionicons name="settings-outline" size={24} color={colors.text} />
+      <Image source={mateImg[mate]} style={{ width: 34, height: 34 }} />
     </Pressable>
   );
 }
 
-/** 1단계: 처음 한 번만 보이는 스타일 선택. 이후엔 메뉴·대화 화면 톱니에서 들어온다. */
+/** 1단계: 처음 한 번만 보이는 스타일 선택. 이후엔 고양이에서 들어온다. */
 export function MateSelect({
   initial,
   onDone,
@@ -172,97 +172,20 @@ export function MateSelect({
   onDone: (m: MateId) => void;
   onBack: () => void;
 }) {
-  const [sel, setSel] = useState(initial);
   return (
     <View style={styles.root}>
       <RoomHeader onBack={onBack} />
-      <EnterView>
-        <ScrollView
-          contentContainerStyle={styles.selectContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <Hero />
-          <View style={{ alignItems: "center", gap: space[2] }}>
-            <T size={22} weight="800" style={styles.center}>
-              안녕하세요!{"\n"}내 금융 메이트예요{" "}
-              <T size={22} color={colors.brand}>
-                💙
-              </T>
-            </T>
-            <T size={type.meta} color={colors.textMuted} style={styles.center}>
-              지금부터 어떤 스타일로{"\n"}도와드릴까요?
-            </T>
-          </View>
-          <View style={{ gap: space[3] }}>
-            <T size={type.body} weight="800">
-              AI 메이트 스타일 선택하기
-            </T>
-            <View style={{ gap: 10 }} accessibilityRole="radiogroup">
-              {mates.map((m) => {
-                const on = m.id === sel;
-                return (
-                  <Pressable
-                    key={m.id}
-                    accessibilityRole="radio"
-                    accessibilityLabel={m.name}
-                    accessibilityState={{ selected: on }}
-                    onPress={() => setSel(m.id)}
-                    style={({ pressed }) => [
-                      styles.mateRow,
-                      {
-                        backgroundColor: m.tint,
-                        borderColor: on ? colors.brand : "transparent",
-                      },
-                      pressTransition,
-                      pressed && { transform: [{ scale: 0.98 }] },
-                    ]}
-                  >
-                    <T size={26}>{m.emoji}</T>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <T size={15} weight="800">
-                        {m.name}
-                      </T>
-                      <T size={12} color={colors.textMuted}>
-                        {m.desc}
-                      </T>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={on ? colors.brand : colors.textMuted}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </ScrollView>
-        <View style={styles.footer}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => onDone(sel)}
-            style={({ pressed }) => [
-              styles.cta,
-              pressTransition,
-              pressed && { transform: [{ scale: 0.98 }] },
-            ]}
-          >
-            {/* 웹은 크기를 안 주면 기본 300px 폭으로 그려 버튼 절반만 칠한다 */}
-            <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-              <Defs>
-                <LinearGradient id="cta" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0" stopColor="#3D7BFF" />
-                  <Stop offset="1" stopColor="#0046FF" />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill="url(#cta)" />
-            </Svg>
-            <T size={type.body} weight="800" color={colors.onBrand}>
-              선택하고 시작하기
-            </T>
+      <ScrollView contentContainerStyle={styles.selectContent}>
+        {mates.map((m) => (
+          <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.name}
+            accessibilityState={{ selected: initial === m.id }} onPress={() => onDone(m.id)}
+            style={({ pressed }) => [styles.mateRow, { backgroundColor: m.tint,
+              borderColor: initial === m.id ? colors.brand : "transparent", opacity: pressed ? 0.8 : 1 }]}>
+            <Image source={mateImg[m.id]} resizeMode="contain" style={{ width: "39%", height: 124 }} />
+            <T size={18} weight="800" style={{ flex: 1 }}>{m.name}</T>
           </Pressable>
-        </View>
-      </EnterView>
+        ))}
+      </ScrollView>
     </View>
   );
 }
@@ -288,7 +211,7 @@ export function Menu({
   const compact = height < 900;
   return (
     <KeyboardFrame>
-      <RoomHeader onBack={onBack} onSettings={onSettings} />
+      <RoomHeader onBack={onBack} />
       <EnterView>
         <ScrollView
           contentContainerStyle={[styles.menuContent, compact && styles.menuContentCompact]}
@@ -296,7 +219,9 @@ export function Menu({
         >
           {/* 가운데 정렬로 감싸면 Hero가 이미지 폭으로 줄어 배경 빛이 잘린다 */}
           <View style={{ gap: space[2] }}>
-            <Hero dots compact />
+            <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
+              <Hero mate={mate} dots compact />
+            </Pressable>
             <View style={[styles.modeBadge, { alignSelf: "center" }]}>
               <T size={12} weight="700" color={colors.brand}>
                 {m.emoji} {m.name}
@@ -306,9 +231,6 @@ export function Menu({
           <View style={{ alignItems: "center", gap: space[2] }}>
             <T size={20} weight="800">
               무엇을 도와드릴까요?
-            </T>
-            <T size={type.meta} color={colors.textMuted} style={styles.center}>
-              원하는 메뉴를 선택하거나{"\n"}자유롭게 질문해보세요!
             </T>
           </View>
           <View style={styles.grid}>
@@ -341,10 +263,6 @@ export function Menu({
               </Pressable>
             ))}
           </View>
-          <T size={12} color={colors.textMuted} style={styles.center}>
-            입력한 잔액·기록 기준으로 답해요. 대화는 이 휴대폰 안에서만 처리하고
-            남기지 않아요.
-          </T>
         </ScrollView>
       </EnterView>
       <Composer initial={initial} onSend={onSend} />

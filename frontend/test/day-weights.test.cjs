@@ -29,7 +29,7 @@ test("percent labels are shares of the total", () => {
   );
 });
 
-test("record hint says what is missing or which period was used", () => {
+test("record hint says what is missing or how spending is used", () => {
   const base = { to: "2026-10-26", minDays: 7, minWeekdays: 3 };
   assert.equal(
     recordHint({ ...base, from: null, days: 0, weekdays: 0 }, false),
@@ -41,7 +41,7 @@ test("record hint says what is missing or which period was used", () => {
   );
   assert.equal(
     recordHint({ ...base, from: "2026-09-29", days: 28, weekdays: 7 }, true),
-    "9월 29일~10월 26일 기록 28일 기준",
+    "최근 3개월간 기록한 지출을 기반으로 배분해요",
   );
 });
 

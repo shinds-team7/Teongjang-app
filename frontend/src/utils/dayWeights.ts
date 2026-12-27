@@ -13,28 +13,11 @@ export const PRESET_LABEL: Record<Preset, string> = {
   CUSTOM: "직접 조정",
 };
 
-/** 홈 카드 아래 한 줄 설명 */
-export function presetNote(preset: Preset) {
-  switch (preset) {
-    case "EVEN":
-      return "남은 생활비를 모든 요일에 똑같이 나눠요";
-    case "RECORD":
-      return "기록한 지출이 많았던 요일에 더 나눠요";
-    case "WEEKEND":
-      return "토·일요일에 더 나눠요";
-    case "WEEKDAY":
-      return "월~금요일에 더 나눠요";
-    case "CUSTOM":
-      return "직접 정한 요일 비중대로 나눠요";
-  }
-}
-
-/** 고르는 화면의 프리셋 설명 */
 export const PRESET_DETAIL: Record<Exclude<Preset, "CUSTOM">, string> = {
-  EVEN: "모든 요일에 똑같이",
-  RECORD: "최근 3개월 안에 기록한 지출을 요일별로 평균 내서",
-  WEEKEND: "토·일요일에 더, 금요일에 조금 더",
-  WEEKDAY: "월~금요일에 더",
+  EVEN: "매일 같은 금액을 쓰도록 배분해요",
+  RECORD: "최근 3개월간 기록한 지출을 기반으로 배분해요",
+  WEEKEND: "금요일과 주말에 더 쓰도록 배분해요",
+  WEEKDAY: "평일에 더 쓰도록 배분해요",
 };
 
 type RecordInfo = {
@@ -46,16 +29,8 @@ type RecordInfo = {
   minWeekdays: number;
 };
 
-/** "2026-10-03" → "10월 3일" */
-function md(date: string) {
-  const [, m, d] = date.split("-").map(Number);
-  return `${m}월 ${d}일`;
-}
-
-/** 내 기록 기준을 쓸 수 있으면 기간, 아니면 무엇이 더 필요한지 */
 export function recordHint(r: RecordInfo, available: boolean) {
-  if (available && r.from)
-    return `${md(r.from)}~${md(r.to)} 기록 ${r.days}일 기준`;
+  if (available) return PRESET_DETAIL.RECORD;
   if (r.days < r.minDays)
     return `지출을 기록한 날이 ${r.minDays - r.days}일 더 있으면 쓸 수 있어요`;
   return `${r.minWeekdays}개 요일 이상 기록이 있으면 쓸 수 있어요`;

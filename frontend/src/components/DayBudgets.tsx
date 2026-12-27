@@ -5,7 +5,6 @@ import { won } from "@/utils/format";
 import {
   DAYS,
   PRESET_LABEL,
-  presetNote,
   type Preset,
 } from "@/utils/dayWeights";
 /** 32,400 → "3.2만". 칸이 좁아 만 원 단위로 줄이고, 금액 규칙대로 내림한다 */
@@ -118,9 +117,6 @@ export function DayBudgets({
           );
         })}
       </View>
-      <T size={13} color={colors.textMuted}>
-        {presetNote(preset)}
-      </T>
     </Card>
   );
 }
@@ -136,7 +132,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: colors.sunken,
   },
-  edit: { paddingHorizontal: 4, paddingVertical: 4 },
+  edit: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.sm, backgroundColor: colors.brandSoft },
   row: { flexDirection: "row", gap: 6 },
   day: { flex: 1, alignItems: "center", gap: 6 },
   barBox: { alignSelf: "stretch", height: 64, justifyContent: "flex-end" },

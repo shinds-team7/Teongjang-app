@@ -41,7 +41,7 @@ export const styles = StyleSheet.create({
     ...elevation1,
   },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.brand },
-  selectContent: { padding: space[5], paddingTop: 0, gap: space[5] },
+  selectContent: { flexGrow: 1, justifyContent: "center", padding: space[5], gap: space[5] },
   mateRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -51,21 +51,8 @@ export const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
   },
-  footer: {
-    paddingHorizontal: space[5],
-    paddingTop: space[2],
-    paddingBottom: space[5],
-  },
-  cta: {
-    height: 54,
-    borderRadius: radius.pill,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
-    boxShadow: "0 6px 16px rgba(0,70,255,0.25)",
-  },
-  menuContent: { padding: space[5], paddingTop: 0, gap: space[5] },
-  menuContentCompact: { padding: space[3], paddingTop: 0, gap: space[3] },
+  menuContent: { flexGrow: 1, justifyContent: "flex-end", padding: space[5], gap: space[8] },
+  menuContentCompact: { padding: space[4], gap: 24 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
   topic: {
     flexBasis: "46%",

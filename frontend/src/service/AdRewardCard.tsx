@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/CoinIcon";
 import { Platform, View } from "react-native";
 import { Button, Card, T } from "@/components/ui";
 import { colors } from "@/theme";
@@ -35,7 +36,7 @@ export function AdRewardCard({
       <View style={{ flex: 1, gap: 2 }}>
         <View accessible accessibilityLabel={`코인 ${balance}개`}>
           <T size={24} weight="800" num>
-            🪙 {money(balance)}
+            <CoinIcon /> {money(balance)}
           </T>
         </View>
         {Platform.OS !== "ios" && hint !== "" && (
@@ -46,7 +47,7 @@ export function AdRewardCard({
       </View>
       {Platform.OS !== "ios" && ad && (
         <Button
-          label="광고 🪙"
+          label="광고"
           accessibilityLabel="광고 보고 코인 받기"
           disabled={busy || left <= 0 || !adsSupported}
           onPress={onWatch}
