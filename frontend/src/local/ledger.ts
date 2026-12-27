@@ -28,6 +28,7 @@ import {
   type TodayResult,
   type Tx,
 } from "./budget";
+import { characterHistory, budgetForDay } from "./characterHistory";
 import { fail, invalid, LocalError } from "./errors";
 import { sha256Hex } from "./sha256";
 import type { Store } from "./store";
@@ -772,22 +773,7 @@ export class Ledger {
   // ---- character ----
 
   private history() {
-    const budgets = this.s
-      .all<DailyBudgetRow>(C.dailyBudgets)
-      .sort((a, b) => (a.date < b.date ? -1 : 1))
-      .map((d) => [d.date, d.dailyBudget] as [LocalDate, number]);
-    const spent = new Map<LocalDate, number>();
-    if (budgets.length) {
-      const from = startOf(budgets[0][0]);
-      this.s.scan<TxRow>(C.transactions, (t) => {
-        if (t.occurredAt >= from && t.type === "EXPENSE" && !t.fromFixed) {
-          const d = dateOf(t.occurredAt);
-          spent.set(d, (spent.get(d) ?? 0) + t.amount);
-        }
-      });
-    }
-    const attended = new Set(this.coinRows().filter((l) => l.reason === "ATTENDANCE").map((l) => l.refKey));
-    return { budgets, spent, attended };
+    return characterHistory(this.s, C);
   }
 
   character(today = this.today()): CharacterResult {
@@ -796,7 +782,7 @@ export class Ledger {
   }
 
   private keptBudget(day: LocalDate) {
-    const h = this.history();
+    const h = budgetForDay(this.s, C, day);
     return keptBudget(h.budgets, h.spent, day);
   }
 
