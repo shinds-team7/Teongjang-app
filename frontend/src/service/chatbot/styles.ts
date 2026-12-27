@@ -51,8 +51,8 @@ export const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
   },
-  menuContent: { flexGrow: 1, justifyContent: "flex-end", padding: space[5], gap: space[8] },
-  menuContentCompact: { padding: space[4], gap: 24 },
+  menuContent: { flexGrow: 1, padding: space[4], gap: space[5] },
+  menuContentCompact: { paddingVertical: space[3], gap: space[4] },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
   topic: {
     flexBasis: "46%",

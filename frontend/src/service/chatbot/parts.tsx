@@ -208,7 +208,7 @@ export function Menu({
 }) {
   const m = mates.find((x) => x.id === mate)!;
   const { height } = useWindowDimensions();
-  const compact = height < 900;
+  const compact = height < 780;
   return (
     <KeyboardFrame>
       <RoomHeader onBack={onBack} />
@@ -218,9 +218,9 @@ export function Menu({
           showsVerticalScrollIndicator={false}
         >
           {/* 가운데 정렬로 감싸면 Hero가 이미지 폭으로 줄어 배경 빛이 잘린다 */}
-          <View style={{ gap: space[2] }}>
+          <View style={{ flexGrow: 1, justifyContent: "center", gap: space[2] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
-              <Hero mate={mate} dots compact />
+              <Hero mate={mate} dots compact={compact} />
             </Pressable>
             <View style={[styles.modeBadge, { alignSelf: "center" }]}>
               <T size={12} weight="700" color={colors.brand}>

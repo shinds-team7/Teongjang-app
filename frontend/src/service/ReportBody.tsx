@@ -1,3 +1,4 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { Button, T } from "@/components/ui";
@@ -11,6 +12,12 @@ import type { Analysis } from "./types";
 type Insights = ReturnType<typeof periodInsights>;
 const TRACK = colors.sunken;
 const PREVIOUS = colors.textFaint;
+
+function spendingTone(delta = 0) {
+  if (delta < 0) return { ink: "#086647", fill: colors.positive, tint: colors.positiveSoft };
+  if (delta > 0) return { ink: "#AD3026", fill: colors.danger, tint: colors.dangerSoft };
+  return { ink: colors.brandDark, fill: colors.brand, tint: colors.brandSoft };
+}
 
 /** 생활비 리포트 본문. 받은 집계만 그리고, 이전 기간이 없으면(읽는 중·오류) 비교를 비워 둔다. */
 export function ReportBody({ current, previous, comparing, base, previousRange, insights, budgeted, explanation, onOpenTransactions }: {
@@ -28,6 +35,7 @@ export function ReportBody({ current, previous, comparing, base, previousRange, 
   onOpenTransactions: () => void;
 }) {
   const spending = previous && compareSpending(current.expenseTotal, previous.expenseTotal, base);
+  const tone = spendingTone(spending?.delta);
   const factors = previous ? changeFactors(current, previous) : [];
   const { days, balance, perDay, perExpense } = keyNumbers(current);
   const max = Math.max(current.expenseTotal, previous?.expenseTotal ?? 0);
@@ -39,15 +47,20 @@ export function ReportBody({ current, previous, comparing, base, previousRange, 
       </View>
 
       <View style={{ gap: 18 }}>
-        <View style={{ gap: 6 }}>
-          <T size={26} weight="800" accessibilityRole="header" style={{ lineHeight: 35 }}>
+        <View style={{ gap: 10, padding: 16, borderRadius: 18, backgroundColor: tone.tint }}>
+          <T size={23} weight="800" accessibilityRole="header" style={{ lineHeight: 31 }}>
             {spending?.headline ?? (comparing ? "지난 기간과 비교하고 있어요" : `이번 기간에 ${won(current.expenseTotal)} 썼어요`)}
           </T>
-          {spending?.rate && <T weight="700" color={colors.brand}>{spending.rate}</T>}
+          {spending?.rate && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Ionicons name={spending.delta < 0 ? "trending-down" : "trending-up"} size={21} color={tone.ink} />
+              <T size={17} num weight="800" color={tone.ink}>{spending.rate}</T>
+            </View>
+          )}
         </View>
         {previous && <>
           <View style={{ gap: 14 }}>
-            <CompareBar label="이번 기간" amount={current.expenseTotal} max={max} color={colors.brand} />
+            <CompareBar label="이번 기간" amount={current.expenseTotal} max={max} color={tone.fill} />
             <CompareBar label={`${base} (${previousRange.from.slice(5)} ~ ${previousRange.to.slice(5)})`}
               amount={previous.expenseTotal} max={max} color={PREVIOUS} />
           </View>
@@ -194,7 +207,7 @@ function Weekdays({ daily }: { daily: Analysis["daily"] }) {
 function Records({ insights, days, budgeted }: { insights: Insights; days: number; budgeted: boolean }) {
   const { kept, over, missing, unset, savings, growth } = insights;
   const parts = budgeted ? [
-    { label: "예산 이내", count: kept, color: colors.brand },
+    { label: "예산 이내", count: kept, color: colors.positive },
     { label: "초과", count: over, color: colors.danger },
     { label: "기록 없음", count: missing, color: colors.line },
     { label: "예산 설정 전", count: unset, color: PREVIOUS },
@@ -206,9 +219,13 @@ function Records({ insights, days, budgeted }: { insights: Insights; days: numbe
   return (
     <>
       {result && (
-        <View style={{ gap: 2 }}>
-          <T weight="600" num style={{ lineHeight: 22 }}>예산을 판정한 {result.judged}일 중 {kept}일 지켰어요 · {result.rate}</T>
-          <T size={13} color={colors.textMuted}>오늘은 현재까지 기록 기준</T>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          <View style={{ flexGrow: 1, gap: 4 }}>
+            <T weight="700" num>예산을 판정한 {result.judged}일 중 {kept}일 지켰어요</T>
+            <T size={13} color={colors.textMuted}>오늘은 현재까지 기록 기준</T>
+          </View>
+          <T size={26} weight="800" num color={kept ? "#086647" : colors.textSub}
+            accessibilityLabel={`예산 준수율 ${result.rate}`}>{result.rate}</T>
         </View>
       )}
       <View accessible accessibilityLabel={parts.map((p) => `${p.label} ${p.count}일`).join(", ")} style={{ gap: 12 }}>

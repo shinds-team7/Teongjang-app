@@ -71,7 +71,8 @@ test.describe("예산을 설정한 사용자", () => {
     await expect(report.getByText("그 외 1개 분류", { exact: true })).toBeVisible();
     await expect(report.getByLabel(/, 가장 큰 요일$/)).toHaveCount(2); // Wednesday and Saturday tie
     await expect(report.getByLabel("예산 이내 3일, 초과 1일, 기록 없음 10일, 예산 설정 전 1일", { exact: true })).toBeVisible();
-    await expect(report.getByText("예산을 판정한 4일 중 3일 지켰어요 · 75%", { exact: true })).toBeVisible();
+    await expect(report.getByText("예산을 판정한 4일 중 3일 지켰어요", { exact: true })).toBeVisible();
+    await expect(report.getByLabel("예산 준수율 75%")).toBeVisible();
     await expect(report.getByText("등급 점수 변화", { exact: true })).toBeVisible();
     // No on-device model here: the report is complete without the AI button.
     await expect(button(page, "AI 메이트로 지출 변화 보기")).toHaveCount(0);
