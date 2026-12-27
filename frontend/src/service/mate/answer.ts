@@ -83,7 +83,7 @@ export async function answer(action: Action, data: Data, todayDate: string): Pro
     case "simulate":
       return simulate(action, data, todayDate);
     case "spending":
-      return spending(action, data, todayDate);
+      return spending(action, data);
   }
 }
 
@@ -228,7 +228,7 @@ async function simulate(a: Extract<Action, { kind: "simulate" }>, data: Data, to
   };
 }
 
-async function spending(a: Extract<Action, { kind: "spending" }>, data: Data, today: string): Promise<Answer> {
+async function spending(a: Extract<Action, { kind: "spending" }>, data: Data): Promise<Answer> {
   const p = { from: a.from, to: a.to };
   const label = a.label;
   if (a.focus === "merchant") {

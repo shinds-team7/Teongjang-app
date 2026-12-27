@@ -225,7 +225,7 @@ type Raw = {
   amountReview?: boolean;
 };
 
-function finish(source: ImportSource, raws: Raw[]): ImportCandidate[] {
+function finish(raws: Raw[]): ImportCandidate[] {
   // OCR 누락·필터로 거래가 연속하지 않을 수 있다. 잔액 차이가 정확히 맞을 때만 부호 확인에 쓴다.
   return raws.map((r, i) => {
     const review: string[] = [];
@@ -608,12 +608,12 @@ export function parseReceipt(lines: OcrLine[], today: string): ParseResult {
       source === "kakaopay"
         ? parsePay(rows, today)
         : parseBalanceStyle(rows, today);
-    if (raws.length > 0) return { source, items: finish(source, raws) };
+    if (raws.length > 0) return { source, items: finish(raws) };
   }
   // 아는 화면 규칙으로 못 읽었으면 다른 은행·카드 앱 화면으로 보고 일반 규칙을 쓴다
   const generic = parseGeneric(rows, today);
   if (generic.length === 0) return { source, items: [] };
-  return { source: source ?? "other", items: finish("other", generic) };
+  return { source: source ?? "other", items: finish(generic) };
 }
 
 /** 원문 없이 실패한 단계를 구분하는 로컬 진단용 개수만 반환한다. */

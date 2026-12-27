@@ -1,9 +1,8 @@
 /**
- * 백엔드 없이 화면을 만들 때 쓰는 목 서버(docs/contracts/README.md). Prism이 스펙의 example 또는 형식에 맞는 값을 돌려준다.
+ * 2.x 서버 계약 확인용 Prism 목 서버. 3.x 화면은 기기 원장을 쓴다.
  *
- * 사용: npm run mock:api → http://localhost:4010, .env.local의 EXPO_PUBLIC_API_URL을 http://localhost:4010으로 두고 npm run web
- * Prism은 스펙의 servers(/api/v1)를 경로 매칭에 쓰지 않는다. 앱 클라이언트는 주소 뒤에 /api/v1을 붙이므로,
- * 경로 앞에 /api/v1을 붙인 사본을 임시 폴더에 만들어 Prism에 넘긴다. 정본 스펙은 그대로다.
+ * npm run mock:api → http://localhost:4010/api/v1
+ * Prism이 servers 경로를 생략하므로 임시 사본의 각 경로에 /api/v1을 붙인다.
  */
 const fs = require("node:fs");
 const os = require("node:os");

@@ -5,10 +5,10 @@
 ## 폴더
 
 ```text
-backend/                  (3.0 앱은 부르지 않음. 2.x 운영 서버와 계산의 원본) Spring Boot 4 · Java 21 · MySQL(Flyway). 패키지별: auth, budget, category, transaction, analysis, user, coin, outfit, referral, weblink, 공통 common·config(오류 형식·보안·설정값). Flyway Java 마이그레이션은 src/main/java/db/migration (구성은 backend/README.md)
+backend/                  (2.x 서버와 계산 원본. 3.x에서는 기존 기록 이전 시 조회) Spring Boot 4 · Java 21 · MySQL(Flyway). 패키지별: auth, budget, category, transaction, analysis, user, coin, outfit, referral, weblink, 공통 common·config(오류 형식·보안·설정값). Flyway Java 마이그레이션은 src/main/java/db/migration (구성은 backend/README.md)
 frontend/                 Expo(React Native) · Expo Router. 한 코드로 Android·iOS·웹
   src/app/                화면 경로(파일 하나 = 화면 하나). Expo Router 규칙상 경로 파일은 여기에만 둔다
-  src/local/              기기 원장(3.0): 서버 계산·서비스를 옮긴 것. store(저장·되돌림)·persist(SQLCipher/localStorage)·ledger(서비스)·budget(계산)·backup(암호화 백업)
+  src/local/              기기 원장(3.0): 서버 계산·서비스를 옮긴 것. store(저장·되돌림)·persist(SQLCipher/localStorage)·ledger(서비스)·characterHistory(캐릭터 이력·일별 예산 집계)·budget(계산)·backup(암호화 백업)
   src/service/            화면·세션·기능별 조회와 저장 함수·웹 테스트 대역 및 오류 처리
   src/components/         공통 UI
   src/theme/, src/utils/  색·글꼴 토큰, 날짜·금액 포맷

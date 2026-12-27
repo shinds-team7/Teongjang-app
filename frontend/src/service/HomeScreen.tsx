@@ -143,7 +143,6 @@ export function HomeScreen() {
         {s && status && (
           <>
             <CharacterStage
-              level={status.level}
               character={
                 // Android의 영상 뷰(네이티브)가 터치를 먹어 Pressable로 감싸면 눌러도 반응이 없었다.
                 // 영상은 터치를 받지 않게 하고, 그 위에 투명한 Pressable을 따로 덮는다.
