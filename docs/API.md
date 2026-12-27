@@ -1,7 +1,7 @@
 # Flex-able 서비스 API v1
 
 앱 API 경로의 v1은 API 버전이며 앱 버전과 독립적이다.
-앱 화면과 앱 서버의 요청·응답은 [OpenAPI 계약](contracts/app-api.yaml)을 따른다.
+2.x 서버와 기록 이전에 쓰는 요청·응답은 [OpenAPI 계약](contracts/app-api.yaml)을 따른다.
 
 3.0부터 외부 웹 연동 API와 서비스 키 인증을 제공하지 않는다.
 
@@ -14,7 +14,7 @@
 - 기기 전용 `grantAdReward(requestId)`(광고 SDK 보상 이벤트 뒤 10코인, 하루 3번, 같은 `requestId`는 한 번). 서버의 AdMob SSV 콜백을 대신한다. 계약 파일에는 없다(기기 안에서만 쓰는 함수).
 - `Idempotency-Key`는 기기 원장도 같은 규칙으로 지킨다. 요청 하나는 한 번에 저장하고 실패하면 되돌린다.
 
-## 공통
+## 2.x 서버 공통 규칙
 
 - Base URL(2.x 서버): `${EXPO_PUBLIC_API_URL}/api/v1` (예: `https://api.example.com/api/v1`, 로컬 `http://localhost:8080/api/v1`)
 - 요청·응답은 JSON(UTF-8). 인증이 필요한 요청은 `Authorization: Bearer <accessToken>`.

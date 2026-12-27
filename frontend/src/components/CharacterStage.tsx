@@ -30,7 +30,7 @@ export function pointsStatus(points: number, label: string): PaceStatus {
  * 출석 달력 버튼(attendance)은 영상 좌측 상단, 코인 잔액(coin)은 우측 상단에 띄운다. 캐릭터를 누르면 상점, 코인 칩을 누르면 코인 내역(여기에 [모으기])이다.
  * character 는 16:9 칸에 화면 폭을 꽉 채워 그린다(영상 가장자리는 무대 색으로 녹아 있다).
  */
-export function CharacterStage({ level, character, coin, attendance, gauge, help, children }: { level: Level; character: ReactNode; coin?: ReactNode; attendance?: ReactNode; gauge: PaceStatus; help?: ReactNode; children: ReactNode }) {
+export function CharacterStage({ character, coin, attendance, gauge, help, children }: { character: ReactNode; coin?: ReactNode; attendance?: ReactNode; gauge: PaceStatus; help?: ReactNode; children: ReactNode }) {
   // 사용 가이드가 가리키는 자리(service/HomeGuide)
   const charRef = useGuideTarget('character');
   const coinRef = useGuideTarget('coin');

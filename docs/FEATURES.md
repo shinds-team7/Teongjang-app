@@ -1,6 +1,6 @@
 # 현재 기능 기준표
 
-기준 2026-12-16, 3.0 코드(서버 없음, [결정](decisions/2026-12-16-serverless-v3.md)). 3.0은 앱이 서버를 부르지 않고 기기 원장(`frontend/src/local/`)이 같은 경로에 답한다. "API·저장" 칸의 경로는 기기 원장이 처리하며, 서버 클래스 이름은 계산의 원본을 가리킨다. 코드에 있는 것과 운영에 배포된 것은 다를 수 있다. 배포·실기기 확인 기록은 [`HANDOFF.md`](HANDOFF.md)가 기준이다.
+3.x 화면은 [기능별 함수](decisions/2026-12-26-local-services.md)로 기기 원장(`frontend/src/local/`)을 직접 호출한다. “API·저장”의 경로와 서버 클래스는 2.x 계약과 계산 원본을 대조하기 위한 표기다. 2.x 기록 이전은 기존 서버를 조회한다. 배포·실기기 확인 기록은 [HANDOFF.md](HANDOFF.md)를 따른다.
 기능을 추가하거나 바꾸면 이 표를 같이 고친다. README와 HANDOFF는 이 표를 기준으로 쓴다.
 
 구분: **서비스** = 실제 앱(Android·iOS·웹) / **시연** = 예시 데이터 웹 화면(2026-10-19부터 웹사이트 저장소 [`shinds-team7/flexable-web`](https://github.com/shinds-team7/flexable-web)의 `/m`) / **미구현** = 계획만 있음
