@@ -221,10 +221,10 @@ test("coins: check-in, attendance, ad reward and bonus, purchase, equip, ledger"
   const att = await run(ledger => ledger.attend());
   assert.equal(att.rewarded, 5);
   assert.equal((await run(ledger => ledger.attend())).rewarded, 0);
-  await assert.rejects(run(ledger => ledger.adBonus({ requestId: "req-00001", watchedSeconds: 31 })), (e) => e.code === "AD_NOT_REWARDED");
+  await assert.rejects(run(ledger => ledger.adBonus({ requestId: "ad-000001", watchedSeconds: 31 })), (e) => e.code === "AD_NOT_REWARDED");
   assert.equal((await run(ledger => ledger.rewardAd({ requestId: "ad-000001" }))).rewarded, true);
   assert.equal((await run(ledger => ledger.rewardAd({ requestId: "ad-000001" }))).rewarded, false);
-  const bonus = await run(ledger => ledger.adBonus({ requestId: "req-00001", watchedSeconds: 31 }));
+  const bonus = await run(ledger => ledger.adBonus({ requestId: "ad-000001", watchedSeconds: 31 }));
   assert.equal(bonus.total, 20);
   for (const id of ["ad-000002", "ad-000003", "ad-000004"]) await run(ledger => ledger.rewardAd({ requestId: id }));
   assert.equal((await run(ledger => ledger.walletResponse())).ad.rewardedToday, 3);

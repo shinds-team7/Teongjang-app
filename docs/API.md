@@ -371,7 +371,7 @@ state와 loginCode는 주입 Clock 기준 메모리 저장소에 보관하고 �
 
 고정지출 자동 기록: `GET /budget/today`, `GET /budget/seed-money`, `POST /budget/seed-money/entries`, `GET /transactions`, `GET /analysis/summary`를 부르면 먼저 잔액 기준일(`balanceAt`의 날짜) ~ 오늘 사이에 날짜가 된 고정지출을 지출 거래로 만든다(`budget/FixedExpensePoster.java`).
 
-- 실패했을 때: 내역(`GET /transactions`)·분석은 기록을 별도 트랜잭션으로 먼저 커밋하고, DB 오류로 실패하면 경고 로그만 남기고 조회를 계속한다(다음 조회 때 다시 시도). 오늘 쓸 수 있는 돈과 시드머니 조회·반영은 설정 행을 잠근 같은 트랜잭션에서 기록하고 계산하므로, 기록이 실패하면 그 요청도 실패한다
+- 실패했을 때: 내역(`GET /transactions`)·분석은 기록을 별도 트랜잭션으로 먼저 커밋하고, DB 오류로 실패하면 경고 로그만 남기고 조회를 계속한다(다음 조회 때 다시 시도). 오늘 쓸 수 있는 돈과 시드머니 조회·반영은 설정 행을 잠근 같은 트랜잭션에서 기록하고 계산하므로, 기록이 실패하면 그 요청도 실패한다. 3.x 기기 원장도 같다(`frontend/src/local/index.ts` `runLedgerAfterDue`)
 
 - 카테고리 "고정지출"(2026-11-14 전 가입자만 있음, 이름을 바꿨으면 아이콘 `repeat`인 것), 없으면 "기타", `title` = 고정지출 이름, `memo` = "고정지출 자동 기록", `fromFixed` = true, `occurredAt` = 그 날짜 0시(잔액 기준일 당일이면 기준 시각 직후)
 - 날짜·항목(일자·이름·순번)마다 한 번만 만든다. 사용자가 거래를 지우거나 설정을 다시 저장해도 같은 날짜는 다시 만들지 않는다

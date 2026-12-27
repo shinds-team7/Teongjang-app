@@ -83,7 +83,7 @@ for (const engine of process.env.SQLCIPHER_MODULE ? ["plain", "cipher"] : ["plai
   }
 }
 
-test("a commit that succeeds but reports an error: memory hides the row until restart, direct SQL does not", async () => {
+test("a commit that succeeds but reports an error shows the row without a restart", async () => {
   for (const kind of KINDS) {
     const file = newFile();
     const app = openLedger(kind, file, { clock });
@@ -99,7 +99,7 @@ test("a commit that succeeds but reports an error: memory hides the row until re
     app.close();
     const again = openLedger(kind, file, { clock });
     assert.equal(await has(again), true);
-    assert.equal(shown, kind !== "memory");
+    assert.equal(shown, true);
     again.close();
   }
 });

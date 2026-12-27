@@ -42,21 +42,26 @@ export class Store {
   private cols = new Map<string, Map<string, unknown>>();
   private pending: Map<string, { col: string; id: string; before: unknown | undefined }> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
-  private loaded: Promise<void> | null = null;
+  private loaded = false;
+  /** A save reported an error: storage may or may not hold it, so read the rows again before the next request. */
+  private stale = false;
 
   constructor(private readonly persistence: Persistence) {}
 
-  private ensureLoaded() {
-    return (this.loaded ??= this.persistence
-      .load()
-      .then((rows) => {
-        this.cols.clear();
-        for (const r of rows) this.col(r.col).set(r.id, r.value);
-      })
-      .catch((e) => {
-        this.loaded = null;
-        throw e;
-      }));
+  /** Called only inside the queue of `run`, so it never overlaps itself. */
+  private async ensureLoaded() {
+    if (this.loaded && !this.stale) return;
+    let rows: Change[];
+    try {
+      rows = await this.persistence.load();
+    } catch (e) {
+      if (!this.loaded) throw e;
+      return; // keep the undone memory and try again on the next request
+    }
+    this.cols.clear();
+    for (const r of rows) this.col(r.col).set(r.id, r.value);
+    this.loaded = true;
+    this.stale = false;
   }
 
   private col(name: string) {
@@ -77,7 +82,11 @@ export class Store {
           id,
           value: this.cols.get(col)?.has(id) ? structuredCopy(this.cols.get(col)!.get(id)) : null,
         }));
-        if (changes.length) await this.persistence.save(changes);
+        if (changes.length)
+          await this.persistence.save(changes).catch((e) => {
+            this.stale = true;
+            throw e;
+          });
         return value;
       } catch (e) {
         this.rollback();

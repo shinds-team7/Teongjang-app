@@ -141,6 +141,24 @@ test("an ad pays once per request id and three times a day, and midnight opens t
   assert.equal(wallet(disk).balance, 540);
 });
 
+test("an ad paid just before midnight keeps its watch-time bonus and uses none of the next day's three", async (t) => {
+  const { coins, reopen, disk, clock } = setup(t, "2026-12-01T23:59:59.999");
+  await coins.checkIn();
+  await coins.grantAdReward("ad-000001");
+  clock.now += 1;
+  const next = reopen();
+  const got = await next.claimAdBonus("ad-000001", 40);
+  assert.deepEqual([got.bonus, got.total, got.wallet.ad.rewardedToday], [10, 20, 0]);
+  await next.claimAdBonus("ad-000001", 40); // still once per ad
+  for (const id of ["ad-000002", "ad-000003", "ad-000004"]) {
+    assert.equal((await next.grantAdReward(id)).rewarded, true);
+    assert.equal((await next.claimAdBonus(id, 40)).bonus, 10);
+  }
+  assert.equal((await next.grantAdReward("ad-000005")).rewarded, false);
+  await assert.rejects(next.claimAdBonus("ad-000005", 40), code("AD_NOT_REWARDED")); // an unpaid ad has no bonus
+  assert.equal(wallet(disk).balance, 580);
+});
+
 test("the watch-time bonus needs a paid ad, pays once per ad and follows the seconds", async (t) => {
   const { coins, disk } = setup(t);
   await coins.checkIn();

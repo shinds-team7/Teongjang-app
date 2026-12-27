@@ -303,8 +303,6 @@ test("when saving automatic records fails, nothing stays in memory and the retry
   go("2026-12-02T09:00:00");
   disk.fail = true;
   await assert.rejects(run(ledger => ledger.todayBudget()), /save failed/);
-  // docs/API.md lets the server's history answer even if recording fails; the device rejects it. Only the rows matter here.
-  await Promise.allSettled([run(ledger => ledger.listTransactions({ from: "2026-12-01", to: "2026-12-02" }))]);
   await assert.rejects(run(ledger => ledger.todayBudget()), /save failed/);
   assert.deepEqual(everything(disk), before);
   assert.deepEqual(await inMemory(store), before); // rows, id counters, incomePostedOn and postings are all undone
@@ -320,6 +318,73 @@ test("when saving automatic records fails, nothing stays in memory and the retry
   const next = reopen();
   assert.deepEqual(await next.run(ledger => ledger.todayBudget()), retried);
   assert.deepEqual(everything(disk), rows);
+});
+
+/** The real screen queries (service/recordQueries.ts) over the same saved rows and clock. */
+function screens(t, disk, clock) {
+  t.mock.method(Date, "now", () => clock.now);
+  const warn = t.mock.method(console, "warn", () => {});
+  const queries = loadTs("service/recordQueries.ts", {
+    "./persist": { persistence: disk }, "react-native": { Platform: { OS: "android" } },
+  });
+  return { ...queries, warn };
+}
+
+test("history and analysis still open when automatic records cannot be saved, and record them once later", async (t) => {
+  const { run, go, disk, clock } = setup("2026-11-20T12:00:00");
+  await saveBudget(run, { payday: 1, incomeAmount: 2500000, fixedExpenses: [{ ...RENT, day: 1 }] });
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
+  go("2026-11-30T12:00:00");
+  await run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 8000, categoryId: food.id, title: "점심" }));
+  const before = everything(disk);
+  go("2026-12-02T09:00:00");
+  const { getTransactions, getAnalysis, warn } = screens(t, disk, clock);
+  const range = { from: "2026-11-30", to: "2026-12-02" };
+  disk.fail = true;
+  assert.deepEqual(plain((await getTransactions(range)).items.map((i) => i.title)), ["점심"]);
+  assert.equal((await getAnalysis(range)).expenseTotal, 8000);
+  assert.deepEqual(everything(disk), before);
+  assert.equal(warn.mock.callCount(), 2);
+  assert.doesNotMatch(JSON.stringify(warn.mock.calls.map((c) => c.arguments)), /월세|점심|300000/); // no record contents in logs
+
+  disk.fail = false;
+  await Promise.all([getTransactions(range), getAnalysis(range), getTransactions(range)]);
+  assert.deepEqual(plain((await getTransactions(range)).items.map((i) => i.title)).sort(), ["월 수입", "월세", "점심"].sort());
+  assert.equal((await getAnalysis(range)).expenseTotal, 308000);
+  assert.equal(saved(disk, "transactions").length, 3);
+});
+
+test("a save that reached storage but reported an error shows up without a restart, and a retry does not double it", async () => {
+  const { run, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
+  const [food] = await run(ledger => ledger.listCategories("EXPENSE"));
+  const add = () => run(ledger => ledger.createTransaction({ type: "EXPENSE", amount: 1000, categoryId: food.id, title: "커피" }, "key"));
+  const save = disk.save.bind(disk);
+  disk.save = async (changes) => {
+    await save(changes);
+    disk.save = save;
+    throw new Error("answer lost");
+  };
+  await assert.rejects(add(), /answer lost/);
+  await assertSynced(store, disk);
+  const again = await add();
+  assert.deepEqual(saved(disk, "transactions").map((t) => t.id), [again.id]);
+});
+
+test("if storage cannot be read again after a failed save, the undone memory keeps working", async () => {
+  const { run, disk, store } = setup("2026-10-13T09:00:00");
+  await saveBudget(run);
+  const before = everything(disk);
+  const load = disk.load.bind(disk);
+  disk.fail = true;
+  disk.load = async () => { throw new Error("load failed"); };
+  await assert.rejects(saveBudget(run, { balance: 5 }), /save failed/);
+  assert.deepEqual(await inMemory(store), before);
+  disk.fail = false;
+  await saveBudget(run, { balance: 700000 });
+  disk.load = load;
+  await assertSynced(store, disk);
+  assert.equal((await run(ledger => ledger.getSettings())).balance, 700000);
 });
 
 test("a failed save in the middle of concurrent requests undoes only that request", async () => {

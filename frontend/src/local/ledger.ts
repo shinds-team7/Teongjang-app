@@ -469,7 +469,7 @@ export class Ledger {
 
   // ---- automatic postings (FixedExpensePoster, IncomePoster) ----
 
-  /** Records paydays and fixed expenses that came due. Called before today, history and analysis. */
+  /** Records paydays and fixed expenses that came due. Today and saved money call it themselves; history and analysis go through runLedgerAfterDue. */
   postDue(today = this.today()) {
     const st = this.settings();
     if (!st) return;
@@ -1121,7 +1121,6 @@ export class Ledger {
 
   listTransactions(q: { from: string | null; to: string | null; type?: string | null; categoryId?: string | null }): { items: S["Transaction"][] } {
     this.profile();
-    this.postDue();
     const from = date(q.from ?? null, "from", "입력한 내용을 확인해 주세요");
     const to = date(q.to ?? null, "to", "입력한 내용을 확인해 주세요");
     const type = q.type ?? null;
@@ -1232,7 +1231,6 @@ export class Ledger {
 
   summary(q: { from: string | null; to: string | null }): S["AnalysisSummary"] {
     this.profile();
-    this.postDue();
     const from = date(q.from, "from", "입력한 내용을 확인해 주세요");
     const to = date(q.to, "to", "입력한 내용을 확인해 주세요");
     range(from, to);
@@ -1495,10 +1493,8 @@ export class Ledger {
     const requestId = b.requestId as string;
     const already = this.coinRows().some((l) => l.reason === "AD_BONUS" && l.refKey === requestId);
     if (!already) {
-      const rewarded = this.adsToday();
-      const from = startOf(this.today());
-      const claimed = this.coinRows().filter((l) => l.reason === "AD_BONUS" && l.createdAt >= from).length;
-      if (rewarded === 0 || claimed >= rewarded) fail("AD_NOT_REWARDED");
+      // Tied to the paid ad, not to today: an ad watched just before midnight keeps its bonus after it.
+      if (!this.coinRows().some((l) => l.reason === "AD_REWARD" && l.refKey === requestId)) fail("AD_NOT_REWARDED");
       if (bonus > 0) this.post(w, "AD_BONUS", requestId, bonus, true);
     }
     return { reward: AD_REWARD, bonus, total: AD_REWARD + bonus, wallet: this.walletView(this.wallet()) };
