@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { loadTs } = require("./helpers/load-ts.cjs");
 
 const { dupKey, dateRange } = loadTs("service/receiptImport/review.ts");
-const { guessCategoryName } = loadTs("service/receiptImport/guessCategory.ts");
+const { guessCategoryName, EXPENSE_RULES, INCOME_RULES } = loadTs("service/receiptImport/guessCategory.ts");
 
 test("duplicate key ignores spacing and case but not amount or type", () => {
   const a = dupKey("2026-10-26", "EXPENSE", 6800, "CU 광화문점");
@@ -31,11 +31,8 @@ test("category guess falls back to the default 기타 categories", () => {
 });
 
 // tests/policy/category-guess.json: 키워드 표가 같고 모든 사례가 맞아야 한다(서버 CategoryGuessTest와 같은 파일).
-const policy = JSON.parse(
-  fs.readFileSync(require.resolve("../../tests/policy/category-guess.json"), "utf8"),
-);
+const policy = require("../../tests/policy/category-guess.json");
 test("category keyword tables match tests/policy/category-guess.json", () => {
-  const { EXPENSE_RULES, INCOME_RULES } = loadTs("service/receiptImport/guessCategory.ts");
   assert.equal(JSON.stringify(EXPENSE_RULES), JSON.stringify(policy.rules.EXPENSE));
   assert.equal(JSON.stringify(INCOME_RULES), JSON.stringify(policy.rules.INCOME));
 });
