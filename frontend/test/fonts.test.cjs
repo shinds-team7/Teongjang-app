@@ -2,20 +2,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const ts = require('typescript');
+const { loadTs } = require('./helpers/load-ts.cjs');
 
 function loadTheme(os) {
-  const source = fs.readFileSync(path.join(__dirname, '../src/theme/index.ts'), 'utf8');
-  const js = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  const context = { exports: {}, require: () => ({
-    Platform: { OS: os, select: (options) => options[os] ?? options.default },
-    Easing: { bezier: () => () => {} },
-  }) };
-  vm.runInNewContext(js, context);
-  return context.exports;
+  return loadTs('theme/index.ts', {
+    'react-native': {
+      Platform: { OS: os, select: (options) => options[os] ?? options.default },
+      Easing: { bezier: () => () => {} },
+    },
+  });
 }
 
 test('native weights select bundled fonts instead of system fonts or synthetic bold', () => {

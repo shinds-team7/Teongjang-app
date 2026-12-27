@@ -1,22 +1,18 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const ts = require('typescript');
+const { loadTs } = require('./helpers/load-ts.cjs');
 
 function publisher(native) {
-  const exports = {};
-  const source = ts.transpileModule(fs.readFileSync('src/service/budgetNotification.ts', 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  vm.runInNewContext(source, {
-    exports,
-    require(name) {
-      if (name === 'expo-modules-core') return { requireOptionalNativeModule: () => native };
-      return {};
-    },
-  });
-  return exports.publishBudgetNotification;
+  return loadTs('service/budgetNotification.ts', {
+    'expo-modules-core': { requireOptionalNativeModule: () => native },
+    'expo-notifications': {},
+    react: {},
+    'react-native': {},
+    './api/client': {},
+    './localNotifications': {},
+    './reminderSetting': {},
+    './Session': {},
+  }).publishBudgetNotification;
 }
 
 const today = { date: '2026-11-11', dailyBudget: 40000, todaySpent: 5000,

@@ -3,14 +3,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-const source = fs.readFileSync(require.resolve("../src/service/mate/ageGate.ts"), "utf8");
-const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-const context = { exports: {} };
-vm.runInNewContext(js, context);
-const { needsAgeCheck, adultConfirmed, ADULT_KEY } = context.exports;
+const { needsAgeCheck, adultConfirmed, ADULT_KEY } = loadTs("service/mate/ageGate.ts");
 
 test("asked only where Gemini Nano can be used", () => {
   assert.equal(needsAgeCheck({ present: true, os: "android", version: 34 }), true);

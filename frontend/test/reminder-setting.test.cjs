@@ -1,35 +1,25 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const ts = require('typescript');
+const { loadTs } = require('./helpers/load-ts.cjs');
 
 // Mount the real setting hook with deferred storage, as during an app update/startup.
 function mount(saved) {
   let resolveRead, value, change;
   const writes = [];
   const pending = new Promise(resolve => { resolveRead = resolve; });
-  const module = { exports: {} };
-  const source = ts.transpileModule(fs.readFileSync('src/service/reminderSetting.ts', 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText;
-  vm.runInNewContext(source, {
-    exports: module.exports,
-    require(name) {
-      if (name === 'react') return {
-        useState(initial) { value = initial; return [value, next => { value = next; }]; },
-        useEffect(fn) { fn(); },
-      };
-      if (name === './storage') return {
-        readStorage: () => pending,
-        writeStorage: async (key, next) => { writes.push([key, next]); },
-      };
-      throw new Error(name);
+  const settings = loadTs('service/reminderSetting.ts', {
+    react: {
+      useState(initial) { value = initial; return [value, next => { value = next; }]; },
+      useEffect(fn) { fn(); },
+    },
+    './storage': {
+      readStorage: () => pending,
+      writeStorage: async (key, next) => { writes.push([key, next]); },
     },
   });
   return {
     use(name = 'useBudgetNotificationSetting') {
-      [, change] = module.exports[name]();
+      [, change] = settings[name]();
       return value;
     },
     get value() { return value; },

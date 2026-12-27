@@ -15,7 +15,8 @@ function resolveFile(base) {
   throw new Error("Cannot resolve " + base);
 }
 
-function loadTs(entry, modules = {}) {
+// UI tests can require explicit stubs even for local imports.
+function loadTs(entry, modules = {}, { stubsOnly = false } = {}) {
   const cache = new Map();
   function load(file) {
     if (cache.has(file)) return cache.get(file).exports;
@@ -31,8 +32,8 @@ function loadTs(entry, modules = {}) {
     }).outputText;
     const req = (name) => {
       if (name in modules) return modules[name];
-      if (name.startsWith(".")) return load(resolveFile(path.resolve(path.dirname(file), name)));
-      if (name.startsWith("@/")) return load(resolveFile(path.join(SRC, name.slice(2))));
+      if (!stubsOnly && name.startsWith(".")) return load(resolveFile(path.resolve(path.dirname(file), name)));
+      if (!stubsOnly && name.startsWith("@/")) return load(resolveFile(path.join(SRC, name.slice(2))));
       throw new Error("Module not stubbed: " + name + " (from " + path.relative(SRC, file) + ")");
     };
     vm.runInNewContext(js, {
