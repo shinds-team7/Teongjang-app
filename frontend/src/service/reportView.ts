@@ -22,7 +22,7 @@ export function settled<T extends Snapshot>(result: Loaded<T>, from?: string, to
 
 /** 소수점은 내린다. 0이 아닌데 0%로 보이지 않게 한다 */
 export function percent(part: number, total: number) {
-  const value = Math.floor((part / total) * 100);
+  const value = Math.floor((part * 100) / total);
   return part > 0 && value === 0 ? "1% 미만" : `${value.toLocaleString("ko-KR")}%`;
 }
 
@@ -30,6 +30,7 @@ export function percent(part: number, total: number) {
 export function compareSpending(current: number, previous: number, base: string) {
   const delta = current - previous;
   const size = Math.abs(delta);
+  const amount = shortWon(size);
   if (delta === 0) {
     return { delta, rate: undefined,
       headline: current === 0 ? "두 기간 모두 기록한 지출이 없어요" : `${base}과 똑같이 썼어요` };
@@ -37,7 +38,7 @@ export function compareSpending(current: number, previous: number, base: string)
   return {
     delta,
     // 금액 앞에서 줄을 바꿔 "썼어요"가 중간에 끊기지 않게 한다
-    headline: `${base}보다\n${shortWon(size)} ${delta > 0 ? "더" : "덜"} 썼어요`,
+    headline: `${base}보다\n${amount}${amount.length > 11 ? "\n" : " "}${delta > 0 ? "더" : "덜"} 썼어요`,
     // 이전 금액이 0원이면 비율을 낼 수 없다
     rate: previous > 0 ? `${percent(size, previous)} ${delta > 0 ? "증가" : "감소"}` : undefined,
   };
@@ -93,5 +94,5 @@ export function weekdaySpending(daily: Analysis["daily"]) {
 /** 준수율은 예산을 판정할 수 있는 날(예산 이내·초과)만 분모로 쓴다 */
 export function budgetRate({ kept, over }: { kept: number; over: number }) {
   const judged = kept + over;
-  return judged > 0 ? { judged, rate: `${Math.floor((kept / judged) * 100)}%` } : undefined;
+  return judged > 0 ? { judged, rate: percent(kept, judged) } : undefined;
 }

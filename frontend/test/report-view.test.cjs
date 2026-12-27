@@ -29,6 +29,7 @@ test("short amounts and rates never change the recorded amount", () => {
   assert.deepEqual([0, 9000, 80000, 83500, 12340000, 100000000].map(shortWon),
     ["0원", "9,000원", "8만원", "83,500원", "1,234만원", "100,000,000원"]);
   assert.equal(percent(1, 1000), "1% 미만");
+  assert.equal(percent(29000, 100000), "29%");
   assert.equal(percent(999, 1000), "99%");
   assert.equal(percent(0, 10), "0%");
 });
