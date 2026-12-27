@@ -1,32 +1,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const path = require("node:path");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-const cache = {};
-function load(file) {
-  file = path.resolve(__dirname, "../src/service", file);
-  if (cache[file]) return cache[file];
-  const exports = {};
-  cache[file] = exports;
-  vm.runInNewContext(
-    ts.transpileModule(fs.readFileSync(file, "utf8"), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    }).outputText,
-    {
-      exports,
-      Date,
-      require: (name) => load(path.resolve(path.dirname(file), name + ".ts")),
-    },
-  );
-  return exports;
-}
-const { parseCardNotice } = load("paymentNotifications/cards.ts");
+const { parseCardNotice, parsePaymentMessage } = loadTs("service/paymentNotifications/cards.ts");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const notice = (body, postedAt, title = "") => ({
   id: "a".repeat(64),
@@ -177,7 +153,6 @@ test("취소·해외·다른 카드사·금액 여러 개·누적만·가맹점 
 });
 
 test("문자 승인 9종과 민감·모호한 문자 제외", () => {
-  const { parsePaymentMessage } = load("paymentNotifications/cards.ts");
   const parse = body => parsePaymentMessage(body, Date.parse("2026-12-15T12:31:00+09:00"));
   const sample = "[Web발신]\n신한카드승인\n12/15 12:30\n5,000원\n가상카페\n누적 15,000원";
   for (const brand of ["신한","삼성","현대","KB국민","롯데","NH농협","하나","우리","BC"]) {
@@ -192,7 +167,6 @@ test("문자 승인 9종과 민감·모호한 문자 제외", () => {
 
 // 가상 문구(실제 금융사 원문 아님)로 확인하는 안전 규칙. 실제 원문을 받으면 위 브랜드별 테스트에 더한다.
 test("가상 문구: 체크·할부는 읽고, 취소·환불·외화·카드대금·계좌 잔액·광고·인증·여러 건은 기록하지 않는다", () => {
-  const { parsePaymentMessage } = load("paymentNotifications/cards.ts");
   const parse = body => parsePaymentMessage(body, Date.parse("2026-12-15T12:31:00+09:00"));
   const read = [
     ["[Web발신]\n신한카드(1234)승인\n김*수님\n12/15 12:30\n체크 5,000원\n가상카페", 5000, "가상카페"],

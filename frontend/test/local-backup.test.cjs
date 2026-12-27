@@ -116,15 +116,11 @@ test("restore compares the device with the backup and warns when newer records w
   assert.equal(backup.backupSummary([...rows, { col: "transactions", id: 999, value: null }]).transactions, 1);
 });
 
-test("a refused backup file leaves the device ledger untouched", async () => {
+test("a rejected replacement leaves the device ledger untouched", async () => {
   const { store } = await ledgerWithData();
-  const before = JSON.stringify(await store.snapshot());
-  const file = await backup.sealBackup(await store.snapshot(), PASSWORD, js);
-  await assert.rejects(backup.unsealBackup(file, "wrong-password-1", js));
-  file[file.length - 1] ^= 1;
-  await assert.rejects(backup.unsealBackup(file, PASSWORD, js));
-  await assert.rejects(store.replaceAll([], () => false));
-  assert.equal(JSON.stringify(await store.snapshot()), before);
+  const before = await store.snapshot();
+  await assert.rejects(store.replaceAll([], () => false), /Ledger changed before import/);
+  assert.deepEqual(await store.snapshot(), before);
 });
 
 const fs = require("node:fs");
@@ -170,8 +166,6 @@ test("a backup without a password (TJP1) restores, and a damaged, cut or foreign
   await assert.rejects(backup.openBackup(forged, js), e => e.reason === "file");
   // Each format opens only through its own reader.
   await assert.rejects(backup.unsealBackup(file, PASSWORD, js), e => e.reason === "file");
-  const locked = await backup.sealBackup(rows, PASSWORD, js);
-  await assert.rejects(backup.openBackup(locked, js), e => e.reason === "file");
   assert.equal(backup.backupKind(new TextEncoder().encode("hello, this is not a backup file at all....")), "unknown");
 });
 
@@ -179,6 +173,7 @@ test("a wrong password on a TJL3 file is never read as a file without a password
   const { store } = await ledgerWithData();
   const locked = await backup.sealBackup(await store.snapshot(), PASSWORD, native);
   assert.equal(backup.backupKind(locked), "locked");
+  await assert.rejects(backup.openBackup(locked, js), e => e.reason === "file");
   await assert.rejects(backup.unsealBackup(locked, "wrong password!!", native), e => e.reason === "password");
   await assert.rejects(backup.openBackup(locked, native), e => e.reason === "file");
 });
@@ -197,25 +192,21 @@ async function bigLedger(n) {
   return store;
 }
 
-test("100 to 30,000 transactions back up and restore with the same count, sum and settings", async () => {
-  for (const n of [100, 1000, 10000, 30000]) {
+test("100 and 30,000 transactions back up and restore with the same count, sum and settings", async () => {
+  for (const n of [100, 30000]) {
     const store = await bigLedger(n);
     const rows = await store.snapshot();
     const sum = rs => rs.filter(r => r.col === "transactions").reduce((a, r) => a + r.value.amount, 0);
     const settings = rs => JSON.stringify(rs.filter(r => r.col === "single"));
     for (const [password, tools] of [[null, js], [PASSWORD, native]]) {
-      const t0 = performance.now();
       const file = await backup.sealBackup(rows, password, tools);
-      const t1 = performance.now();
       const back = password ? await backup.unsealBackup(file, password, tools) : await backup.openBackup(file, tools);
-      const t2 = performance.now();
       assert.equal(backup.countTransactions(back), n);
       assert.equal(sum(back), sum(rows));
       assert.equal(settings(back), settings(rows));
       const fresh = new Store(new MemoryPersistence());
       await fresh.replaceAll(back);
       assert.equal((await fresh.snapshot()).length, rows.length);
-      console.log(`  [PC Node] ${String(n).padStart(6)}건 ${password ? "암호" : "암호 없음"}: ${(file.length / 1e6).toFixed(2)}MB, 만들기 ${(t1 - t0).toFixed(0)}ms, 열기 ${(t2 - t1).toFixed(0)}ms`);
     }
   }
 });

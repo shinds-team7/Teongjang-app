@@ -1,32 +1,9 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
-const cache = {};
-function load(name) {
-  if (cache[name]) return cache[name];
-  const exports = {};
-  cache[name] = exports;
-  vm.runInNewContext(
-    ts.transpileModule(
-      fs.readFileSync(
-        require.resolve(`../src/service/receiptImport/${name}.ts`),
-        "utf8",
-      ),
-      {
-        compilerOptions: {
-          module: ts.ModuleKind.CommonJS,
-          target: ts.ScriptTarget.ES2022,
-        },
-      },
-    ).outputText,
-    { exports, require: (name) => load(name.slice(2)), Date },
-  );
-  return exports;
-}
-const { maskOcrText, createImportDiagnostic } = load("diagnostics");
-const { receiptDiagnostics } = load("parse");
+const { loadTs } = require("./helpers/load-ts.cjs");
+
+const { maskOcrText, createImportDiagnostic } = loadTs("service/receiptImport/diagnostics.ts");
+const { receiptDiagnostics } = loadTs("service/receiptImport/parse.ts");
 const updates = {
   runtimeVersion: "1.5.0",
   updateId: "test-update-id",

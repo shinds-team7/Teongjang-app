@@ -1,26 +1,9 @@
 // Runs the real src/service/historyRows.ts (transpiled).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/historyRows.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {} };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const { dayAmounts, historyGroups } = load();
+const { dayAmounts, historyGroups } = loadTs("service/historyRows.ts");
 const plain = (o) => JSON.parse(JSON.stringify(o));
 const dateOf = (t) => t.date;
 

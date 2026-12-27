@@ -1,26 +1,9 @@
 // Runs the real src/service/errorReportRules.ts (transpiled).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/errorReportRules.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {}, Set };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const { shouldReportApi, reportKey, cleanPath, cut } = load();
+const { shouldReportApi, reportKey, cleanPath, cut } = loadTs("service/errorReportRules.ts");
 
 test("unexpected server answers are reported, expected ones and logouts are not", () => {
   // The Shinhan auto-record bug: a 400 the user never caused

@@ -1,26 +1,9 @@
 // Runs the real src/service/inboxRecords.ts (transpiled): what the inbox keeps on the device.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
+const { loadTs } = require("./helpers/load-ts.cjs");
 
-function load() {
-  const source = fs.readFileSync(
-    require.resolve("../src/service/inboxRecords.ts"),
-    "utf8",
-  );
-  const js = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.CommonJS,
-    },
-  }).outputText;
-  const context = { exports: {} };
-  vm.runInNewContext(js, context);
-  return context.exports;
-}
-const { plan, noteBudget, isUnread, hasUnread, KEEP } = load();
+const { plan, noteBudget, isUnread, hasUnread, KEEP } = loadTs("service/inboxRecords.ts");
 const EMPTY = { sent: [], pending: [] };
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
