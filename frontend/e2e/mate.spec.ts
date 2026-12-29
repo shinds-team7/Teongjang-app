@@ -384,3 +384,36 @@ test("five turns carry the purchase into a revised plan without saving", async (
   await expect(page.getByText("32,000원", { exact: true }).last()).toBeVisible();
   expect(await rows(page, "plans")).toEqual(before);
 });
+
+test("cat previews, switching in chat and attribution of earlier messages", async ({ page }) => {
+  await fakeNano(page, {});
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const change = page.getByLabel("메이트 스타일 바꾸기");
+  await change.click();
+  await expect(page.getByText("러시안 블루 · 차분한 분석가")).toBeVisible();
+  await page.getByRole("button", { name: "모리, 다정한 친구" }).click();
+  await expect(page.getByText("랙돌 · 다정한 친구")).toBeVisible();
+  await page.getByRole("button", { name: "모리와 함께하기" }).click();
+  await expect(page.getByText("오늘은 뭐가 고민이야?")).toBeVisible();
+  const input = page.getByLabel("AI 메이트에게 질문");
+  await input.fill("오늘 예산 얼마야?");
+  await input.press("Enter");
+  const original = page.getByText(/오늘은 .*까지 쓸 수 있어\./);
+  await expect(original).toBeVisible();
+  await change.click();
+  await page.getByRole("button", { name: "탄이, 솔직한 코치" }).click();
+  await expect(page.getByText("벵갈 · 솔직한 코치")).toBeVisible();
+  await page.getByRole("button", { name: "탄이와 함께하기" }).click();
+  await input.fill("오늘 예산 얼마야?");
+  await input.press("Enter");
+  await expect(page.getByText(/오늘 남은 한도는/)).toBeVisible();
+  await expect(original).toBeVisible();
+  await expect(page.getByText("모리", { exact: true })).toBeVisible();
+  await expect(page.getByText("탄이", { exact: true })).toBeVisible();
+  await input.fill("오늘 예산이랑 총지출 알려줘");
+  await input.press("Enter");
+  await expect(page.getByText("이번 달 총지출", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("chatbot.mate"))).toBe("COACH");
+});

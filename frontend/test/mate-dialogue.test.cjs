@@ -41,7 +41,7 @@ test("spending exactly the available budget is neither a shortage nor spare cash
     assert.equal(calls, 0);
     assert.equal(turn.reply, turn.answer.text);
     assert.equal(turn.answer.direction, delta === 0 ? undefined : delta < 0 ? "room" : "over");
-    assert.match(turn.reply, delta === 0 ? /0원/ : delta < 0 ? /1원이 남아요/ : /1원 더/);
+    assert.match(turn.reply, delta === 0 ? /0원/ : delta < 0 ? /1원이 남아/ : /1원 더/);
   }
 });
 

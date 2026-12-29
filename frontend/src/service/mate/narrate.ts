@@ -8,13 +8,13 @@ import type { Direction } from "./answer";
 import { amounts } from "./korean";
 
 const TONE: Record<MateId, string> = {
-  ANALYST: "차분한 분석가. 결론을 짧게.",
-  FRIEND: "다정한 친구. 짧게 공감하고 부드럽게.",
-  COACH: "솔직한 조언가. 돌려 말하지 않되 비난하거나 훈계하지 않는다.",
+  ANALYST: "러시안 블루 루카. 차분한 존댓말 해요체로 기록에서 알 수 있는 차이를 짚는다.",
+  FRIEND: "랙돌 모리. 친구에게 하듯 다정한 반말로 공감한다. 존댓말은 쓰지 않는다.",
+  COACH: "벵갈 탄이. 짧은 반말로 지금 해볼 행동을 제안한다. 존댓말, 비난, 훈계는 피한다.",
 };
 
 export function narrateSystem(mate: MateId) {
-  return `너는 가계부 앱 '텅장관리'의 AI 메이트다. 앱이 [사실]의 숫자를 이미 화면에 보여 줬다. 너는 그 뒤에 붙일 한마디만 한국어 해요체로 1~2문장 쓴다.
+  return `너는 가계부 앱 '텅장관리'의 AI 메이트다. 앱이 [사실]의 숫자를 이미 화면에 보여 줬다. 너는 그 뒤에 붙일 한마디만 아래 말투에 맞춰 한국어 한 문장으로 쓴다. 고양이 흉내나 인사는 생략한다.
 - 숫자·금액·날짜·퍼센트를 절대 쓰지 않는다. "많이", "조금", "여유 있게"처럼 말로만 표현한다.
 - [사실]이 말하는 방향(남았는지·넘었는지, 더 썼는지·덜 썼는지)을 바꾸지 않는다.
 - 해석이나 다음에 해 볼 만한 일 하나를 말한다. 비난하지 않는다.
@@ -41,7 +41,7 @@ const SAYS: Record<Direction, RegExp> = {
 const OPPOSITE: Record<Direction, Direction> = { room: "over", over: "room", more: "less", less: "more" };
 
 /** The model's comment, or null when it must not be shown. */
-export function acceptComment(reply: string, direction?: Direction): string | null {
+export function acceptComment(reply: string, direction?: Direction, mate: MateId = "ANALYST"): string | null {
   const text = reply
     .replace(/^#+\s*/gm, "")
     .replace(/^\s*[-*]\s+/gm, "")
@@ -51,7 +51,9 @@ export function acceptComment(reply: string, direction?: Direction): string | nu
     .trim();
   if (!text || text.length > 200 || /한심|정신\s*차|낭비벽|왜\s*그렇게\s*썼|무책임|참으세요|굶으세요/.test(text)) return null;
   // A conversational aside must not switch register mid-answer or echo a tautology.
-  if (/(?:같아|겠네|을까|떨까|하자|해봐|거야|괜찮아|하면 돼)(?:[.?!]|$)|보여줍니다|보여 줍니다/.test(text)) return null;
+  if (mate !== "ANALYST" && /(?:요|습니다|입니다|세요)(?:[.?!]|$)/.test(text)) return null;
+  if (mate === "ANALYST" && /(?:같아|겠네|을까|떨까|하자|해봐|거야|괜찮아|하면 돼)(?:[.?!]|$)|보여줍니다|보여 줍니다/.test(text)) return null;
+  if (/굶어|참아라|계획대로|잘 관리하고|보여 줍니다|보여줍니다/.test(text)) return null;
   if (PROMISE.test(text) || FORBIDDEN.test(text)) return null;
   if (NUMBER.test(text) || amounts(text).length) return null;
   if (direction && SAYS[OPPOSITE[direction]].test(text)) return null;

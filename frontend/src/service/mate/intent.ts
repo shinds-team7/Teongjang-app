@@ -37,8 +37,8 @@ export type Action =
   | { kind: "budget"; scope: "today" | "week" | "payday" }
   | { kind: "simulate"; mode: "spend" | "save"; title?: string; amount: number; date: string | null }
   | { kind: "spending"; focus: SpendFocus; order?: "amount"; from: string; to: string; label: string; categoryId?: number; categoryName?: string }
-  | { kind: "ask"; text: string; offer?: "today" | "category"; direct?: true }
-  | { kind: "other" };
+  | { kind: "ask"; text: string; choice?: "budgetOrTotal"; offer?: "today" | "category"; direct?: true }
+  | { kind: "other"; social?: "hello" | "thanks" };
 
 const MAX_AMOUNT = 999_999_999_999;
 const INTENTS = ["RECORD", "EDIT", "PLAN", "PLAN_EDIT", "BUDGET", "SIMULATE", "SPENDING", "OTHER"] as const;
@@ -257,7 +257,7 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
     return { kind: "ask", direct: true, text: "그 요청은 처리할 수 없어요. 기록을 바꾸려면 먼저 내용을 확인해야 해요." };
   }
   if (/예산/.test(compact) && /총지출/.test(compact) && /이랑|하고|그리고|예산과|지출과|[?？,]/.test(compact)) {
-    return { kind: "ask", text: "예산과 총지출 중 어느 쪽부터 볼까요? 기간과 함께 알려 주세요." };
+    return { kind: "ask", choice: "budgetOrTotal", text: "예산과 총지출 중 어느 쪽부터 볼까요? 기간과 함께 알려 주세요." };
   }
   const mixed = /(?:기록|등록|추가|수정|적|바꾸)하고|적고|바꾸고|(?:적어|기록해|등록해|추가해)줘[.!?,？]/.test(compact)
     && /예산|얼마|소비|비교|알려|보여|가능|총지출/.test(compact);

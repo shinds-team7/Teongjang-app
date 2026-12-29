@@ -245,12 +245,12 @@ test("a whole turn: intent JSON → ledger numbers → re-worded reply that keep
   await execute(ledger => ledger.putSettings(settings));
   const today = await execute(ledger => ledger.todayBudget());
   const categories = (await execute(ledger => ledger.listCategories(null))).map((c) => ({ id: c.id, name: c.name, type: c.type }));
-  const comment = "천천히 쓰면 충분해요.";
+  const comment = "지출이 고민되면 같이 살펴보자.";
   const nano = fakeNano(['{"intent":"BUDGET","scope":"today"}', comment]);
   const chunks = [];
   const turn = plain(await runTurn({ text: "지금 내 주머니 사정 어때?", mate: "FRIEND", ctx: { today: "2026-12-20", categories }, data, nano, signal: new AbortController().signal, onChunk: (s) => chunks.push(s) }));
   // The app's sentence with the ledger number comes first, the comment after it.
-  assert.equal(turn.reply, `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어요.\n${comment}`);
+  assert.equal(turn.reply, `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어. 고민 중인 게 있으면 가격을 알려 줘.\n${comment}`);
   assert.equal(turn.answer.card.kind, "budget");
   // Only the app sentence is shown while the comment is written; the checked comment arrives whole.
   assert.deepEqual(chunks, [turn.answer.text]);

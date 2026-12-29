@@ -153,3 +153,43 @@ test("ranking categories and checking whether a purchase was recorded are differ
     assert.equal(resolve({ intent: "RECORD" }, text, ctx).kind, "ask");
   }
 });
+
+test("all three cats keep ledger answers and cards in sync while speaking in distinct voices", async () => {
+  const { data, categories, store } = await evaluationLedger("여유");
+  const before = JSON.stringify(await store.snapshot());
+  const cases = [
+    ["오늘 예산 얼마야?", "BUDGET"], ["오늘 치킨 2만원 먹어도 돼?", "SIMULATE"],
+    ["이번 달 진짜 망했어ㅠㅠ", "OTHER"], ["오늘 예산이랑 총지출 알려줘", "BUDGET"],
+    ["지금 내 주머니 사정 어때?", "BUDGET"], ["최근 소비 습관이 궁금해", "SPENDING"],
+    ["이번 주에 돈을 얼마나 쓴 건지 알고 싶어", "SPENDING"], ["내일 예산 얼마야?", "BUDGET"],
+    ["안녕!", "OTHER"], ["고마워", "OTHER"],
+  ];
+  for (const [text, intent] of cases) {
+    const results = [];
+    for (const mate of ["ANALYST", "FRIEND", "COACH"]) {
+      let calls = 0;
+      const nano = { generate: async ({ temperature }) => {
+        calls++;
+        return temperature ? "999원 남았어요." : JSON.stringify({ intent, focus: text.includes("습관") ? "habit" : "total" });
+      } };
+      const turn = await runTurn({ text, mate, ctx: { ...ctx, categories }, data, nano, signal: new AbortController().signal });
+      if (directAction(text, ctx)) assert.equal(calls, 0);
+      assert.doesNotMatch(turn.reply, /999원 남았어요/);
+      results.push(turn);
+    }
+    assert.equal(new Set(results.map(t => t.reply)).size, 3, text);
+    assert.equal(new Set(results.map(t => JSON.stringify([t.action, t.answer.card, t.answer.facts, t.answer.direction]))).size, 1, text);
+    assert.equal(new Set(results.map(t => JSON.stringify(t.reply.match(/[0-9,]+원/g)))).size, 1, text);
+  }
+  assert.equal(JSON.stringify(await store.snapshot()), before);
+});
+
+test("casual comments cannot change register, claim completion or rewrite the amount", () => {
+  const { acceptComment } = loadTs("service/mate/narrate.ts");
+  for (const id of ["FRIEND", "COACH"]) {
+    assert.equal(acceptComment("같이 살펴보자.", "room", id), "같이 살펴보자.");
+    for (const comment of ["여유가 있어요.", "기록했어.", "500원 더 써도 돼.", "생활비가 부족해.", "굶어."]) {
+      assert.equal(acceptComment(comment, "room", id), null);
+    }
+  }
+});

@@ -43,7 +43,7 @@ export async function runTurn(args: {
     return resolve(json, text, ctx);
   }
   if (signal.aborted) throw new NanoError("CANCELLED");
-  const result = await answer(action, args.data, ctx.today);
+  const result = await answer(action, args.data, ctx.today, args.mate);
   if (signal.aborted) throw new NanoError("CANCELLED");
   // Nano can mistake a hypothetical shortfall for money already spent or claim tomorrow's
   // budget is empty. The comparison card and ledger sentence already cover both outcomes.
@@ -61,7 +61,7 @@ export async function runTurn(args: {
       maxOutputTokens: 120,
       signal,
     });
-    reply = withComment(result.text, acceptComment(raw, result.direction));
+    reply = withComment(result.text, acceptComment(raw, result.direction, args.mate));
   } catch (e) {
     // The numbers are already in the app's sentence and card; a failed comment is simply left out.
     if (signal.aborted || (e instanceof NanoError && e.code === "CANCELLED")) throw e;

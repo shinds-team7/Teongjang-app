@@ -6,8 +6,10 @@ function multipleRequests(text: string) {
 
 // Reuse the validator. Never promote a recovered transaction or a generic fallback.
 export function directAction(text: string, ctx: Ctx): Action | undefined {
-  const action = resolve(null, text, ctx);
   const q = text.replace(/\s/g, "");
+  if (/^(?:안녕(?:하세요)?|반가워|넌누구야|너누구야|자기소개해줘)[.!?~ㅋㅎ]*$/.test(q)) return { kind: "other", social: "hello" };
+  if (/^(?:고마워|고마워요|감사합니다|고맙다|땡큐)[.!~ㅋㅎ]*$/.test(q)) return { kind: "other", social: "thanks" };
+  const action = resolve(null, text, ctx);
   if (action.kind === "ask" && (action.direct || action.offer)) return action;
   if (multipleRequests(text)) return;
   if (action.kind === "simulate"
