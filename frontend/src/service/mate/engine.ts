@@ -1,8 +1,9 @@
-// One AI 메이트 turn: intent (Nano) → validated action → ledger answer (app sentence + card) → optional number-free comment (Nano).
+// One AI 메이트 turn: rules or Nano → validated action → ledger answer (app sentence + card) → optional number-free comment (Nano).
 // Nothing here writes to the ledger: proposals come back as cards the user confirms on screen.
 import type { MateId } from "../chatbot/model";
 import { answer, type Answer, type Data } from "./answer";
-import { intentSystem, parseModelJson, resolve, type Action, type Ctx } from "./intent";
+import { directAction, promptFor } from "./routing";
+import { parseModelJson, resolve, type Action, type Ctx } from "./intent";
 import { acceptComment, narratePrompt, narrateSystem, withComment } from "./narrate";
 import { NanoError, type Nano } from "./nanoTypes";
 
@@ -32,16 +33,21 @@ export async function runTurn(args: {
 }): Promise<Turn> {
   const { nano, signal, ctx } = args;
   const text = args.text.trim().slice(0, MAX_QUESTION);
-  const ask = () => nano.generate({ system: intentSystem(ctx), prompt: text, temperature: 0, topK: 1, maxOutputTokens: 256, signal });
-  let json = parseModelJson(await ask());
-  // One retry for broken JSON: a small model sometimes adds prose around it.
-  if (!json) json = parseModelJson(await ask());
-  const action = resolve(json, text, ctx);
+  if (signal.aborted) throw new NanoError("CANCELLED");
+  const direct = directAction(text, ctx);
+  const action = direct ?? await interpret();
+  async function interpret() {
+    const system = promptFor(text, ctx);
+    const ask = () => nano.generate({ system, prompt: text, temperature: 0, topK: 1, maxOutputTokens: 256, signal });
+    const json = parseModelJson(await ask()) ?? parseModelJson(await ask());
+    return resolve(json, text, ctx);
+  }
+  if (signal.aborted) throw new NanoError("CANCELLED");
   const result = await answer(action, args.data, ctx.today);
   if (signal.aborted) throw new NanoError("CANCELLED");
   // Nano can mistake a hypothetical shortfall for money already spent or claim tomorrow's
   // budget is empty. The comparison card and ledger sentence already cover both outcomes.
-  if (action.kind === "simulate" || !result.facts?.length) return { action, answer: result, reply: result.text };
+  if (direct || action.kind === "simulate" || !result.facts?.length) return { action, answer: result, reply: result.text };
   let reply = result.text;
   // The app's sentence (with the numbers) shows right away. The comment is checked only once it is complete
   // and then appears whole, so a sentence never shows up and vanishes mid-way.

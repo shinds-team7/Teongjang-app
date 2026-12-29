@@ -164,7 +164,7 @@ test("AI 메이트 (fake model): two records become two cards and nothing is sav
   expect(await rows(page, "transactions")).toHaveLength(1);
 });
 
-test("AI 메이트 (fake model): today's budget comes from the ledger, the comment has no numbers", async ({ page }) => {
+test("AI 메이트 (fake model): today's budget comes from the ledger, no model comment", async ({ page }) => {
   const text = "오늘 얼마까지 써도 돼?";
   await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } } });
   await onboard(page);
@@ -172,11 +172,11 @@ test("AI 메이트 (fake model): today's budget comes from the ledger, the comme
   await openMate(page);
   await page.getByLabel("AI 메이트에게 질문").fill(text);
   await page.getByLabel("AI 메이트에게 질문").press("Enter");
-  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.\n천천히 써 봐요\.$/)).toBeVisible();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.$/)).toBeVisible();
 });
 
 test("AI 메이트 (fake model): a comment with numbers is dropped and only the app's sentence shows", async ({ page }) => {
-  const text = "오늘 얼마까지 써도 돼?";
+  const text = "지금 내 주머니 사정 어때?";
   await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } }, comment: "오늘 777,777원 남았어요." });
   await onboard(page);
   await closeGift(page);

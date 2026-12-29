@@ -38,7 +38,7 @@ test("spending exactly the available budget is neither a shortage nor spare cash
       text: `오늘 ${todayAvailable + delta}원 써도 돼?`, mate: "FRIEND", ctx: { today, categories },
       data, nano: { generate: async () => ++calls === 1 ? "{}" : "내일은 예산이 없어요." }, signal: new AbortController().signal,
     });
-    assert.equal(calls, 1);
+    assert.equal(calls, 0);
     assert.equal(turn.reply, turn.answer.text);
     assert.equal(turn.answer.direction, delta === 0 ? undefined : delta < 0 ? "room" : "over");
     assert.match(turn.reply, delta === 0 ? /0원/ : delta < 0 ? /1원이 남아요/ : /1원 더/);

@@ -36,6 +36,7 @@ input.on("close", () => {
         batch: rows[0].batch,
         complete: rows.length === rows[0].total,
         matches: fraction("ok"),
+        skippedNano: fraction("skipped"),
         modelIntent: fraction("intentOK"),
         focus: fraction("focusOK"),
         periodStart: fraction("periodOK"),

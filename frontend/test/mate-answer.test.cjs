@@ -248,7 +248,7 @@ test("a whole turn: intent JSON → ledger numbers → re-worded reply that keep
   const comment = "천천히 쓰면 충분해요.";
   const nano = fakeNano(['{"intent":"BUDGET","scope":"today"}', comment]);
   const chunks = [];
-  const turn = plain(await runTurn({ text: "오늘 얼마까지 써도 돼?", mate: "FRIEND", ctx: { today: "2026-12-20", categories }, data, nano, signal: new AbortController().signal, onChunk: (s) => chunks.push(s) }));
+  const turn = plain(await runTurn({ text: "지금 내 주머니 사정 어때?", mate: "FRIEND", ctx: { today: "2026-12-20", categories }, data, nano, signal: new AbortController().signal, onChunk: (s) => chunks.push(s) }));
   // The app's sentence with the ledger number comes first, the comment after it.
   assert.equal(turn.reply, `오늘은 ${today.todayAvailable.toLocaleString("en-US")}원까지 쓸 수 있어요.\n${comment}`);
   assert.equal(turn.answer.card.kind, "budget");
@@ -259,7 +259,7 @@ test("a whole turn: intent JSON → ledger numbers → re-worded reply that keep
   // A comment with numbers (even swapped true ones) is dropped, and never shown while streaming.
   const bad = fakeNano(['{"intent":"BUDGET","scope":"today"}', "오늘 999,999원 쓸 수 있어요."]);
   const seen = [];
-  const t2 = plain(await runTurn({ text: "오늘 얼마?", mate: "COACH", ctx: { today: "2026-12-20", categories }, data, nano: bad, signal: new AbortController().signal, onChunk: (s) => seen.push(s) }));
+  const t2 = plain(await runTurn({ text: "나 지금 여유가 있나?", mate: "COACH", ctx: { today: "2026-12-20", categories }, data, nano: bad, signal: new AbortController().signal, onChunk: (s) => seen.push(s) }));
   assert.equal(t2.reply, t2.answer.text);
   assert.ok(seen.every((x) => !x.includes("999")));
 });

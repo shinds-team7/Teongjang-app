@@ -75,7 +75,8 @@ export async function benchmark(nano: Nano, signal: AbortSignal, progress: (s: s
     const start = Date.now();
     let first: number | undefined;
     let broken = 0;
-    let intentOK = false;
+    let intentOK: boolean | null = null;
+    let calls = 0;
     let comment = false;
     progress("기기 평가 " + (index + 1) + " / " + cases.length);
     const turn = await runTurn({
@@ -90,6 +91,7 @@ export async function benchmark(nano: Nano, signal: AbortSignal, progress: (s: s
       nano: {
         ...nano,
         async generate(input) {
+          calls++;
           const raw = await nano.generate(input);
           if (input.temperature === 0) {
             const json = parseModelJson(raw);
@@ -132,6 +134,8 @@ export async function benchmark(nano: Nano, signal: AbortSignal, progress: (s: s
         focusOK: "from" in item && item.from ? a.kind === "spending" && a.focus === item.expected : null,
         periodOK: "from" in item && item.from ? a.kind === "spending" && a.from === item.from : null,
         ok,
+        calls,
+        skipped: calls === 0,
         intentOK,
         broken,
         dateOK: item.date ? date === item.date : null,

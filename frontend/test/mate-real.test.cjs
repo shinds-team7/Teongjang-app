@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadTs } = require("./helpers/load-ts.cjs");
-const { questions, matches, expectedIntent } = loadTs("service/mate/realQuestions.ts");
+const { questions, freshQuestions, matches, expectedIntent } = loadTs("service/mate/realQuestions.ts");
 const { resolve } = loadTs("service/mate/intent.ts");
 const ctx = {
   today: "2026-12-21",
@@ -21,7 +21,6 @@ test("separate development and held-out sentence families", () => {
 });
 
 test("new device evaluation is separate and has no repeated prompts", () => {
-  const { freshQuestions } = loadTs("service/mate/realQuestions.ts");
   assert.equal(freshQuestions.length, 100);
   assert.equal(new Set([...questions, ...freshQuestions].map((q) => q.text)).size, 2100);
 });
@@ -54,6 +53,20 @@ function replay(q) {
   const prior = q.previous && resolve({ intent: "BUDGET" }, q.previous, ctx);
   return resolve(model, q.text, { ...ctx, focusDate: prior?.date });
 }
+test("direct answers match the replay oracle without any model fields", () => {
+  const { directAction } = loadTs("service/mate/routing.ts");
+  let direct = 0;
+  for (const q of [...questions, ...freshQuestions]) {
+    const prior = q.previous && resolve({ intent: "BUDGET" }, q.previous, ctx);
+    const action = directAction(q.text, { ...ctx, focusDate: prior?.date });
+    if (!action) continue;
+    direct++;
+    assert.ok(matches(q, action), JSON.stringify({ group: q.group, action }));
+  }
+  assert.ok(direct > 0);
+  console.log("Direct answers", direct, "/", questions.length + freshQuestions.length);
+});
+
 test("ten real in-memory ledger profiles, no writes from previews", async () => {
   const { profiles, evaluationLedger } = loadTs("service/mate/evaluationLedger.ts");
   const { answer } = loadTs("service/mate/answer.ts", {

@@ -78,11 +78,11 @@ function ledgerQuestion(text: string, ctx: Ctx): Action | undefined {
 }
 
 /** System instruction for intent extraction. Short: input + output share the model's ~4,000-token limit. */
-export function intentSystem(ctx: Ctx) {
+export function intentSystem(ctx: Ctx, group?: "lookup" | "entry") {
   const expense = ctx.categories.filter((c) => c.type === "EXPENSE").map((c) => c.name).join(", ");
   const income = ctx.categories.filter((c) => c.type === "INCOME").map((c) => c.name).join(", ");
   const pending = ctx.pendingPlan ? `\n직전에 제안한 약속: ${ctx.pendingPlan.title}, ${ctx.pendingPlan.date}` : "";
-  return `너는 가계부 앱의 입력 해석기다. 사용자의 말 한 마디를 JSON 객체 하나로만 바꾼다. 다른 글은 쓰지 않는다.
+  const system = `너는 가계부 앱의 입력 해석기다. 사용자의 말 한 마디를 JSON 객체 하나로만 바꾼다. 다른 글은 쓰지 않는다.
 오늘: ${ctx.today}
 지출 카테고리: ${expense || "없음"}
 수입 카테고리: ${income || "없음"}${pending}
@@ -97,6 +97,9 @@ intent 하나를 고른다.
 - SPENDING: 지출 합계·카테고리·가게·날짜·지난 기간 비교·기록 없는 날·소비 습관. {"intent":"SPENDING","focus":"total, category, merchant, day, compare, norecord, habit 중 하나","category":"물어본 카테고리"}
 - OTHER: 그 밖의 말.
 규칙: 금액은 사용자가 말한 값만 원 단위 숫자로(1.2만 → 12000). 말하지 않은 값은 넣지 않는다. 카테고리는 위 목록 이름만 쓴다. 술자리는 '여가'가 있으면 여가.`;
+  if (!group) return system;
+  const exclude = group === "lookup" ? /^- (RECORD|EDIT|PLAN|PLAN_EDIT):/ : /^- (BUDGET|SPENDING|SIMULATE):/;
+  return system.split("\n").filter(line => !exclude.test(line)).join("\n");
 }
 
 /** First balanced {...} in the model output, parsed. Null when there is none or it is not JSON. */
@@ -240,7 +243,7 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
     const question = ledgerQuestion(compact, ctx);
     if (question) return question;
   }
-  const explicit = /예정(?:지출)?으로기록|등록|잡아줘|추가해|넣어줘|반영해/.test(compact) && !/하지|말고|않/.test(compact);
+  const explicit = /예정(?:지출)?으로기록|등록|잡아(?:줘|줄래)|추가해|넣어줘|반영해/.test(compact) && !/하지|말고|않/.test(compact);
   const query = /얼마|쓸수있는|여유금액|가용금액|여유돈|예산|써도|써두|쓰면|가능할까|괜찮|생각하고|쓸까|원[은는]\??$/.test(compact);
   const follow = /^(그럼|그러면|그날|그거|그냥|그때|\d+만?원[은는])/.test(compact);
   const date = dateIn(userText, ctx.today, "future") ?? (follow ? ctx.focusDate : null);
@@ -291,7 +294,9 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
     if (date && date < ctx.today) return { kind: "ask", text: "앞으로 쓸 날짜를 알려 주세요." };
     return { kind: "simulate", mode: saving ? "save" : "spend", amount: said[0], date: saving ? null : date ?? null };
   }
-  if (!completed && !explicit && json?.intent === "RECORD" && /[?？]$/.test(compact)) {
+  const uncertain = /(?:썼나|썼던가|쓴건가|결제했나|결제했던가|맞아|맞나요|기록했어|등록했어)[?？]+$/.test(compact);
+  if (/^(RECORD|EDIT|PLAN|PLAN_EDIT)$/i.test(String(json?.intent))
+      && (uncertain || (!completed && !explicit && /[?？]$/.test(compact)))) {
     return { kind: "ask", text: "이미 쓴 돈을 기록할까요, 앞으로 쓸 돈을 계산할까요?" };
   }
   const intent = INTENTS.find((i) => i === (typeof json?.intent === "string" ? json.intent.toUpperCase() : ""));
