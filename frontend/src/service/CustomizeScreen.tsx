@@ -3,9 +3,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { randomUUID } from "expo-crypto";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
-import { Button, Card, Screen, T } from "@/components/ui";
-import { SubHeader } from "@/components/SubHeader";
+import { Image, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Sheet, T } from "@/components/ui";
+import { goBack } from "@/components/SubHeader";
 import { colors, radius } from "@/theme";
 import { sessionGeneration } from "./api/client";
 import {
@@ -23,6 +23,7 @@ import {
   ATTENDANCE_OUTFIT_ID,
   DEFAULT_OUTFIT_ID,
   LOCKED_OUTFIT_SOURCE,
+  outfitSource,
 } from "./outfits";
 import { OutfitView } from "./OutfitView";
 import { PurchaseModal } from "./PurchaseModal";
@@ -31,7 +32,31 @@ import type { Outfit, OutfitList } from "./types";
 import { ErrorNotice, Loading, money } from "./ui";
 import { publishWallet, useWallet } from "./wallet";
 
-const LEVEL_SLOTS = 6;
+const tabs = ["전체", "코인 상품", "성장 보상", "보유 중"] as const;
+type Tab = typeof tabs[number];
+const themes = [
+  { title: "조선", ids: ["outfit-03", "outfit-07", ATTENDANCE_OUTFIT_ID] },
+  { title: "현대", ids: ["outfit-02", "outfit-01"] },
+  { title: "할로윈", ids: ["outfit-04", "outfit-05"] },
+  { title: "크리스마스", ids: ["outfit-08"] },
+];
+const hidden = (o: Outfit) => o.id === ATTENDANCE_OUTFIT_ID && !o.owned;
+
+function groups(items: Outfit[], tab: Tab) {
+  const levels = items.filter(o => o.unlockLevel !== null).sort((a,b) => a.unlockLevel! - b.unlockLevel!);
+  const all = [
+    { title: "성장 보상", items: levels, empty: Math.max(0, 6 - levels.length), placeholder: "등급 달성 시 해금" },
+    ...themes.map(t => ({
+      title: t.title,
+      items: t.ids.map(id => items.find(o => o.id === id)).filter((o): o is Outfit => !!o),
+      empty: 3 - t.ids.length, placeholder: t.title === "크리스마스" ? "업데이트 예정" : "도전과제 달성하기",
+    })),
+  ];
+  if (tab === "전체") return all;
+  return all.map(group => ({ ...group, empty: 0, items: group.items.filter(o =>
+    tab === "코인 상품" ? o.price !== null : tab === "성장 보상" ? o.unlockLevel !== null : o.owned
+  ) })).filter(group => group.items.length);
+}
 
 export function CustomizeScreen() {
   const [list, setList] = useState<OutfitList>();
@@ -101,19 +126,26 @@ export function CustomizeScreen() {
     }
   };
 
-  const current = list?.items.find((o) => o.id === selected);
-  const levels = (list?.items.filter((o) => o.unlockLevel !== null) ?? []).sort(
-    (a, b) => (a.unlockLevel ?? 0) - (b.unlockLevel ?? 0),
-  );
-  const concepts = [
-    {
-      ids: ["outfit-03", "outfit-07", ATTENDANCE_OUTFIT_ID],
-      placeholders: ["도전과제 달성하기"],
-    },
-    { ids: ["outfit-02", "outfit-01"], placeholders: ["도전과제 달성하기"] },
-    { ids: ["outfit-04", "outfit-05"], placeholders: ["도전과제 달성하기"] },
-    { ids: ["outfit-08"], placeholders: ["업데이트 예정", "업데이트 예정"] },
-  ];
+  const [tab, setTab] = useState<Tab>("전체");
+  const [showAds, setShowAds] = useState(false);
+  const { height } = useWindowDimensions();
+  const catalog = useRef<ScrollView>(null);
+  const sections = groups(list?.items ?? [], tab);
+  const options = sections.flatMap(g => g.items).filter(o => !hidden(o));
+  const current = options.find(o => o.id === selected) ?? options[0];
+  const theme = sections.find(g => current && g.items.includes(current))?.title;
+  const select = (id: string) => {
+    setSelected(id);
+    setError(undefined);
+  };
+  const move = (step: number) => {
+    if (!current || options.length < 2) return;
+    select(options[(options.indexOf(current) + step + options.length) % options.length].id);
+  };
+  const swipe = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy),
+    onPanResponderRelease: (_, g) => { if (Math.abs(g.dx) > 40) move(g.dx < 0 ? 1 : -1); },
+  });
   // The outfit list carries the balance shown here; the shared wallet follows so the home and header stay in step.
   const buy = (outfit: Outfit) =>
     run(async () => {
@@ -167,75 +199,81 @@ export function CustomizeScreen() {
     });
 
   return (
-    <View style={{ flex: 1 }}>
-      <SubHeader title="상점" fallback="/home" />
-      <Screen>
-        <ErrorNotice error={loadError} retry={load} />
-        {!list && !loadError && <Loading />}
-        {list && selected && (
-          <>
-            <AdRewardCard
-              balance={list.balance}
-              wallet={wallet}
-              busy={busy}
-              message={adMessage}
-              onWatch={watchAd}
-            />
-            <Card style={{ alignItems: "center", gap: 12 }}>
-              <OutfitView
-                outfitId={selected}
-                accessibilityLabel={`${current?.name ?? "캐릭터"} 미리보기`}
-                style={{
-                  width: "100%",
-                  aspectRatio: 16 / 9,
-                  borderRadius: radius.soft,
-                  overflow: "hidden",
-                  backgroundColor: colors.stage,
-                }}
-              />
-              {current && (
-                <Action
-                  outfit={current}
-                  balance={list.balance}
-                  busy={busy}
-                  onBuy={() => buy(current)}
-                  onApply={() => apply(current.id)}
-                />
-              )}
-            </Card>
-            <ErrorNotice error={error} />
-            <T size={14} weight="700" color={colors.textSub}>
-              코스튬
-            </T>
-            <Grid
-              items={levels}
-              selected={selected}
-              onSelect={setSelected}
-              placeholders={Array<string>(
-                Math.max(0, LEVEL_SLOTS - levels.length),
-              ).fill("등급 달성 시 해금")}
-            />
-            {concepts.map((concept, index) => (
-              <View key={index} style={{ marginTop: 16 }}>
-                <Grid
-                  items={concept.ids
-                    .map((id) => list.items.find((o) => o.id === id))
-                    .filter((o): o is Outfit => !!o)}
-                  selected={selected}
-                  onSelect={setSelected}
-                  placeholders={concept.placeholders.slice(
-                    0,
-                    3 -
-                      concept.ids.filter((id) =>
-                        list.items.some((o) => o.id === id),
-                      ).length,
-                  )}
-                />
-              </View>
-            ))}
-          </>
+    <View style={grid.screen}>
+      <View style={grid.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="뒤로 가기" hitSlop={10} onPress={() => goBack("/home")}>
+          <Ionicons name="chevron-back" size={24} color={colors.text} />
+        </Pressable>
+        <T size={19} weight="800" style={{ flex: 1 }}>코스튬 상점</T>
+        {list && (
+          <Pressable style={grid.balance} accessibilityRole="button" accessibilityLabel={`코인 ${list.balance}개`}
+            accessibilityHint="광고 보상 보기" disabled={busy || Platform.OS === "ios"}
+            hitSlop={6} onPress={() => setShowAds(true)}>
+            <CoinIcon size={19} />
+            <T weight="800" num>{money(list.balance)}</T>
+            {Platform.OS !== "ios" && <Ionicons name="add" size={18} color={colors.brand} />}
+          </Pressable>
         )}
-      </Screen>
+      </View>
+      <ErrorNotice error={loadError} retry={load} />
+      {!list && !loadError && <Loading />}
+      {list && <>
+        {current && <>
+          <View style={[grid.stage, { height: Math.min(252, height * 0.28) }]} {...swipe.panHandlers}>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <OutfitView outfitId={current.id} accessibilityLabel={`${current.name} 미리보기`} style={grid.preview} />
+            </View>
+            <Ionicons name="sparkles" size={17} color="#85A1F2" style={{ position: "absolute", top: "20%", left: "17%" }} />
+            <Ionicons name="sparkles" size={16} color="#E9A932" style={{ position: "absolute", bottom: "22%", right: "18%" }} />
+            {options.length > 1 && ([-1, 1] as const).map(step => (
+              <Pressable key={step} accessibilityRole="button" accessibilityLabel={step < 0 ? "이전 코스튬" : "다음 코스튬"}
+                hitSlop={5} onPress={() => move(step)} style={grid.arrow}>
+                <Ionicons name={step < 0 ? "chevron-back" : "chevron-forward"} size={22} color={colors.textSub} />
+              </Pressable>
+            ))}
+          </View>
+          <View style={grid.detail}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <T size={13} color={colors.textSub} weight="600">{theme}</T>
+              <T size={22} weight="800" accessibilityLiveRegion="polite">{current.name}</T>
+            </View>
+            <Action outfit={current} balance={list.balance} busy={busy}
+              onBuy={() => buy(current)} onApply={() => apply(current.id)} />
+          </View>
+        </>}
+        <ErrorNotice error={error} />
+        {!!adMessage && <T style={{ textAlign: "center", paddingBottom: 8 }} size={13}>{adMessage}</T>}
+        <View style={grid.drawer}>
+          <View style={grid.nav} accessibilityRole="tablist">
+            {tabs.map(t => (
+              <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: t === tab }}
+                style={[grid.tab, t === tab && { borderBottomColor: colors.brand }]}
+                onPress={() => {
+                  setTab(t);
+                  const next = groups(list.items, t).flatMap(g => g.items).filter(o => !hidden(o));
+                  const first = next.find(o => o.id === current?.id) ?? next[0];
+                  if (first) select(first.id);
+                  catalog.current?.scrollTo({ y: 0, animated: false });
+                }}>
+                <T size={14} weight="700" color={t === tab ? colors.brand : colors.textMuted}>{t}</T>
+              </Pressable>
+            ))}
+          </View>
+          <ScrollView ref={catalog} contentContainerStyle={grid.list}>
+            {!sections.length && <T color={colors.textMuted}>표시할 코스튬이 없어요</T>}
+            {tab === "전체" ? sections.map(group => (
+              <Grid key={group.title} items={group.items} selected={current?.id}
+                onSelect={select} placeholders={Array<string>(group.empty).fill(group.placeholder)} />
+            )) : (
+              <Grid items={options} selected={current?.id} onSelect={select} placeholders={[]} />
+            )}
+          </ScrollView>
+        </View>
+        <Sheet visible={showAds} title="코인 모으기" onClose={() => setShowAds(false)}>
+          <AdRewardCard balance={list.balance} wallet={wallet} busy={busy} message={adMessage}
+            onWatch={() => { setShowAds(false); watchAd(); }} />
+        </Sheet>
+      </>}
       <PurchaseModal
         outfit={bought}
         busy={busy}
@@ -274,34 +312,23 @@ function Action({
   onBuy: () => void;
   onApply: () => void;
 }) {
-  const stretch = { alignSelf: "stretch" } as const;
-  if (outfit.equipped)
-    return <Button label="적용 중" variant="soft" disabled style={stretch} />;
-  if (outfit.owned)
-    return (
-      <Button
-        label="적용하기"
-        disabled={busy}
-        onPress={onApply}
-        style={stretch}
-      />
-    );
-  if (outfit.unlockLevel !== null)
-    return <Button label="🔒" variant="soft" disabled style={stretch} />;
-  if (outfit.id === ATTENDANCE_OUTFIT_ID)
-    return <Button label="🔒" variant="soft" disabled style={stretch} />;
+  const locked = !outfit.owned && outfit.unlockLevel !== null;
   const price = outfit.price ?? 0;
+  const disabled = outfit.equipped || locked || busy || (!outfit.owned && price > balance);
+  const label = outfit.equipped ? "착용 중" : outfit.owned ? "적용하기" : locked ? "잠김" : `${money(price)}코인으로 구매`;
   return (
-    <Button
-      label={`${money(price)}코인으로 구매`}
-      disabled={busy || price > balance}
-      onPress={onBuy}
-      style={stretch}
-    />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled}
+      onPress={outfit.owned ? onApply : onBuy}
+      style={[grid.action, disabled && { backgroundColor: "#D7E3FB" }]}>
+      {!locked && !outfit.owned && <CoinIcon size={19} />}
+      {locked && <Ionicons name="lock-closed" size={16} color={colors.textSub} />}
+      <T weight="700" color={disabled ? colors.textSub : colors.onBrand}>
+        {locked || outfit.owned ? label : `${money(price)} 구매하기`}
+      </T>
+    </Pressable>
   );
 }
 
-/** 잠긴 출석 보상과 준비 중인 칸은 누를 수 없다. */
 function Grid({
   items,
   selected,
@@ -309,7 +336,7 @@ function Grid({
   placeholders,
 }: {
   items: Outfit[];
-  selected: string;
+  selected?: string;
   onSelect: (id: string) => void;
   placeholders: string[];
 }) {
@@ -317,54 +344,33 @@ function Grid({
     <View style={grid.wrap}>
       {items.map((o) => {
         const on = o.id === selected;
-        const hideLocked = o.id === ATTENDANCE_OUTFIT_ID && !o.owned;
-        const label = o.owned
-          ? "보유 중"
-          : o.unlockLevel !== null
-            ? "등급 달성 시 해금"
-            : hideLocked
-              ? "도전과제 달성하기"
-              : <><CoinIcon size={13} /> {money(o.price ?? 0)}</>;
+        const concealed = hidden(o);
         return (
-          <Pressable
-            key={o.id}
-            accessibilityRole="button"
-            accessibilityLabel={o.name}
-            accessibilityState={{ selected: on, disabled: hideLocked }}
-            disabled={hideLocked}
-            onPress={() => onSelect(o.id)}
-            style={[grid.cell, on && grid.on]}
-          >
-            <View style={grid.thumbBox}>
-              {hideLocked && !o.owned ? (
-                <LockedOutfitThumbnail />
-              ) : (
-                <OutfitView outfitId={o.id} play={false} style={grid.thumb} />
-              )}
-              {!o.owned && !hideLocked && (
-                <View style={[StyleSheet.absoluteFill, grid.shade]}>
-                  <Ionicons name="lock-closed" size={18} color="#fff" />
-                </View>
-              )}
-            </View>
-            <T size={12} color={colors.textMuted}>
-              {label}
+          <Pressable key={o.id} accessibilityRole="button" accessibilityLabel={o.name}
+            accessibilityState={{ selected: on, disabled: concealed }} disabled={concealed}
+            onPress={() => onSelect(o.id)} style={grid.cell}>
+            {concealed ? <LockedOutfitThumbnail /> : (
+              <View style={grid.thumb}>
+                <Image source={outfitSource(o.id)} resizeMode="cover" style={grid.poster} />
+                {on && <View style={grid.outline} />}
+                {(on || (!o.owned && o.unlockLevel !== null)) && (
+                  <View style={[grid.mark, on && { backgroundColor: colors.brand }]}>
+                    <Ionicons name={on ? "checkmark" : "lock-closed"} size={14} color="#fff" />
+                  </View>
+                )}
+              </View>
+            )}
+            <T size={13} weight="700" color={on ? colors.brand : colors.textSub} num>
+              {o.owned ? (o.equipped ? "착용 중" : "보유 중") : concealed ? "출석 7일" :
+                o.unlockLevel !== null ? "잠김" : <><CoinIcon size={14} /> {money(o.price ?? 0)}</>}
             </T>
           </Pressable>
         );
       })}
       {placeholders.map((caption, i) => (
-        <View
-          key={`empty-${i}`}
-          accessible
-          accessibilityLabel={`준비 중인 코스튬, ${caption}`}
-          style={grid.cell}
-        >
+        <View key={i} accessible accessibilityLabel={`준비 중인 코스튬, ${caption}`} style={grid.cell}>
           <LockedOutfitThumbnail />
-          {/* 이름 칸 높이를 맞춰 옆 칸과 줄이 어긋나지 않게 한다 */}
-          <T size={12} color={colors.textMuted}>
-            {caption}
-          </T>
+          <T size={12} color={colors.textMuted}>{caption === "업데이트 예정" ? caption : "잠김"}</T>
         </View>
       ))}
     </View>
@@ -388,34 +394,25 @@ function LockedOutfitThumbnail() {
 }
 
 const grid = StyleSheet.create({
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  cell: {
-    width: "31%",
-    padding: 10,
-    gap: 6,
-    alignItems: "center",
-    borderRadius: radius.soft,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  on: {
-    backgroundColor: colors.brandSoft,
-    borderWidth: 2,
-    borderColor: colors.brand,
-  },
-  thumbBox: { width: "100%" },
-  thumb: {
-    width: "100%",
-    aspectRatio: 16 / 9,
-    borderRadius: radius.soft,
-    overflow: "hidden",
-    backgroundColor: colors.stage,
-  },
-  shade: {
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.soft,
-    backgroundColor: "rgba(16, 24, 40, 0.64)",
-  },
+  screen: { flex: 1, backgroundColor: colors.stage },
+  header: { height: 56, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 10 },
+  balance: { flexDirection: "row", gap: 5, alignItems: "center", borderRadius: 22, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: colors.card },
+  stage: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
+  preview: { width: "100%", height: "100%" },
+  arrow: { borderRadius: 20, padding: 7, backgroundColor: "rgba(255,255,255,0.85)" },
+  detail: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20, flexDirection: "row", alignItems: "center", gap: 8 },
+  action: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.brand, paddingHorizontal: 17, minHeight: 48, borderRadius: 16 },
+  drawer: { flex: 1, backgroundColor: colors.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 16 },
+  nav: { flexDirection: "row", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  tab: { paddingHorizontal: 3, paddingTop: 18, paddingBottom: 12, borderBottomWidth: 3, borderBottomColor: "transparent" },
+  list: { gap: 20, paddingTop: 16, paddingBottom: 32 },
+  wrap: { flexDirection: "row", flexWrap: "wrap", columnGap: "3.5%", rowGap: 18 },
+  cell: { width: "31%", alignItems: "center", gap: 7 },
+  thumb: { width: "100%", aspectRatio: 1.1, borderRadius: radius.soft, overflow: "hidden", backgroundColor: colors.stage },
+  poster: { width: "100%", height: "100%" },
+  outline: { ...StyleSheet.absoluteFill, borderWidth: 2, borderColor: colors.brand, borderRadius: radius.soft },
+  mark: { position: "absolute", top: 6, right: 6, backgroundColor: "#344261AA", width: 20, height: 20,
+    borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  shade: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(16, 24, 40, 0.64)" },
 });
