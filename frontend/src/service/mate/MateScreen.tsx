@@ -211,6 +211,7 @@ function Room() {
       const personal = /생일|기념일/.test(text) ? personalDay(text, await readStorage(DAY_KEY)) : null;
       if (stale()) return;
       if (personal?.reply) {
+        context.current = {};
         if (personal.value !== undefined) await writeStorage(DAY_KEY, personal.value);
         if (!stale()) push({ from: "bot", text: personal.reply });
         return;
@@ -237,7 +238,7 @@ function Room() {
       const a = turn.action;
       context.current = nextContext(turn);
       const proposal = a.kind === "simulate" && a.mode === "spend" && a.date && a.date > seoulDate() && turn.answer.card?.kind === "change"
-        ? a.date.slice(0, 4) + "년 " + a.date.slice(5, 7) + "월 " + a.date.slice(8) + "일 " + a.amount + "원 예정 지출로 등록해 줘" : undefined;
+        ? a.date.slice(0, 4) + "년 " + a.date.slice(5, 7) + "월 " + a.date.slice(8) + "일 " + (a.title ? a.title + " " : "") + a.amount + "원 예정 지출로 등록해 줘" : undefined;
       push({ from: "bot", text: turn.reply, card: turn.answer.card, ai: true, quick: proposal ? [proposal] : undefined });
     } catch (e) {
       if (stale()) return;

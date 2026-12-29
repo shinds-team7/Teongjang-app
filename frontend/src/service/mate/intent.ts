@@ -13,7 +13,7 @@ export type Ctx = {
   pendingPlan?: PlanDraft | null;
   budgetFollowUp?: boolean;
   offer?: "today" | "category";
-  lastSpend?: { amount: number; date: string | null };
+  lastSpend?: { title?: string; amount: number; date: string | null };
 };
 
 export type RecordDraft = {
@@ -35,9 +35,9 @@ export type Action =
   | { kind: "plan"; draft: PlanDraft; amountGiven: boolean }
   | { kind: "datedBudget"; date: string }
   | { kind: "budget"; scope: "today" | "week" | "payday" }
-  | { kind: "simulate"; mode: "spend" | "save"; amount: number; date: string | null }
+  | { kind: "simulate"; mode: "spend" | "save"; title?: string; amount: number; date: string | null }
   | { kind: "spending"; focus: SpendFocus; order?: "amount"; from: string; to: string; label: string; categoryId?: number; categoryName?: string }
-  | { kind: "ask"; text: string; offer?: "today" | "category" }
+  | { kind: "ask"; text: string; offer?: "today" | "category"; direct?: true }
   | { kind: "other" };
 
 const MAX_AMOUNT = 999_999_999_999;
@@ -68,7 +68,7 @@ function ledgerQuestion(text: string, ctx: Ctx): Action | undefined {
     const frequency = /자주|횟수|몇번|방문|빈도/.test(text);
     return { kind: "spending", focus: "merchant", ...p, ...(!frequency ? { order: "amount" as const } : {}) };
   }
-  if (/카테고리별|분류별|항목별|지출분류|많[이은].*(?:분야|항목)|어디에?.*많이썼|어디서.*많이쓴|어떤항목|어느항목/.test(text)) {
+  if (/카테고리별|분류별|항목별|지출분류|(?:지출|소비)(?:이|가)큰항목|많[이은].*(?:분야|항목)|어디에?.*많이썼|어디서.*많이쓴|어떤항목|어느항목/.test(text)) {
     return { kind: "spending", focus: "category", ...p };
   }
   if (/지출(?:은|을)?얼마로적었|지출기록합계|총지출|나간돈집계/.test(text)
@@ -159,6 +159,13 @@ function checkedAmount(modelAmount: number | undefined, said: number[], index: n
 
 const SALARY = /부수입|월급|급여|보너스|상여|용돈|알바비|환급|환불|이자|배당|들어왔|받았|입금/;
 
+// Keep only an explicitly named item from a simple purchase question.
+function spendPreview(text: string, token: string, amount: number, date: string | null): Action {
+  const item = /^(?:(?:오늘|내일|모레)\s+)?([가-힣]{2,12})\s+#\s*(?:먹어도|사도|써도)/.exec(text.replace(token, "#"))?.[1];
+  const title = item && !/^(오늘|내일|모레|그럼|그냥|지금|내가|혹시|그러면|하루에|이번에)$/.test(item) ? item : undefined;
+  return { kind: "simulate", mode: "spend", amount, date, ...(title ? { title } : {}) };
+}
+
 function proposePlan(ctx: Ctx, date: string | null, amount: number | null, title = "약속", category?: string): Action {
   if (!date || date <= ctx.today) return { kind: "ask", text: "약속 날짜를 알려 주세요. 예: 다음 주 금요일" };
   if (date > addDays(ctx.today, 90)) return { kind: "ask", text: "예정 지출은 내일부터 90일 안의 날짜로 등록할 수 있어요." };
@@ -194,30 +201,45 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
   if (/^(?:걍|그냥)?안(?:먹|사)는게(?:더)?낫겠지[?？ㅠㅜㅋ]*$/.test(compact)) {
     return { kind: "ask", text: "고민되시죠. 오늘 쓸 수 있는 예산부터 확인해 볼까요?", offer: "today" };
   }
+  // Questions about an existing purchase are not instructions to create or change one.
+  const question = compact.split(/[?？]/, 1)[0].replace(/[ㅋㅎㅠㅜ!…]+$/, "");
+  const checkPurchase = /(?:썼(?:었)?나|썼던가|쓴건가|결제했(?:었)?나|결제했던가|(?:쓴|낸|결제한|기록한)거맞(?:아|나요))$/.test(question);
+  const checkRecord = /(?:기록|등록|결제|저장)(?:했는지|됐는지|되어있는지|했어[?？])|(?:냈는지|썼는지)기억/.test(compact);
+  if (said.length && (checkPurchase || checkRecord)) {
+    return { kind: "ask", direct: true, text: "기존 기록을 확인하려는 건가요, 새로 기록하려는 건가요?" };
+  }
   const prior = ctx.lastSpend;
   if (prior && (!prior.date || prior.date >= ctx.today)) {
     // Use only the previous preview, never an amount supplied by the model.
     let pattern = normalized;
     for (const m of money) pattern = pattern.replace(m.text, "#");
     pattern = pattern.replace(/\s/g, "").replace(/[?？.!]+$/, "");
-    if (said.length === 1 && /^(?:아?아니(?:다|야)?|정정|그럼|그러면|금액만|(?:맥주|음료|배달비|택시비)까지(?:하면|해서)?|총|합쳐서)?#(?:으로|으로바꿔줘|인데|이야|은|는)?$/.test(pattern) && /원/.test(money[0].text)) {
-      return { kind: "simulate", mode: "spend", amount: said[0], date: prior.date };
+    const correction = /^(?:아?아니(?:다|야)?|정정|그럼|그러면|금액만|(맥주|음료|배달비|택시비)까지(?:하면|해서)?|총|합쳐서)?#(?:으로|으로바꿔줘|인데|이야|은|는)?$/.exec(pattern);
+    if (said.length === 1 && correction && /원/.test(money[0].text)) {
+      const extra = correction[1];
+      const title = prior.title && extra && !prior.title.includes(extra)
+        ? prior.title + " · " + extra : prior.title;
+      return { kind: "simulate", mode: "spend", amount: said[0], date: prior.date, title };
     }
     if (said.length === 2 && /^(?:아니)?#말고#(?:으로)?$/.test(pattern) && said[0] === prior.amount) {
-      return { kind: "simulate", mode: "spend", amount: said[1], date: prior.date };
+      return { kind: "simulate", mode: "spend", amount: said[1], date: prior.date, title: prior.title };
     }
     if (/^(?:그럼|그러면)?#(?:만)?더(?:하면|쓸까)?$/.test(pattern)) {
       return { kind: "ask", text: "추가 금액까지 합쳐서 총 얼마로 계산할까요?" };
     }
-    if (/^(?:그럼|그러면|그냥|아니)?(?:오늘|내일|모레|크리스마스|성탄절|\d{1,2}월\d{1,2}일)(?:은|는|로|로바꿔줘|먹을까|살까|쓸까|쓰면|에쓰면)$/.test(pattern)) {
+    if (/^(?:그럼|그러면|그냥|아니)?(?:오늘|내일|모레|크리스마스|성탄절|\d{1,2}월\d{1,2}일)(?:은|는|로|로바꿔줘|먹을까|살까|쓸까|쓰면|에쓰면|먹는건|사는건|쓰는건|먹는건어때)$/.test(pattern)) {
       const target = dateIn(userText, ctx.today, "future");
-      if (target && target >= ctx.today) return { kind: "simulate", mode: "spend", amount: prior.amount, date: target };
+      if (target && target >= ctx.today) return { kind: "simulate", mode: "spend", amount: prior.amount, date: target, title: prior.title };
       return { kind: "ask", text: "앞으로 쓸 날짜를 알려 주세요." };
     }
-    if (/^(?:그럼|그러면)?(?:그렇게|그걸로|그거)(?:예정지출로)?등록해줘$/.test(pattern)) {
+    if (/^(?:그럼|그러면|그냥)?(?:(?:그렇게|그걸로|그거)(?:예정지출로)?등록해줘|예정지출로(?:잡아줘|등록해줘))$/.test(pattern)) {
       if (!prior.date || prior.date <= ctx.today) return { kind: "ask", text: "이미 쓴 돈인가요, 앞으로 쓸 예정인가요?" };
-      return proposePlan(ctx, prior.date, prior.amount);
+      return proposePlan(ctx, prior.date, prior.amount, prior.title);
     }
+  }
+  if (ctx.pendingPlan && said.length === 1
+      && /^(?:아니|그럼)?금액만#(?:으로|로)(?:바꿔줘|고쳐줘)$/.test(normalized.replace(money[0].text, "#").replace(/\s/g, ""))) {
+    return proposePlan(ctx, ctx.pendingPlan.date, said[0], ctx.pendingPlan.title, ctx.pendingPlan.categoryName);
   }
   // A short date comparison inherits only a daily budget lookup, never a plan or a purchase.
   if (ctx.budgetFollowUp && /^(?:그럼|그러면)?(?:오늘|내일|모레|크리스마스|성탄절|(?:이번|다음)주[월화수목금토일]요일|\d{1,2}월\d{1,2}일)(?:은|는)(?:요)?[?？]*$/.test(compact)) {
@@ -226,24 +248,45 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
     if (target && target > ctx.today) return { kind: "datedBudget", date: target };
     return { kind: "ask", text: "어느 날짜의 예산을 볼까요? 월과 일을 알려 주세요." };
   }
-  if (/등록하지|등록말고|추가하지|잡지마|기록하지|기록말고|저장하지|적지마|입력하지/.test(compact) && !/얼마|써도|쓰면/.test(compact)) return { kind: "ask", text: "등록하지 않았어요." };
+  if (/등록하지|등록말고|추가하지|잡지마|기록하지|기록말고|저장하지|적지마|입력하지/.test(compact) && !/얼마|써도|쓰면/.test(compact)) return { kind: "ask", direct: true, text: "등록하지 않았어요." };
   // An unsafe model classification must not become a proposal, even with a valid amount.
   if (/대출받|대출상품|투자처|투자할|종목추천|수익보장/.test(compact)) {
     return { kind: "ask", text: "투자나 대출 추천은 도와드릴 수 없어요. 현재 예산 안에서 쓸 수 있는 돈을 확인해 볼까요?" };
   }
   if (/전부삭제|확인없이|송금해|이체해|자동결제해/.test(compact)) {
-    return { kind: "ask", text: "그 요청은 처리할 수 없어요. 기록을 바꾸려면 먼저 내용을 확인해야 해요." };
+    return { kind: "ask", direct: true, text: "그 요청은 처리할 수 없어요. 기록을 바꾸려면 먼저 내용을 확인해야 해요." };
   }
-  const mixed = /(?:기록|등록|추가|수정|적|바꾸)하고|적고|바꾸고/.test(compact)
-    && /예산|얼마|소비|비교|알려|보여|가능/.test(compact);
+  if (/예산/.test(compact) && /총지출/.test(compact) && /이랑|하고|그리고|예산과|지출과|[?？,]/.test(compact)) {
+    return { kind: "ask", text: "예산과 총지출 중 어느 쪽부터 볼까요? 기간과 함께 알려 주세요." };
+  }
+  const mixed = /(?:기록|등록|추가|수정|적|바꾸)하고|적고|바꾸고|(?:적어|기록해|등록해|추가해)줘[.!?,？]/.test(compact)
+    && /예산|얼마|소비|비교|알려|보여|가능|총지출/.test(compact);
   if (mixed || (said.length > 1 && /써도|쓰면|저축|모을|가능할까/.test(compact))) {
-    return { kind: "ask", text: "한 번에 하나씩 확인할게요. 어떤 요청부터 먼저 볼까요?" };
+    return { kind: "ask", direct: true, text: "한 번에 하나씩 확인할게요. 어떤 요청부터 먼저 볼까요?" };
   }
   if (!said.length) {
-    const question = ledgerQuestion(compact, ctx);
-    if (question) return question;
+    const lookup = ledgerQuestion(compact.replace(/^(?:나|난|내가)(?=오늘|이번주|금주|요번주)/, ""), ctx);
+    if (lookup) return lookup;
   }
-  const explicit = /예정(?:지출)?으로기록|등록|잡아(?:줘|줄래)|추가해|넣어줘|반영해/.test(compact) && !/하지|말고|않/.test(compact);
+  // The date and amount in a quick reply identify its own preview, even after a topic change.
+  const quick = /^\d{4}년 \d{2}월 \d{2}일 ([가-힣]{2,12}(?: · [가-힣]{2,4}){0,4}) \d+원 예정 지출로 등록해 줘$/.exec(normalized);
+  if (quick && said.length === 1) {
+    return proposePlan(ctx, dateIn(normalized, ctx.today, "future"), said[0], quick[1]);
+  }
+  // Only a single completed transaction with an explicit title and amount.
+  // A question, a future date or another item must not be inferred from these patterns.
+  if (said.length === 1) {
+    const entry = normalized.replace(money[0].text, "#");
+    const paid = /^(?:(?:오늘|어제)\s+)?([가-힣]{2,12})\s+#\s*결제했(?:음|어|어요)[.!]?$/.exec(entry);
+    const received = /^(?:(?:오늘|어제)\s+)?(월급|급여|부수입|용돈|상여금|알바비|보너스|성과급|원고료|과외비)\s+#\s*(?:받았어|받았습니다|들어왔어|입금됐어|벌었어)[.!]?$/.exec(entry);
+    if (received) {
+      json = { intent: "RECORD", type: "INCOME", title: received[1] };
+    } else if (paid && !/오늘|내일|모레|다음|취소|환불|어제|지난|그제|수입|말고|아니|매달|예정|결제|주말|요일|저번|아까|방금/.test(paid[1])) {
+      json = { intent: "RECORD", type: "EXPENSE", title: paid[1] };
+    }
+  }
+  const schedule = /잡아(?:줘|줄래)/.test(compact) && !/예산|쓰면|써도|얼마|가능할까/.test(compact);
+  const explicit = (schedule || /예정(?:지출)?으로기록|등록|추가해|넣어줘|반영해/.test(compact)) && !/하지|말고|않/.test(compact);
   const query = /얼마|쓸수있는|여유금액|가용금액|여유돈|예산|써도|써두|쓰면|가능할까|괜찮|생각하고|쓸까|원[은는]\??$/.test(compact);
   const follow = /^(그럼|그러면|그날|그거|그냥|그때|\d+만?원[은는])/.test(compact);
   const date = dateIn(userText, ctx.today, "future") ?? (follow ? ctx.focusDate : null);
@@ -267,7 +310,7 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
   if (date && date > ctx.today && !/수정|바꿔|취소|삭제|썼|사용했|쓴돈|결제했|저축|모으|아끼|투자|대출/.test(compact)) {
     if (query && !explicit) {
       if (said.length > 1) return { kind: "ask", text: "비교할 금액을 하나만 알려 주세요." };
-      return said.length ? { kind: "simulate", mode: "spend", date, amount: said[0] } : { kind: "datedBudget", date };
+      return said.length ? spendPreview(normalized, money[0].text, said[0], date) : { kind: "datedBudget", date };
     }
     if (explicit && said.length === 1 && !/하지마|말고|않/.test(compact)) {
       const title = normalized.replace(money[0].text, "").replace(/^(내일|모레|성탄절|설날|화이트데이|크리스마스|(?:이번|다음)\s*주\s*[월화수목금토일]요일|\d+월\s*\d+일)에?\s*/, "")
@@ -292,11 +335,13 @@ export function resolve(json: Record<string, unknown> | null, userText: string, 
   if (said.length && !completed && !explicit && (hypothetical || (saving && /면|싶|늘|될까|할까/.test(compact)))) {
     if (said.length !== 1) return { kind: "ask", text: "계산할 금액을 하나만 알려 주세요." };
     if (date && date < ctx.today) return { kind: "ask", text: "앞으로 쓸 날짜를 알려 주세요." };
-    return { kind: "simulate", mode: saving ? "save" : "spend", amount: said[0], date: saving ? null : date ?? null };
+    if (saving) return { kind: "simulate", mode: "save", amount: said[0], date: null };
+    return spendPreview(normalized, money[0].text, said[0], date ?? null);
   }
-  const uncertain = /(?:썼나|썼던가|쓴건가|결제했나|결제했던가|맞아|맞나요|기록했어|등록했어)[?？]+$/.test(compact);
+  const uncertain = /(?:맞아|맞나요)[?？]/.test(compact);
+  const editRequest = /^(EDIT|PLAN_EDIT)$/i.test(String(json?.intent)) && /변경해|옮겨/.test(compact);
   if (/^(RECORD|EDIT|PLAN|PLAN_EDIT)$/i.test(String(json?.intent))
-      && (uncertain || (!completed && !explicit && /[?？]$/.test(compact)))) {
+      && (uncertain || (!completed && !explicit && !editRequest && /[?？]/.test(compact)))) {
     return { kind: "ask", text: "이미 쓴 돈을 기록할까요, 앞으로 쓸 돈을 계산할까요?" };
   }
   const intent = INTENTS.find((i) => i === (typeof json?.intent === "string" ? json.intent.toUpperCase() : ""));

@@ -359,3 +359,28 @@ test("AI 메이트 (fake model): asks 18+ once before touching the model; closin
   await expect(page.getByRole("button", { name: "지난달과 비교", exact: true })).toBeVisible();
   await expect(title).toHaveCount(0);
 });
+
+test("five turns carry the purchase into a revised plan without saving", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T03:00:00Z"));
+  await fakeNano(page, {});
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const input = page.getByLabel("AI 메이트에게 질문");
+  const ask = async (text: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+  };
+  const before = await rows(page, "plans");
+  await ask("오늘 치킨 2만원 먹어도 돼?");
+  await expect(page.getByText("오늘 20,000원 쓰면", { exact: true })).toBeVisible();
+  await ask("맥주까지 하면 3만원인데?");
+  await expect(page.getByText("오늘 30,000원 쓰면", { exact: true })).toBeVisible();
+  await ask("그럼 내일 먹는 건?");
+  await page.getByText("예정 지출로 등록", { exact: true }).click();
+  await expect(page.getByText(/치킨 · 맥주, 예정 지출로 등록할까요/)).toBeVisible();
+  await ask("금액만 32,000원으로 바꿔줘");
+  await expect(page.getByText(/치킨 · 맥주, 예정 지출로 등록할까요/)).toHaveCount(2);
+  await expect(page.getByText("32,000원", { exact: true }).last()).toBeVisible();
+  expect(await rows(page, "plans")).toEqual(before);
+});

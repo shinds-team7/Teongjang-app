@@ -17,7 +17,7 @@ export function nextContext({ action, answer }: Pick<Turn, "action" | "answer">)
     ? action.date ?? undefined : pendingPlan?.date;
   const budgetFollowUp = action.kind === "datedBudget" || (action.kind === "budget" && action.scope === "today");
   const lastSpend = action.kind === "simulate" && action.mode === "spend" && answer.card?.kind === "change"
-    ? { amount: action.amount, date: action.date } : undefined;
+    ? { amount: action.amount, date: action.date, title: action.title } : undefined;
   return { pendingPlan, focusDate, budgetFollowUp, lastSpend, offer: action.kind === "ask" ? action.offer : undefined };
 }
 

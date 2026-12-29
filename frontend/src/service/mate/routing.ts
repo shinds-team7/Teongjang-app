@@ -1,15 +1,22 @@
 import { intentSystem, resolve, type Action, type Ctx } from "./intent";
 
+function multipleRequests(text: string) {
+  return /그리고|하고|(?:예산|지출|생활비|내역|금액|소비|기록)(?:이?랑|과|와)|[.!?？,]\s*[가-힣]/.test(text);
+}
+
 // Reuse the validator. Never promote a recovered transaction or a generic fallback.
 export function directAction(text: string, ctx: Ctx): Action | undefined {
   const action = resolve(null, text, ctx);
   const q = text.replace(/\s/g, "");
-  if (action.kind === "ask" && (action.offer || /확인없이|전부삭제|기록하지|등록하지|송금해|이체해/.test(q))) return action;
-  if (action.kind === "simulate" && /써도|쓰면|먹어도|사도|저축하면/.test(q)) return action;
+  if (action.kind === "ask" && (action.direct || action.offer)) return action;
+  if (multipleRequests(text)) return;
+  if (action.kind === "simulate"
+      && (ctx.lastSpend || /써도|쓰면|먹어도|사도|저축하면|결제해도|질러도|긁어도|나가면|쓸까/.test(q))) return action;
   if (action.kind === "budget" || action.kind === "datedBudget" || action.kind === "spending") {
     if (/기록해|추가|수정|등록|취소|말고|바꿔|고쳐|삭제|아니|저장/.test(q)) return;
-    if (/^(?:오늘|내일|모레)(?:은|에)?(?:얼마(?:까지)?(?:쓸수있어|써도돼)?|(?:예산|생활비)(?:은|는)?(?:얼마|알려줘|보여줘)?(?:예요|야)?)[?？!]*$/.test(q)
-        || /총지출|카테고리별|항목별|가게별|얼마(?:나)?(?:썼|씀|썻)|월급날까지|수입일까지/.test(q)
+    if (/^(?:나|난|내가)?(?:오늘|이번주|금주|요번주)(?:하루)?(?:예산|생활비|남은돈|지갑사정|쓸몫|쓸수있는돈|여유금액|가용금액)(?:얼마|알려|보여|어때|어느|궁금|확인|조회|좀알려|알수|봐줄)/.test(q)
+        || /^(?:오늘|내일|모레)(?:은|에)?(?:얼마(?:까지)?(?:쓸수있어|써도돼)?|(?:예산|생활비)(?:은|는)?(?:얼마|알려줘|보여줘)?(?:예요|야)?)[?？!]*$/.test(q)
+        || /총지출|분류별|지출분류|많이쓴항목|지출이큰항목|소비가큰항목|카테고리별|항목별|가게별|얼마(?:나)?(?:썼|씀|썻)|월급날까지|수입일까지/.test(q)
         || /^(?:이번주|요번주|금주)(?:예산|생활비)/.test(q)
         || (ctx.offer && /^(?:응|네|그래|좋아)[.!]*$/.test(q))) return action;
   }
@@ -35,7 +42,7 @@ function grams(text: string) {
 const indexed = examples.map(([group, question, output]) => ({ group, question, output, keys: grams(question) }));
 
 export function promptFor(text: string, ctx: Ctx) {
-  if (ctx.pendingPlan || ctx.lastSpend || ctx.focusDate || /말고|아니|하지|않|그리고|하고|랑|취소/.test(text)) return intentSystem(ctx);
+  if (ctx.pendingPlan || ctx.lastSpend || ctx.focusDate || multipleRequests(text) || /말고|아니|하지|않|취소/.test(text)) return intentSystem(ctx);
   const input = grams(text);
   const ranked = indexed.map(example => {
     let common = 0;
