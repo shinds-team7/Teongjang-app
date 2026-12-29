@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { T } from "./ui";
 
@@ -28,7 +28,7 @@ export function Donut({
   stroke?: number;
   trackColor?: string;
   children?: ReactNode;
-  onSelect?: (index: number) => void;
+  onSelect?: (index: number | undefined) => void;
   selectedIndex?: number;
 }) {
   // 고른 조각은 4 두꺼워진다. 누를 수 있는 도넛은 바깥 2를 비워 가장자리가 잘리지 않게 한다
@@ -82,7 +82,6 @@ export function Donut({
             stroke={a.color}
             strokeWidth={selectedIndex === i ? stroke + 4 : stroke}
             fill="none"
-            onPress={onSelect && (() => onSelect(i))}
             accessibilityLabel={segments[i].accessibilityLabel}
           />
         ))}
@@ -112,6 +111,27 @@ export function Donut({
         );
       })}
       {children}
+      {onSelect && (
+        <Pressable
+          testID="donut-touch"
+          accessible={false}
+          style={StyleSheet.absoluteFill}
+          onPress={({ nativeEvent }) => {
+            // 웹 클릭은 offset 좌표, 네이티브 터치는 location 좌표를 제공한다.
+            const { offsetX, offsetY } = nativeEvent as { offsetX?: number; offsetY?: number };
+            // SVG 간격·글자까지 한 번에 판정한다. 12시부터 시계 방향.
+            const x = (offsetX ?? nativeEvent.locationX) - size / 2;
+            const y = (offsetY ?? nativeEvent.locationY) - size / 2;
+            const distance = Math.hypot(x, y);
+            if (distance > size / 2 + 6) return;
+            if (distance < r - stroke / 2 - 8) return onSelect(undefined);
+            const angle = (Math.atan2(x, -y) + 2 * Math.PI) % (2 * Math.PI);
+            const offset = angle * r;
+            const index = arcs.findIndex(a => offset < a.start + a.len);
+            if (index >= 0) onSelect(index);
+          }}
+        />
+      )}
     </View>
   );
 }

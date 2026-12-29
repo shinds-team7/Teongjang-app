@@ -30,13 +30,11 @@ export function LevelGuide({ points, peakLevel }: { points: number; peakLevel: n
             <Defs>
               <LinearGradient id="score" x1="0%" y1="0%" x2="100%" y2="0%">
                 <Stop offset="0%" stopColor="#E33C42" />
-                <Stop offset="25%" stopColor="#F78B55" />
-                <Stop offset="50%" stopColor="#F6D567" />
-                <Stop offset="75%" stopColor="#80CA85" />
+                <Stop offset="50%" stopColor="#FFFFFF" />
                 <Stop offset="100%" stopColor="#039861" />
               </LinearGradient>
             </Defs>
-            <Rect width="100%" height={12} rx={6} fill="url(#score)" />
+            <Rect width="100%" height={12} rx={6} fill="url(#score)" stroke="#10204015" strokeWidth={1} />
           </Svg>
         </View>
         <View style={styles.row}>
@@ -45,10 +43,6 @@ export function LevelGuide({ points, peakLevel }: { points: number; peakLevel: n
               color={i < 2 ? colors.danger : i > 2 ? colors.positive : colors.textSub}>{tick}</T>
           ))}
         </View>
-      </View>
-      <View style={styles.row}>
-        <T weight="700">{LEVELS[current].name} · {points}점</T>
-        <T size={13} color={colors.textSub}>출석 +10점 포함 하루 최대 100점</T>
       </View>
       <View style={{ gap: 10 }}>
         {[[1, 2, 3], [4, 5, 6]].map(row => (
@@ -66,8 +60,6 @@ export function LevelGuide({ points, peakLevel }: { points: number; peakLevel: n
                       <Ionicons name="lock-closed" size={19} color="#fff" />
                     </View>}
                   </View>
-                  <T size={14} weight="700" color={n === current ? colors.positive : colors.text}>{name}</T>
-                  <T size={12} num color={colors.textMuted}>{range}</T>
                 </View>
               );
             })}
@@ -79,7 +71,7 @@ export function LevelGuide({ points, peakLevel }: { points: number; peakLevel: n
 }
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" },
-  card: { flex: 1, gap: 4, padding: 6, paddingBottom: 10, alignItems: "center", borderWidth: 2,
+  card: { flex: 1, padding: 6, alignItems: "center", borderWidth: 2,
     borderColor: "transparent", backgroundColor: colors.sunken, borderRadius: radius.soft },
   current: { borderColor: colors.positive, backgroundColor: colors.positiveSoft },
   portrait: { width: "100%", height: 72, overflow: "hidden", borderRadius: radius.sm },

@@ -76,17 +76,16 @@ test("analysis resets to current month after navigating away and chart selects e
   await page.goto("/analysis");
   await page.getByRole("tab", { name: "이번 달", exact: true }).click();
   await expect(page.getByText("2026년 10월", { exact: true })).toBeVisible();
-  // Click the actual SVG paths: both slices must work, including the earlier slice beneath the later one.
-  const chartLocator = page
-    .locator('path[aria-label="식비, 12,000원, 1건"]')
-    .locator("xpath=..");
+  const chartLocator = page.getByTestId("donut-touch");
+  const center = page.getByTestId("donut-center");
+  await expect(center).toContainText("총 지출");
   const chart = await chartLocator.boundingBox();
   if (!chart) throw new Error("Chart is missing");
   await page.mouse.click(
     chart.x + chart.width * 0.905,
     chart.y + chart.height / 2,
   );
-  await expect(page.getByText("1건 · 60%", { exact: true })).toBeVisible();
+  await expect(center.getByText("60%", { exact: true })).toBeVisible();
   const moved = await chartLocator.boundingBox();
   if (!moved) throw new Error("Chart is missing");
   // 선택 상세가 차트를 밀거나 줄이지 않는다
@@ -95,10 +94,10 @@ test("analysis resets to current month after navigating away and chart selects e
     moved.x + moved.width * 0.116,
     moved.y + moved.height * 0.374,
   );
-  await expect(page.getByText("1건 · 40%", { exact: true })).toBeVisible();
+  await expect(center.getByText("40%", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "다음 달", exact: true }).click();
   await expect(page.getByText("2026년 11월", { exact: true })).toBeVisible();
-  await expect(page.getByText("1건 · 40%", { exact: true })).toHaveCount(0);
+  await expect(center.getByText("40%", { exact: true })).toHaveCount(0);
   await page.getByRole("tab", { name: "마이", exact: true }).click();
   await expect(
     page.getByRole("radio", { name: "기본 홈", exact: true }),
@@ -111,61 +110,19 @@ test("analysis resets to current month after navigating away and chart selects e
   ).toHaveAttribute("aria-selected", "true");
 });
 
-test("analysis income and expense bars share one scale on narrow and wide phones", async ({ page }) => {
+test("donut accepts taps on the seam and center on a narrow phone", async ({ page }) => {
   await session(page);
-  let incomeTotal = 0, expenseTotal = 0;
-  await page.route("**/api/v1/analysis/summary?*", (route) => {
-    const url = new URL(route.request().url());
-    const food = Math.round(expenseTotal * 0.6);
-    return route.fulfill({ json: {
-      from: url.searchParams.get("from"), to: url.searchParams.get("to"),
-      incomeTotal, expenseTotal, expenseCount: expenseTotal ? 2 : 0, byDay: [],
-      byCategory: expenseTotal ? [
-        { categoryId: 1, name: "식비", icon: "restaurant", color: "#0046FF", amount: food, count: 1, ratio: 0.6 },
-        { categoryId: 2, name: "교통", icon: "bus", color: "#0B8A5B", amount: expenseTotal - food, count: 1, ratio: 0.4 },
-      ] : [],
-    } });
-  });
-  const width = async (id: string) => (await page.getByTestId(id).boundingBox())?.width ?? 0;
-  for (const viewport of [320, 390]) {
-    await page.setViewportSize({ width: viewport, height: 844 });
-    for (const [name, income, expense] of [
-      ["empty", 0, 0],
-      ["no-income", 0, 1234567],
-      ["no-expense", 2500000, 0],
-      ["over", 2500000, 3750000],
-      ["equal", 3000000, 3000000],
-      ["hundred-millions", 123456789, 987654321],
-    ] as const) {
-      incomeTotal = income;
-      expenseTotal = expense;
-      await page.goto("/analysis");
-      const incomeRow = page.getByLabel(`수입 ${income.toLocaleString("ko-KR")}원`, { exact: true });
-      const expenseRow = page.getByLabel(`지출 ${expense.toLocaleString("ko-KR")}원`, { exact: true });
-      await expect(incomeRow).toBeVisible();
-      await expect(expenseRow).toBeVisible();
-      expect((await incomeRow.boundingBox())!.y).toBeLessThan((await expenseRow.boundingBox())!.y);
-      await expect(page.getByText("사용 금액", { exact: true })).toHaveCount(0);
-      const track = await width("수입-track");
-      expect(track).toBe(viewport - 72);
-      expect(await width("지출-track")).toBe(track);
-      const max = Math.max(income, expense, 1);
-      expect(Math.abs(await width("수입-bar") - track * income / max)).toBeLessThan(1);
-      expect(Math.abs(await width("지출-bar") - track * expense / max)).toBeLessThan(1);
-      if (expense) {
-        const chart = page.locator('path[aria-label^="식비, "]').locator("xpath=..");
-        const before = (await chart.boundingBox())!;
-        expect(before.width).toBe(track);
-        await page.mouse.click(before.x + before.width * 0.905, before.y + before.height / 2);
-        await expect(page.getByText("1건 · 60%", { exact: true })).toBeVisible();
-        expect(await chart.boundingBox()).toEqual(before);
-      }
-      await page.screenshot({
-        path: test.info().outputPath(`analysis-${viewport}-${name}.png`),
-        animations: "disabled",
-      });
-    }
-  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/analysis");
+  const target = page.getByTestId("donut-touch");
+  const center = page.getByTestId("donut-center");
+  await expect(center).toContainText("20,000원");
+  const rect = (await target.boundingBox())!;
+  const x = rect.width / 2;
+  await target.click({ position: { x: x - 1, y: 16 } });
+  await expect(center).toContainText("8,000원");
+  await target.click({ position: { x, y: x } });
+  await expect(center).toContainText("총 지출");
 });
 
 test("analysis keeps its cards while the next month loads", async ({ page }) => {
