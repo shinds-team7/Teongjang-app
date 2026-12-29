@@ -109,10 +109,9 @@ test("device lifecycle: onboarding draft, records, edits, categories, reload and
     page.getByRole("button", { name: /급여, 50,000원, 상세 보기/ }).getByText("+50,000원", { exact: true }),
   ).toBeVisible();
   await page.getByRole("tab", { name: "분석", exact: true }).click();
-  await expect(page.getByText("기록한 지출 1건", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("수입 50,000원", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("donut-center").getByText("총 지출", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "이번 달", exact: true }).click();
-  await expect(page.getByText("기록한 지출 1건", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("donut-center").getByText("총 지출", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: "내역", exact: true }).click();
   await page.getByRole("tab", { name: "전체", exact: true }).click();

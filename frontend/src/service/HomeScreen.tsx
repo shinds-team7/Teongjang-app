@@ -181,10 +181,9 @@ export function HomeScreen() {
               entry={<QuickEntryField />}
               rank={
                 <Pressable accessibilityRole="button" accessibilityLabel={`${levelName(level)} 등급, 등급 안내 열기`}
-                  onPress={() => setLevelHelp(true)} hitSlop={6} style={styles.coinChip}>
-                  <Ionicons name="ribbon" size={17} color={colors.brand} />
-                  <T size={14} weight="700">{levelName(level)}</T>
-                  <Ionicons name="chevron-forward" size={12} color={colors.textSub} />
+                  onPress={() => setLevelHelp(true)} hitSlop={6}
+                  style={[styles.coinChip, { paddingHorizontal: 9 }]}>
+                  <Ionicons name="ribbon" size={19} color={colors.brand} />
                 </Pressable>
               }
               attendance={
@@ -221,7 +220,7 @@ export function HomeScreen() {
             <Sheet
               visible={levelHelp}
               onClose={() => setLevelHelp(false)}
-              title="등급 상승 조건 및 가이드"
+              title="고양이 성장 안내"
             >
               <ScrollView>
                 <LevelGuide points={s.characterPoints} peakLevel={Math.max(level, outfits.data?.peakLevel ?? level)} />
