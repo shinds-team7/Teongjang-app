@@ -6,7 +6,7 @@ import { adsSupported } from "./adReward";
 import type { CoinWallet } from "./types";
 import { money } from "./ui";
 
-/** 상점 맨 위: 코인 잔액과 [광고 🪙]. 광고를 끝까지 보면 10코인, 오래 보면 15·20코인, 하루 3번까지. */
+/** 상점 코인 버튼을 눌러 여는 광고 보상 안내. 광고를 끝까지 보면 10코인, 오래 보면 15·20코인, 하루 3번까지. */
 export function AdRewardCard({
   balance,
   wallet,

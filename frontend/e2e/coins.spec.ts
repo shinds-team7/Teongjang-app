@@ -85,11 +85,21 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   await balance(page, 505);
   await expect(page.getByText(/앱에서만 쓰는 코인/)).toHaveCount(0);
   await expect(page.getByLabel("준비 중인 코스튬, 업데이트 예정")).toHaveCount(2);
-  // The shop's top card has the [광고 🪙] button instead of [모으기]; the web build cannot show ads, so it is disabled.
+  await page.getByRole("tab", { name: "코인 상품" }).click();
+  await expect(page.getByText("조선", { exact: true })).toBeVisible();
+  const fishing = page.getByRole("button", { name: "냥태공", exact: true });
+  await expect(fishing).not.toContainText("냥태공");
+  await page.getByRole("button", { name: "다음 코스튬" }).click();
+  await expect(page.getByText("냥태공", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "보유 중" }).click();
+  await expect(fishing).toHaveCount(0);
+  await expect(page.getByLabel("광부냥 미리보기")).toBeVisible();
+  await page.getByLabel("코인 505개", { exact: true }).click();
   await expect(collect).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "광고 보고 코인 받기", exact: true }),
   ).toBeDisabled();
+  await page.getByRole("button", { name: "닫기", exact: true }).last().click();
   await page.goBack();
   await openCoins(page);
   await expect(collect).toBeDisabled();
@@ -106,10 +116,10 @@ test("start gift, buy and apply a costume, the home shows it", async ({
     await expectVideoPlaying(page);
     await openShop(page);
     await expect(
-      page.getByLabel("광부 미리보기", { exact: true }),
+      page.getByLabel("광부냥 미리보기", { exact: true }),
     ).toBeVisible();
     await expectVideoPlaying(page);
-    for (const name of ["직장냥이", "잭팟", "광부"]) {
+    for (const name of ["주식냥이", "잭팟냥", "광부냥"]) {
       await page.getByRole("button", { name, exact: true }).click();
       await expectVideoPlaying(page);
     }
@@ -121,26 +131,26 @@ test("start gift, buy and apply a costume, the home shows it", async ({
 
   // Shop: select a coin costume, buy it, apply from the purchase modal.
   await openShop(page);
-  await expect(page.getByLabel("광부 미리보기", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("광부냥 미리보기", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "적용 중", exact: true }),
+    page.getByRole("button", { name: "착용 중", exact: true }),
   ).toBeDisabled();
   // 미해금 등급은 미리볼 수 있지만 적용 동작은 자물쇠만 보인다.
-  await page.getByRole("button", { name: "귀족", exact: true }).click();
+  await page.getByRole("button", { name: "귀족냥", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "🔒", exact: true }),
+    page.getByRole("button", { name: "잠김", exact: true }),
   ).toBeDisabled();
-  await page.getByRole("button", { name: "잭팟", exact: true }).click();
-  await expect(page.getByLabel("잭팟 미리보기", { exact: true })).toBeVisible();
-  const salary = page.getByRole("button", { name: "직장냥이", exact: true });
+  await page.getByRole("button", { name: "잭팟냥", exact: true }).click();
+  await expect(page.getByLabel("잭팟냥 미리보기", { exact: true })).toBeVisible();
+  const salary = page.getByRole("button", { name: "주식냥이", exact: true });
   // The salary cat and jackpot became 200-coin costumes (11-05), so they show a price, not a level.
   await expect(salary).toContainText("200");
-  await expect(page.getByText("잭팟", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("잭팟냥", { exact: true })).toHaveCount(1);
   await salary.click();
   await expect(
-    page.getByLabel("직장냥이 미리보기", { exact: true }),
+    page.getByLabel("주식냥이 미리보기", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("직장냥이", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("주식냥이", { exact: true })).toHaveCount(1);
   await expect(
     page.getByRole("button", { name: "200코인으로 구매", exact: true }),
   ).toBeEnabled();
@@ -148,7 +158,7 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   await expect
     .poll(() =>
       page
-        .getByLabel("직장냥이 미리보기", { exact: true })
+        .getByLabel("주식냥이 미리보기", { exact: true })
         .locator("video")
         .evaluate(
           (v: HTMLVideoElement) =>
@@ -191,15 +201,15 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   await expect(page).toHaveURL(/\/home$/);
   await openShop(page);
   await balance(page, 305);
-  await expect(page.getByRole("button", { name: "광부", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "광부냥", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "선비냥이", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "광부", exact: true }),
+    page.getByRole("button", { name: "광부냥", exact: true }),
   ).toContainText("보유 중");
   await expect(
-    page.getByRole("button", { name: "출석 보상", exact: true }),
-  ).toContainText("도전과제 달성하기");
-  await expect(page.getByRole("button", { name: "출석 보상", exact: true })).toBeDisabled();
+    page.getByRole("button", { name: "굴비냥", exact: true }),
+  ).toContainText("출석 7일");
+  await expect(page.getByRole("button", { name: "굴비냥", exact: true })).toBeDisabled();
   await expect(
     page.getByLabel("준비 중인 코스튬, 도전과제 달성하기", {
       exact: true,
@@ -210,9 +220,9 @@ test("start gift, buy and apply a costume, the home shows it", async ({
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "선비냥이", exact: true }),
-  ).toHaveText("보유 중");
+  ).toContainText("착용 중");
   await expect(
-    page.getByRole("button", { name: "적용 중", exact: true }),
+    page.getByRole("button", { name: "착용 중", exact: true }),
   ).toBeDisabled();
   await page.getByRole("button", { name: "유령냥이", exact: true }).click();
   await expect(
@@ -306,7 +316,7 @@ test("collect takes the coins that accrued since the first check-in (accrual moc
         items: [
           {
             id: "costume-lv1",
-            name: "광부",
+            name: "광부냥",
             price: null,
             unlockLevel: 1,
             owned: true,
@@ -314,7 +324,7 @@ test("collect takes the coins that accrued since the first check-in (accrual moc
           },
           {
             id: "outfit-01",
-            name: "잭팟",
+            name: "잭팟냥",
             price: 200,
             unlockLevel: null,
             owned: false,
