@@ -9,7 +9,7 @@ import { createPlan } from "../recordCommands";
 import { getCategories } from "../recordQueries";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, AppState, Image, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
 import { goBack } from "@/components/SubHeader";
 import { useToast } from "@/components/Toast";
 import { Button, T } from "@/components/ui";
@@ -20,7 +20,7 @@ import { getTodayBudget, ApiError, sessionGeneration } from "../api/client";
 import { MyBubble, TypingBubble } from "../chatbot/bubbles";
 import { BudgetCard } from "../chatbot/cards";
 import { Composer, KeyboardFrame } from "../chatbot/Composer";
-import { MATE_KEY, mates, topicIntro, whenText, type MateId, type TopicId } from "../chatbot/model";
+import { MATE_KEY, mateImg, mates, profile, topicIntro, whenText, type MateId, type TopicId } from "../chatbot/model";
 import { EnterView, MateSelect, Menu, RoomHeader } from "../chatbot/parts";
 import { styles } from "../chatbot/styles";
 import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
@@ -41,7 +41,7 @@ import { ReportSheet } from "./ReportSheet";
 import { ADULT_KEY, ADULT_YES, adultConfirmed, needsAgeCheck } from "./ageGate";
 
 /** ai: an answer from a model turn (can be reported). reported: already reported from this screen. */
-type Msg = { id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean; ai?: boolean; reported?: boolean };
+type Msg = { author?: MateId; id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean; ai?: boolean; reported?: boolean };
 type Step = "loading" | "select" | "menu" | "chat";
 
 export function MateScreen() {
@@ -154,7 +154,7 @@ function Room() {
     list.current = fn(list.current);
     setMsgs(list.current);
   };
-  const push = (...items: Omit<Msg, "id">[]) => update((m) => [...m, ...items.map((x) => ({ ...x, id: nextId.current++ }))]);
+  const push = (...items: Omit<Msg, "id">[]) => update((m) => [...m, ...items.map((x) => ({ ...x, author: x.from === "bot" ? mate : undefined, id: nextId.current++ }))]);
 
   const cancel = useCallback(() => {
     ++focus.current;
@@ -211,6 +211,7 @@ function Room() {
       const personal = /생일|기념일/.test(text) ? personalDay(text, await readStorage(DAY_KEY)) : null;
       if (stale()) return;
       if (personal?.reply) {
+        context.current = {};
         if (personal.value !== undefined) await writeStorage(DAY_KEY, personal.value);
         if (!stale()) push({ from: "bot", text: personal.reply });
         return;
@@ -237,8 +238,10 @@ function Room() {
       const a = turn.action;
       context.current = nextContext(turn);
       const proposal = a.kind === "simulate" && a.mode === "spend" && a.date && a.date > seoulDate() && turn.answer.card?.kind === "change"
-        ? a.date.slice(0, 4) + "년 " + a.date.slice(5, 7) + "월 " + a.date.slice(8) + "일 " + a.amount + "원 예정 지출로 등록해 줘" : undefined;
-      push({ from: "bot", text: turn.reply, card: turn.answer.card, ai: true, quick: proposal ? [proposal] : undefined });
+        ? a.date.slice(0, 4) + "년 " + a.date.slice(5, 7) + "월 " + a.date.slice(8) + "일 " + (a.title ? a.title + " " : "") + a.amount + "원 예정 지출로 등록해 줘" : undefined;
+      push({ from: "bot", text: turn.reply, card: turn.answer.card, ai: true, quick: proposal ? [proposal]
+        : a.kind === "ask" && a.choice === "budgetOrTotal" ? ["오늘 예산", "이번 달 총지출"]
+        : a.kind === "ask" && a.offer ? [a.offer === "today" ? "오늘 예산" : "이번 달 항목별 지출"] : undefined });
     } catch (e) {
       if (stale()) return;
       push({ from: "bot", text: errorMessage(e), quick: ["다시 시도"] });
@@ -290,7 +293,10 @@ function Room() {
     if (id === "compare") return void ask("이번 달 지출을 지난달 같은 기간과 비교해 줘");
     const intro = topicIntro[id];
     setStep("chat");
-    push({ from: "bot", text: intro.text, quick: intro.quick });
+    const text = mate === "ANALYST" ? intro.text : mate === "FRIEND"
+      ? { buy: "뭐 사고 싶어? 가격이랑 같이 알려 줘.", save: "얼마 더 모아 보고 싶어? 같이 계산해 보자.", plan: "무슨 약속이야? 언제인지도 알려 줘." }[id]
+      : { buy: "뭘 살 건지, 얼마인지 알려 줘.", save: "얼마 더 남길까? 하루 예산이 어떻게 바뀌는지 보자.", plan: "날짜랑 약속부터 알려 줘. 금액도 알면 같이 적어 줘." }[id];
+    push({ from: "bot", text, quick: intro.quick });
   };
 
   const chooseMate = (m: MateId) => {
@@ -433,6 +439,7 @@ function Chat({
               <MyBubble key={m.id} text={m.text} />
             ) : (
               <View key={m.id} style={[styles.botRow, { flexDirection: "column", alignItems: "stretch", gap: 8 }]}>
+                <Speaker id={m.author ?? mate} />
                 <View style={[styles.bubble, styles.bot]}>
                   <T style={{ lineHeight: 22 }}>{m.text.replace(/\*\*/g, "")}</T>
                 </View>
@@ -470,8 +477,18 @@ function Chat({
           ) : null}
         </ScrollView>
       </EnterView>
-      <Composer onStop={onStop} busy={busy} onSend={onSend} />
+      <Composer hint={profile(mate).name + "에게 물어보기"} onStop={onStop} busy={busy} onSend={onSend} />
     </KeyboardFrame>
+  );
+}
+
+function Speaker({ id }: { id: MateId }) {
+  const cat = profile(id);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+      <Image source={mateImg[id]} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: cat.tint }} />
+      <T size={13} weight="800" color={cat.ink}>{cat.name}</T>
+    </View>
   );
 }
 

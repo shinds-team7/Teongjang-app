@@ -21,11 +21,12 @@ import Svg, {
 import { Button, T } from "@/components/ui";
 import { colors, floating, pressTransition, space, type } from "@/theme";
 import { KeyboardFrame, Composer } from "./Composer";
-import { mateImg, type MateId, mates, type TopicId, topics } from "./model";
+import { mateImg, type MateId, mates, profile, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
-/** 캐릭터 뒤의 옅은 파란 빛. */
-function Hero({ mate, dots, compact = false }: { mate: MateId; dots?: boolean; compact?: boolean }) {
+/** 캐릭터 뒤의 메이트별로 다른 빛. */
+function Hero({ mate, compact = false }: { mate: MateId; compact?: boolean }) {
+  const { tint } = profile(mate);
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
       <Svg
@@ -35,8 +36,8 @@ function Hero({ mate, dots, compact = false }: { mate: MateId; dots?: boolean; c
       >
         <Defs>
           <RadialGradient id="glow" cx="50%" cy="55%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor="#CFE0FF" stopOpacity="0.95" />
-            <Stop offset="0.6" stopColor="#E4EDFF" stopOpacity="0.6" />
+            <Stop offset="0" stopColor={tint} stopOpacity="0.95" />
+            <Stop offset="0.6" stopColor={tint} stopOpacity="0.6" />
             <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
           </RadialGradient>
         </Defs>
@@ -47,13 +48,6 @@ function Hero({ mate, dots, compact = false }: { mate: MateId; dots?: boolean; c
         style={[styles.heroImg, compact && styles.menuHeroImg]}
         accessibilityLabel="AI 메이트 캐릭터"
       />
-      {dots && (
-        <View style={[styles.dots, compact && styles.menuDots]}>
-          {[0, 1, 2].map((i) => (
-            <View key={i} style={styles.dot} />
-          ))}
-        </View>
-      )}
     </View>
   );
 }
@@ -91,7 +85,7 @@ export function RoomHeader({
       {/* 오른쪽 버튼이 둘이면 왼쪽에도 자리를 둬 제목을 가운데에 맞춘다 */}
       {report && <View style={styles.backBtn} />}
       <T size={17} weight="800" style={[styles.center, { flex: 1 }]}>
-        AI 메이트
+        {mate ? profile(mate).name + " · " + profile(mate).desc : "AI 메이트"}
       </T>
       {report && (
         <Pressable
@@ -172,25 +166,43 @@ export function MateSelect({
   onDone: (m: MateId) => void;
   onBack: () => void;
 }) {
+  const [selected, setSelected] = useState(initial);
+  const current = profile(selected);
   return (
     <View style={styles.root}>
       <RoomHeader onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.selectContent}>
-        {mates.map((m) => (
-          <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.name}
-            accessibilityState={{ selected: initial === m.id }} onPress={() => onDone(m.id)}
-            style={({ pressed }) => [styles.mateRow, { backgroundColor: m.tint,
-              borderColor: initial === m.id ? colors.brand : "transparent", opacity: pressed ? 0.8 : 1 }]}>
-            <Image source={mateImg[m.id]} resizeMode="contain" style={{ width: "39%", height: 124 }} />
-            <T size={18} weight="800" style={{ flex: 1 }}>{m.name}</T>
-          </Pressable>
-        ))}
+      <ScrollView contentContainerStyle={styles.selectContent} showsVerticalScrollIndicator={false}>
+        <T size={24} weight="800" style={styles.center}>어떤 고양이와 함께할까요?</T>
+        <View style={{ alignItems: "center", gap: 10 }}>
+          <View style={{ borderRadius: 18, paddingVertical: 12, paddingHorizontal: 18, backgroundColor: current.tint }}>
+            <T size={15} weight="700" color={current.ink} style={styles.center}>{current.example}</T>
+          </View>
+          <View style={{ width: "100%" }}><Hero mate={selected} /></View>
+          <T size={26} weight="800">{current.name}</T>
+          <T size={15} color={colors.textMuted}>{current.breed} · {current.desc}</T>
+        </View>
+        <View style={{ flexDirection: "row", justifyContent: "center", gap: 16 }}>
+          {mates.map(m => (
+            <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.name + ", " + m.desc}
+              accessibilityState={{ selected: selected === m.id }} onPress={() => setSelected(m.id)}
+              style={({ pressed }) => [{ alignItems: "center", gap: 6 }, pressed && { opacity: 0.75 }]}>
+              <View style={[styles.mateChoice, { backgroundColor: m.tint, borderColor: selected === m.id ? m.ink : "transparent" }]}>
+                <Image source={mateImg[m.id]} resizeMode="contain" style={{ width: 50, height: 50 }} />
+                {selected === m.id && <View style={[styles.choiceCheck, { backgroundColor: m.ink }]}>
+                  <Ionicons name="checkmark" size={14} color="#fff" />
+                </View>}
+              </View>
+              <T weight="700" color={selected === m.id ? m.ink : colors.textMuted}>{m.name}</T>
+            </Pressable>
+          ))}
+        </View>
+        <Button style={{ backgroundColor: current.ink }} label={current.name + "와 함께하기"} onPress={() => onDone(selected)} />
       </ScrollView>
     </View>
   );
 }
 
-/** 2단계: 무엇을 도와드릴까요? 메뉴 4개 + 자유 질문 입력. */
+/** 2단계: {m.greeting} 메뉴 4개 + 자유 질문 입력. */
 export function Menu({
   mate,
   initial,
@@ -206,7 +218,7 @@ export function Menu({
   onTopic: (t: TopicId) => void;
   onSend: (text: string) => void;
 }) {
-  const m = mates.find((x) => x.id === mate)!;
+  const m = profile(mate);
   const { height } = useWindowDimensions();
   const compact = height < 780;
   return (
@@ -220,17 +232,16 @@ export function Menu({
           {/* 가운데 정렬로 감싸면 Hero가 이미지 폭으로 줄어 배경 빛이 잘린다 */}
           <View style={{ flexGrow: 1, justifyContent: "center", gap: space[2] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
-              <Hero mate={mate} dots compact={compact} />
+              <Hero mate={mate} compact={compact} />
+              <View style={[styles.modeBadge, { alignSelf: "center", backgroundColor: m.tint, flexDirection: "row", gap: 6 }]}>
+                <T size={13} weight="700" color={m.ink}>{m.name} · {m.desc}</T>
+                <Ionicons name="swap-horizontal" color={m.ink} size={16} />
+              </View>
             </Pressable>
-            <View style={[styles.modeBadge, { alignSelf: "center" }]}>
-              <T size={12} weight="700" color={colors.brand}>
-                {m.emoji} {m.name}
-              </T>
-            </View>
           </View>
           <View style={{ alignItems: "center", gap: space[2] }}>
             <T size={20} weight="800">
-              무엇을 도와드릴까요?
+              {m.greeting}
             </T>
           </View>
           <View style={styles.grid}>
@@ -265,7 +276,7 @@ export function Menu({
           </View>
         </ScrollView>
       </EnterView>
-      <Composer initial={initial} onSend={onSend} />
+      <Composer hint={m.name + "에게 물어보기"} initial={initial} onSend={onSend} />
     </KeyboardFrame>
   );
 }

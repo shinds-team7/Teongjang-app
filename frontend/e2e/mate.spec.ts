@@ -164,7 +164,7 @@ test("AI 메이트 (fake model): two records become two cards and nothing is sav
   expect(await rows(page, "transactions")).toHaveLength(1);
 });
 
-test("AI 메이트 (fake model): today's budget comes from the ledger, the comment has no numbers", async ({ page }) => {
+test("AI 메이트 (fake model): today's budget comes from the ledger, no model comment", async ({ page }) => {
   const text = "오늘 얼마까지 써도 돼?";
   await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } } });
   await onboard(page);
@@ -172,11 +172,11 @@ test("AI 메이트 (fake model): today's budget comes from the ledger, the comme
   await openMate(page);
   await page.getByLabel("AI 메이트에게 질문").fill(text);
   await page.getByLabel("AI 메이트에게 질문").press("Enter");
-  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.\n천천히 써 봐요\.$/)).toBeVisible();
+  await expect(page.getByText(/^오늘은 [\d,]+원까지 쓸 수 있어요\.$/)).toBeVisible();
 });
 
 test("AI 메이트 (fake model): a comment with numbers is dropped and only the app's sentence shows", async ({ page }) => {
-  const text = "오늘 얼마까지 써도 돼?";
+  const text = "지금 내 주머니 사정 어때?";
   await fakeNano(page, { intents: { [text]: { intent: "BUDGET", scope: "today" } }, comment: "오늘 777,777원 남았어요." });
   await onboard(page);
   await closeGift(page);
@@ -358,4 +358,62 @@ test("AI 메이트 (fake model): asks 18+ once before touching the model; closin
   await openMate(page);
   await expect(page.getByRole("button", { name: "지난달과 비교", exact: true })).toBeVisible();
   await expect(title).toHaveCount(0);
+});
+
+test("five turns carry the purchase into a revised plan without saving", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T03:00:00Z"));
+  await fakeNano(page, {});
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const input = page.getByLabel("AI 메이트에게 질문");
+  const ask = async (text: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+  };
+  const before = await rows(page, "plans");
+  await ask("오늘 치킨 2만원 먹어도 돼?");
+  await expect(page.getByText("오늘 20,000원 쓰면", { exact: true })).toBeVisible();
+  await ask("맥주까지 하면 3만원인데?");
+  await expect(page.getByText("오늘 30,000원 쓰면", { exact: true })).toBeVisible();
+  await ask("그럼 내일 먹는 건?");
+  await page.getByText("예정 지출로 등록", { exact: true }).click();
+  await expect(page.getByText(/치킨 · 맥주, 예정 지출로 등록할까요/)).toBeVisible();
+  await ask("금액만 32,000원으로 바꿔줘");
+  await expect(page.getByText(/치킨 · 맥주, 예정 지출로 등록할까요/)).toHaveCount(2);
+  await expect(page.getByText("32,000원", { exact: true }).last()).toBeVisible();
+  expect(await rows(page, "plans")).toEqual(before);
+});
+
+test("cat previews, switching in chat and attribution of earlier messages", async ({ page }) => {
+  await fakeNano(page, {});
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const change = page.getByLabel("메이트 스타일 바꾸기");
+  await change.click();
+  await expect(page.getByText("러시안 블루 · 차분한 분석가")).toBeVisible();
+  await page.getByRole("button", { name: "모리, 다정한 친구" }).click();
+  await expect(page.getByText("랙돌 · 다정한 친구")).toBeVisible();
+  await page.getByRole("button", { name: "모리와 함께하기" }).click();
+  await expect(page.getByText("오늘은 뭐가 고민이야?")).toBeVisible();
+  const input = page.getByLabel("AI 메이트에게 질문");
+  await input.fill("오늘 예산 얼마야?");
+  await input.press("Enter");
+  const original = page.getByText(/오늘은 .*까지 쓸 수 있어\./);
+  await expect(original).toBeVisible();
+  await change.click();
+  await page.getByRole("button", { name: "탄이, 솔직한 코치" }).click();
+  await expect(page.getByText("벵갈 · 솔직한 코치")).toBeVisible();
+  await page.getByRole("button", { name: "탄이와 함께하기" }).click();
+  await input.fill("오늘 예산 얼마야?");
+  await input.press("Enter");
+  await expect(page.getByText(/오늘 남은 한도는/)).toBeVisible();
+  await expect(original).toBeVisible();
+  await expect(page.getByText("모리", { exact: true })).toBeVisible();
+  await expect(page.getByText("탄이", { exact: true })).toBeVisible();
+  await input.fill("오늘 예산이랑 총지출 알려줘");
+  await input.press("Enter");
+  await expect(page.getByText("이번 달 총지출", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("chatbot.mate"))).toBe("COACH");
 });

@@ -79,11 +79,13 @@ export function KeyboardFrame({ children }: { children: ReactNode }) {
 }
 
 export function Composer({
+  hint = COMPOSER_HINT,
   initial,
   busy,
   onStop,
   onSend,
 }: {
+  hint?: string;
   initial?: string;
   busy?: boolean;
   onStop?: () => void;
@@ -106,7 +108,7 @@ export function Composer({
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={send}
-          placeholder={COMPOSER_HINT}
+          placeholder={hint}
           placeholderTextColor={colors.placeholder}
           maxLength={1000}
           style={[styles.input, noOutline]}

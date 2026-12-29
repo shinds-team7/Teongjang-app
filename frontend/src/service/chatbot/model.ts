@@ -54,33 +54,47 @@ export const mates: {
   id: MateId;
   name: string;
   desc: string;
-  emoji: string;
+  breed: string;
+  example: string;
+  greeting: string;
+  ink: string;
   tint: string;
 }[] = [
   {
     id: "ANALYST",
-    name: "똑똑한 분석가",
-    desc: "데이터로 꼼꼼하게 분석해주는 타입",
-    emoji: "💡",
+    name: "루카",
+    breed: "러시안 블루",
+    desc: "차분한 분석가",
+    example: "오늘 쓸 수 있는 금액부터 짚어 볼게요.",
+    greeting: "오늘은 어떤 숫자가 궁금하세요?",
+    ink: "#3457AC",
     tint: "#EEF3FF",
   },
   {
     id: "FRIEND",
-    name: "다정한 친구",
-    desc: "부드럽고 친절하게 알려주는 타입",
-    emoji: "😊",
-    tint: "#F3F0FF",
+    name: "모리",
+    breed: "랙돌",
+    desc: "다정한 친구",
+    example: "사고 싶은 게 있어? 같이 따져 보자.",
+    greeting: "오늘은 뭐가 고민이야?",
+    ink: "#7347A9",
+    tint: "#F3EDFF",
   },
   {
     id: "COACH",
-    name: "따끔한 조언가",
-    desc: "솔직하고 직설적으로 말해주는 타입",
-    emoji: "🔥",
-    tint: "#FFF2EA",
+    name: "탄이",
+    breed: "벵갈",
+    desc: "솔직한 코치",
+    example: "살까 말까? 가격부터 알려 줘. 딱 짚어 줄게.",
+    greeting: "자, 뭐부터 확인할까?",
+    ink: "#A44617",
+    tint: "#FFF1E4",
   },
 ];
 
 export type TopicId = "buy" | "save" | "compare" | "plan";
+
+export const profile = (id: MateId) => mates.find(m => m.id === id)!;
 
 export const topics: { id: TopicId; title: string; desc: string; icon: IconName }[] = [
   { id: "buy", title: "지금 사도 될까?", desc: "구매 후 남는 생활비", icon: "bag-handle-outline" },
