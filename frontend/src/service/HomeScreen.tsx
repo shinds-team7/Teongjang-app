@@ -1,16 +1,20 @@
 import { CoinIcon } from "@/components/CoinIcon";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Animated,
   AppState,
+  Easing,
+  Platform,
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { Button, Card, Screen, Sheet, T } from "@/components/ui";
+import { Button, Card, Screen, Sheet, T, useAnimValue, useReducedMotion } from "@/components/ui";
 import { CharacterStage } from "@/components/CharacterStage";
 import { characterLevel } from "@/local/budget";
 import { AttendanceModal } from "./AttendanceModal";
@@ -82,15 +86,16 @@ export function HomeScreen() {
     checkIn()
       .then(async (r) => {
         if (generation !== sessionGeneration()) return;
-        publishWallet(r.wallet, generation);
+        // 출석분까지 확정한 잔액에서 예산 보너스만 굴려 올린다.
+        const daily = await attend().catch(() => null);
+        if (generation !== sessionGeneration()) return;
+        publishWallet(daily?.wallet ?? r.wallet, generation);
         if (r.rewards.length) {
           setRewards((q) => [
             ...q,
             ...r.rewards.filter((x) => !q.some((y) => y.id === x.id)),
           ]);
         }
-        const daily = await attend();
-        publishWallet(daily.wallet, generation);
       })
       .catch(() => {})
       .finally(() => {
@@ -105,11 +110,13 @@ export function HomeScreen() {
     });
     return () => sub.remove();
   }, [runCheckIn]);
-  const shownReward = rewards[0] ?? null;
-  const ackReward = (reward: CoinReward) => {
+  const focused = useIsFocused();
+  const shownReward = rewards.find(r => r.reason !== "BUDGET_BONUS") ?? null;
+  const bonus = rewards.find(r => r.reason === "BUDGET_BONUS");
+  const ackReward = useCallback((reward: CoinReward) => {
     setRewards((q) => q.filter((x) => x.id !== reward.id));
     ackRewards([reward.id]).catch(() => {});
-  };
+  }, []);
   const closeReward = () => {
     if (shownReward) ackReward(shownReward);
   };
@@ -168,7 +175,9 @@ export function HomeScreen() {
                   />
                 </View>
               }
-              coin={<CoinChip balance={wallet?.balance ?? 0} />}
+              coin={<CoinChip balance={wallet?.balance ?? 0}
+                bonus={splashHidden && focused && !shownReward && !guide.pending && !attendance ? bonus : undefined}
+                onShown={ackReward} />}
               entry={<QuickEntryField />}
               rank={
                 <Pressable accessibilityRole="button" accessibilityLabel={`${levelName(level)} 등급, 등급 안내 열기`}
@@ -266,7 +275,7 @@ export function HomeScreen() {
         )}
       </Screen>
       <RewardModal reward={splashHidden ? shownReward : null} onClose={closeReward} />
-      {attendance && <AttendanceModal visible budgetBonus={null} onClose={() => setAttendance(false)} />}
+      {attendance && <AttendanceModal visible onClose={() => setAttendance(false)} />}
       <FirstPaymentSetup ready={splashHidden && checkedIn && !shownReward && !guide.pending && !!s} />
       <HomeGuide
         onPrepare={prepareGuide}
@@ -290,7 +299,35 @@ const styles = StyleSheet.create({
   },
 });
 /** Coin balance floating over the character video; it opens the coin history, where [모으기] is. */
-function CoinChip({ balance }: { balance: number }) {
+function CoinChip({ balance, bonus, onShown }: {
+  balance: number;
+  bonus?: CoinReward;
+  onShown: (reward: CoinReward) => void;
+}) {
+  const reduced = useReducedMotion();
+  const progress = useAnimValue(0);
+  const [amount, setAmount] = useState(0);
+  useEffect(() => {
+    if (!bonus || amount) return;
+    const frame = requestAnimationFrame(() => {
+      progress.setValue(0);
+      setAmount(bonus.amount);
+      onShown(bonus);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [bonus, amount, onShown, progress]);
+
+  useEffect(() => {
+    if (!amount) return;
+    const motion = Animated.timing(progress, {
+      toValue: 1, duration: 1650, easing: Easing.linear, useNativeDriver: Platform.OS !== "web",
+    });
+    motion.start(({ finished }) => { if (finished) setAmount(0); });
+    return () => motion.stop();
+  }, [amount, progress]);
+
+  const roll = !reduced ? Math.max(0, Math.min(amount, balance, 5)) : 0;
+  const rowHeight = Math.ceil(19 * Math.max(1, useWindowDimensions().fontScale));
   return (
     <Pressable
       accessibilityRole="button"
@@ -299,9 +336,30 @@ function CoinChip({ balance }: { balance: number }) {
       hitSlop={8}
       style={styles.coinChip}
     >
-      <T size={14} weight="800" num>
-        <CoinIcon /> {money(balance)}
-      </T>
+      <CoinIcon />
+      <View style={{ height: rowHeight, overflow: "hidden" }}>
+        <Animated.View style={{ transform: [{ translateY: progress.interpolate({
+          inputRange: [0, 0.12, 0.38, 0.62, 1],
+          outputRange: [0, 0, -rowHeight * roll * 0.75, -rowHeight * roll, -rowHeight * roll],
+        }) }] }}>
+          {Array.from({ length: roll + 1 }, (_, i) => (
+            <T key={i} size={14} weight="800" num
+              style={{ height: rowHeight, lineHeight: 19, textAlign: "right" }}>{money(balance - roll + i)}</T>
+          ))}
+        </Animated.View>
+      </View>
+      {amount > 0 && (
+        <Animated.View pointerEvents="none" style={{
+          position: "absolute", right: -9, top: -16, borderRadius: 12, paddingHorizontal: 7,
+          paddingVertical: 2, backgroundColor: "#FFD66A", borderWidth: 1, borderColor: "#FFFFFF",
+          opacity: reduced ? 1 : progress.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 1, 1, 0] }),
+          transform: [{ translateY: reduced ? 0 : progress.interpolate({
+            inputRange: [0, 0.18, 0.3, 0.8, 1], outputRange: [10, -4, 0, 0, -9],
+          }) }],
+        }}>
+          <T size={13} weight="800" color="#704000" num>+{amount}</T>
+        </Animated.View>
+      )}
     </Pressable>
   );
 }

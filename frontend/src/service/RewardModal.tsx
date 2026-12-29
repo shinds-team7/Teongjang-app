@@ -4,17 +4,14 @@ import { Button, T } from "@/components/ui";
 import { colors, floating } from "@/theme";
 import type { CoinReward } from "./types";
 
-// 서버는 SIGNUP_GIFT·BUDGET_BONUS·REFERRAL_INVITER·REFUND만 안내로 보낸다(나머지 사유는 만들 때 본 것으로 기록).
+// 예산 보너스는 홈 코인 칩에서 안내한다.
 // 계약의 reason에는 다른 사유도 있으므로 모르는 사유는 일반 문구로 보여 준다.
 const TITLES: Partial<Record<CoinReward["reason"], string>> = {
-  BUDGET_BONUS: "어제 예산을 지켰어요",
   REFERRAL_INVITER: "추천 코드가 사용됐어요",
   REFUND: "코스튬 구매 코인을 돌려드려요",
 };
 
 function bodyOf(r: CoinReward): string {
-  if (r.reason === "BUDGET_BONUS")
-    return `보너스 코인 ${r.amount}개를 받았어요`;
   if (r.reason === "REFUND")
     return `구매한 코스튬이 등급 코스튬으로 바뀌어 코인 ${r.amount}개를 돌려드려요. 코스튬은 계속 쓸 수 있어요`;
   if (r.reason === "REFERRAL_INVITER")

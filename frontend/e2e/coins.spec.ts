@@ -380,6 +380,27 @@ test("home grants attendance once and the calendar shows today's credit", async 
   expect(coins.filter(c => c.reason === "ATTENDANCE")).toHaveLength(1);
 });
 
+test("budget bonus rolls into the chip once without blocking home", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-28T10:00:00+09:00") });
+  await onboard(page);
+  await closeReward(page, "시작 선물 500코인", 500);
+  await page.clock.setSystemTime(new Date("2026-12-29T10:00:00+09:00"));
+  await page.reload();
+  const chip = page.getByRole("button", { name: "보유 코인 515개, 코인 내역 보기" });
+  const bonus = chip.getByText("+5", { exact: true });
+  await expect(bonus).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(bonus).toHaveCount(0);
+  await expect(chip.getByText("515", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(chip).toBeVisible();
+  await expect(bonus).toHaveCount(0);
+  const coins = await rows<{ reason: string; notifiedAt: string | null }>(page, "coins");
+  const awards = coins.filter(c => c.reason === "BUDGET_BONUS");
+  expect(awards).toHaveLength(1);
+  expect(awards[0].notifiedAt).toBeTruthy();
+});
+
 test("collecting real accrued coins updates the card, the history and the home without a reload", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-28T10:00:00+09:00") });
   await onboard(page);

@@ -14,7 +14,7 @@ import { colors, floating } from "@/theme";
 import { sessionGeneration } from "./api/client";
 import { attend } from "./coinApi";
 import { useAttendance } from "./coinHooks";
-import type { Attendance, CoinReward } from "./types";
+import type { Attendance } from "./types";
 import { ErrorNotice, Loading } from "./ui";
 import { publishWallet } from "./wallet";
 
@@ -35,16 +35,13 @@ const AUTO_DELAY = 700;
 /**
  * 홈이 오늘 출석을 처리한다. 달력을 열었을 때 아직 출석하지 않았으면 한 번 더 시도한다
  * (홈 캐릭터 오른쪽 위 달력 버튼으로도 열 수 있다. 자동 출석이 실패하면 [출석하기]로 다시 한다).
- * 누적 일수·보상은 서버 값만 보여 준다(docs/coin-plan.md §1 출석). 어제 예산을 지킨 보너스가 있으면 같은 모달의 설명 줄에 함께 보여 준다.
+ * 누적 일수·보상은 서버 값만 보여 준다(docs/coin-plan.md §1 출석).
  */
 export function AttendanceModal({
   visible,
-  budgetBonus,
   onClose,
 }: {
   visible: boolean;
-  /** 아직 확인하지 않은 "어제 예산을 지킴" 보상. 닫을 때 부르는 쪽이 확인 처리한다 */
-  budgetBonus: CoinReward | null;
   onClose: () => void;
 }) {
   const result = useAttendance(visible);
@@ -112,7 +109,6 @@ export function AttendanceModal({
               attendance={a}
               rewarded={after?.rewarded}
               outfitId={after?.outfitId ?? null}
-              budgetBonus={budgetBonus}
               justChecked={!!after && (after.rewarded > 0 || !!after.outfitId)}
             />
           )}
@@ -139,14 +135,12 @@ function AttendanceBody({
   attendance: a,
   rewarded,
   outfitId,
-  budgetBonus,
   justChecked,
 }: {
   attendance: Attendance;
   /** 방금 출석해서 받은 코인. 모달을 다시 열었을 때는 undefined */
   rewarded?: number;
   outfitId: string | null;
-  budgetBonus: CoinReward | null;
   /** 이 모달에서 방금 출석했다. 그날 원이 커졌다 한 바퀴 돌고 돌아오는 움직임을 보여 준다 */
   justChecked: boolean;
 }) {
@@ -188,14 +182,6 @@ function AttendanceBody({
         {title}
       </T>
       <View style={{ marginTop: 8, gap: 2, alignItems: "center" }}>
-        {budgetBonus && (
-          <T size={15} style={{ textAlign: "center", lineHeight: 23 }}>
-            어제 예산을 지켰어요{" "}
-            <T size={15} weight="800" color={colors.brandDark} num>
-              +{budgetBonus.amount} <CoinIcon />
-            </T>
-          </T>
-        )}
         {rewarded !== undefined && rewarded > 0 && (
           <T size={15} style={{ textAlign: "center", lineHeight: 23 }}>
             출석 보상{" "}
