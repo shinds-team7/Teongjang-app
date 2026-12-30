@@ -1,5 +1,5 @@
 /**
- * AI 메이트(3.1, 기기 안 Gemini Nano). 만 18세 이상 확인(처음 한 번, ageGate.ts) → 준비 확인 → 메뉴(처음 한 번 선택 창) → 대화.
+ * AI 메이트(3.1, 기기 안 Gemini Nano). 만 18세 이상 확인(처음 한 번, ageGate.ts) → 준비 확인 → 코치 선택(처음 한 번) → 메뉴 → 대화.
  * - 지원 여부는 AICore 상태로만 판단한다(readiness.ts). 미지원 기기는 안내와 닫기만.
  * - 한 번에 질문 하나. 답변 중 입력창 버튼이 멈춤(■)으로 바뀌고, 화면을 떠나거나 앱이 백그라운드로 가면 취소하고 늦은 답은 버린다.
  * - 모델은 말을 이해하고 설명만 한다. 금액은 기기 원장 값으로 카드에 보이고, 저장은 카드 버튼으로만 한다.
@@ -311,20 +311,22 @@ function Room() {
   };
 
   if (step === "loading") return <View style={styles.root} />;
-  const picker = (
-    <MatePicker visible={picking} mate={mate} onPick={chooseMate} onClose={() => setPicking(false)} />
+  const picker = picking && (
+    <MatePicker mate={mate} onPick={chooseMate} onClose={() => setPicking(false)} />
   );
   if (step === "menu")
     return (
       <>
-        <Menu
-          mate={mate}
-          initial={params.question?.slice(0, 300)}
-          onBack={() => goBack("/home")}
-          onSettings={() => setPicking(true)}
-          onTopic={openTopic}
-          onSend={(text) => void ask(text)}
-        />
+        <View style={picking ? { display: "none" } : styles.root}>
+          <Menu
+            mate={mate}
+            initial={params.question?.slice(0, 300)}
+            onBack={() => goBack("/home")}
+            onSettings={() => { Keyboard.dismiss(); setPicking(true); }}
+            onTopic={openTopic}
+            onSend={(text) => void ask(text)}
+          />
+        </View>
         {picker}
       </>
     );
@@ -334,36 +336,38 @@ function Room() {
     .map((m) => ({ id: m.id, text: m.text }));
   return (
     <>
-      <Chat
-        mate={mate}
-        msgs={msgs}
-        canReport={reportable.length > 0}
-        onReport={() => {
-          setReportKey((k) => k + 1);
-          setReporting(true);
-        }}
-        busy={busy}
-        streaming={streaming}
-        onBack={() => {
-          cancel();
-          setStep("menu");
-        }}
-        onSettings={() => setPicking(true)}
-        onStop={task === "answer" ? cancel : undefined}
-        onQuick={(msgId, q) => {
-          if (lock.current) return;
-          update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
-          if (q === "다시 시도") {
-            const lastMine = [...list.current].reverse().find((x) => x.from === "me");
-            if (lastMine) {
-              update((m) => m.filter((x) => x.id !== lastMine.id));
-              void ask(lastMine.text);
-            }
-          } else void ask(q);
-        }}
-        onSchedule={(msgId, title, v) => void register(msgId, title, v)}
-        onSend={(text) => void ask(text)}
-      />
+      <View style={picking ? { display: "none" } : styles.root}>
+        <Chat
+          mate={mate}
+          msgs={msgs}
+          canReport={reportable.length > 0}
+          onReport={() => {
+            setReportKey((k) => k + 1);
+            setReporting(true);
+          }}
+          busy={busy}
+          streaming={streaming}
+          onBack={() => {
+            cancel();
+            setStep("menu");
+          }}
+          onSettings={() => { Keyboard.dismiss(); setPicking(true); }}
+          onStop={task === "answer" ? cancel : undefined}
+          onQuick={(msgId, q) => {
+            if (lock.current) return;
+            update((m) => m.map((x) => (x.id === msgId ? { ...x, used: true } : x)));
+            if (q === "다시 시도") {
+              const lastMine = [...list.current].reverse().find((x) => x.from === "me");
+              if (lastMine) {
+                update((m) => m.filter((x) => x.id !== lastMine.id));
+                void ask(lastMine.text);
+              }
+            } else void ask(q);
+          }}
+          onSchedule={(msgId, title, v) => void register(msgId, title, v)}
+          onSend={(text) => void ask(text)}
+        />
+      </View>
       {picker}
       <ReportSheet
         key={reportKey}
