@@ -9,7 +9,7 @@ import { createPlan } from "../recordCommands";
 import { getCategories } from "../recordQueries";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Image, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
 import { goBack } from "@/components/SubHeader";
 import { useToast } from "@/components/Toast";
 import { Button, T } from "@/components/ui";
@@ -20,8 +20,8 @@ import { getTodayBudget, ApiError, sessionGeneration } from "../api/client";
 import { MyBubble, TypingBubble } from "../chatbot/bubbles";
 import { BudgetCard } from "../chatbot/cards";
 import { Composer, KeyboardFrame } from "../chatbot/Composer";
-import { MATE_KEY, mateImg, mates, profile, topicIntro, whenText, type MateId, type TopicId } from "../chatbot/model";
-import { EnterView, MatePicker, Menu, RoomHeader } from "../chatbot/parts";
+import { MATE_KEY, mates, profile, topicIntro, whenText, type MateId, type TopicId } from "../chatbot/model";
+import { CoachImage, EnterView, MatePicker, Menu, RoomHeader } from "../chatbot/parts";
 import { styles } from "../chatbot/styles";
 import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
@@ -483,7 +483,9 @@ function Speaker({ id }: { id: MateId }) {
   const cat = profile(id);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-      <Image source={mateImg[id]} style={[styles.coachTone, { width: 30, height: 30, borderRadius: 15, backgroundColor: cat.tint }]} />
+      <View style={{ borderRadius: 15, backgroundColor: cat.tint, overflow: "hidden" }}>
+        <CoachImage id={id} side={30} />
+      </View>
       <T size={13} weight="800" color={cat.ink}>{cat.name}</T>
     </View>
   );

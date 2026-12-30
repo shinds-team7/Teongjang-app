@@ -19,6 +19,15 @@ import { KeyboardFrame, Composer } from "./Composer";
 import { mateImg, type MateId, matePoster, mateVideo, profile, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
+export function CoachImage({ id, side, label }: { id: MateId; side: number; label?: string }) {
+  return (
+    <View style={[styles.coachTone, { width: side, height: side }]}>
+      <Image source={mateImg[id]} resizeMode="contain" style={{ width: side, height: side }}
+        accessibilityLabel={label} />
+    </View>
+  );
+}
+
 function Hero({ compact, active }: { compact: boolean; active: boolean }) {
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
@@ -132,7 +141,7 @@ function SettingsButton({ mate, onPress }: { mate: MateId; onPress: () => void }
       hitSlop={10}
       style={styles.backBtn}
     >
-      <Image source={mateImg[mate]} style={[styles.coachTone, { width: 34, height: 34 }]} />
+      <CoachImage id={mate} side={34} />
     </Pressable>
   );
 }
@@ -176,8 +185,7 @@ export function MatePicker({ mate, onPick, onClose }: {
             <CharacterVideo video={mateVideo} poster={matePoster} style={size}
               surfaceType="textureView" accessibilityLabel="루카 코치" />
           ) : (
-            <Image source={mateImg[selected]} resizeMode="contain" style={[styles.coachTone, size]}
-              accessibilityLabel={current.name + " 코치"} />
+            <CoachImage id={selected} side={side} label={current.name + " 코치"} />
           )}
           <T size={24} weight="800">{current.name}</T>
           <View style={styles.traits}>
@@ -199,7 +207,7 @@ export function MatePicker({ mate, onPick, onClose }: {
                   { backgroundColor: m.tint, borderColor: selected === id ? colors.brand : "transparent" },
                   pressed && { opacity: 0.75 },
                 ]}>
-                <Image source={mateImg[id]} resizeMode="contain" style={[styles.coachTone, styles.pickerImg]} />
+                <CoachImage id={id} side={54} />
               </Pressable>
             );
           })}
