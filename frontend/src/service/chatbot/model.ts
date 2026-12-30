@@ -3,6 +3,11 @@ import { type ComponentProps } from "react";
 import { ApiError } from "../api/client";
 import type { ChatRequest, ChatResponse } from "../types";
 
+/** 메뉴의 움직이는 캐릭터(세 메이트 공통). 배경은 화면과 같은 흰색으로 구워 두었다. */
+export const mateVideo: number = require("../../../assets/chatbot/mate.mp4");
+export const matePoster: number = require("../../../assets/chatbot/mate.jpg");
+
+/** 선택 창·대화의 메이트별 그림. */
 export const mateImg = {
   ANALYST: require("../../../assets/chatbot/analyst.png"),
   FRIEND: require("../../../assets/chatbot/friend.png"),
@@ -54,8 +59,6 @@ export const mates: {
   id: MateId;
   name: string;
   desc: string;
-  breed: string;
-  example: string;
   greeting: string;
   ink: string;
   tint: string;
@@ -63,9 +66,7 @@ export const mates: {
   {
     id: "ANALYST",
     name: "루카",
-    breed: "러시안 블루",
     desc: "차분한 분석가",
-    example: "오늘 쓸 수 있는 금액부터 짚어 볼게요.",
     greeting: "오늘은 어떤 숫자가 궁금하세요?",
     ink: "#3457AC",
     tint: "#EEF3FF",
@@ -73,9 +74,7 @@ export const mates: {
   {
     id: "FRIEND",
     name: "모리",
-    breed: "랙돌",
     desc: "다정한 친구",
-    example: "사고 싶은 게 있어? 같이 따져 보자.",
     greeting: "오늘은 뭐가 고민이야?",
     ink: "#7347A9",
     tint: "#F3EDFF",
@@ -83,9 +82,7 @@ export const mates: {
   {
     id: "COACH",
     name: "탄이",
-    breed: "벵갈",
     desc: "솔직한 코치",
-    example: "살까 말까? 가격부터 알려 줘. 딱 짚어 줄게.",
     greeting: "자, 뭐부터 확인할까?",
     ink: "#A44617",
     tint: "#FFF1E4",

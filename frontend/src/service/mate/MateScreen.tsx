@@ -1,5 +1,5 @@
 /**
- * AI 메이트(3.1, 기기 안 Gemini Nano). 만 18세 이상 확인(처음 한 번, ageGate.ts) → 준비 확인 → 스타일 선택(처음 한 번) → 메뉴 → 대화.
+ * AI 메이트(3.1, 기기 안 Gemini Nano). 만 18세 이상 확인(처음 한 번, ageGate.ts) → 준비 확인 → 메뉴(처음 한 번 선택 창) → 대화.
  * - 지원 여부는 AICore 상태로만 판단한다(readiness.ts). 미지원 기기는 안내와 닫기만.
  * - 한 번에 질문 하나. 답변 중 입력창 버튼이 멈춤(■)으로 바뀌고, 화면을 떠나거나 앱이 백그라운드로 가면 취소하고 늦은 답은 버린다.
  * - 모델은 말을 이해하고 설명만 한다. 금액은 기기 원장 값으로 카드에 보이고, 저장은 카드 버튼으로만 한다.
@@ -21,7 +21,7 @@ import { MyBubble, TypingBubble } from "../chatbot/bubbles";
 import { BudgetCard } from "../chatbot/cards";
 import { Composer, KeyboardFrame } from "../chatbot/Composer";
 import { MATE_KEY, mateImg, mates, profile, topicIntro, whenText, type MateId, type TopicId } from "../chatbot/model";
-import { EnterView, MateSelect, Menu, RoomHeader } from "../chatbot/parts";
+import { EnterView, MatePicker, Menu, RoomHeader } from "../chatbot/parts";
 import { styles } from "../chatbot/styles";
 import { ScheduleCard, type ScheduleSubmit } from "../ScheduleCard";
 import { useSession } from "../Session";
@@ -42,7 +42,7 @@ import { ADULT_KEY, ADULT_YES, adultConfirmed, needsAgeCheck } from "./ageGate";
 
 /** ai: an answer from a model turn (can be reported). reported: already reported from this screen. */
 type Msg = { author?: MateId; id: number; from: "bot" | "me"; text: string; card?: Card; quick?: string[]; used?: boolean; ai?: boolean; reported?: boolean };
-type Step = "loading" | "select" | "menu" | "chat";
+type Step = "loading" | "menu" | "chat";
 
 export function MateScreen() {
   // Age check first: until it passes, nothing calls Gemini Nano (no status check, download or answer).
@@ -135,7 +135,7 @@ function Room() {
   const session = useSession();
   const [step, setStep] = useState<Step>("loading");
   const [mate, setMate] = useState<MateId>("ANALYST");
-  const [settingsFrom, setSettingsFrom] = useState<"menu" | "chat" | null>(null);
+  const [picking, setPicking] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [task, setTask] = useState<"answer" | "save" | null>(null);
   const busy = task !== null;
@@ -178,9 +178,14 @@ function Room() {
         if (!alive) return;
         const saved = mates.find((m) => m.id === v?.toUpperCase());
         if (saved) setMate(saved.id);
-        setStep(saved ? "menu" : "select");
+        else setPicking(true);
+        setStep("menu");
       })
-      .catch(() => alive && setStep("select"));
+      .catch(() => {
+        if (!alive) return;
+        setPicking(true);
+        setStep("menu");
+      });
     return () => {
       alive = false;
     };
@@ -302,37 +307,26 @@ function Room() {
   const chooseMate = (m: MateId) => {
     setMate(m);
     writeStorage(MATE_KEY, m).catch(() => {});
-    const from = settingsFrom;
-    setSettingsFrom(null);
-    setStep(from === "chat" ? "chat" : "menu");
+    setPicking(false);
   };
 
   if (step === "loading") return <View style={styles.root} />;
-  if (step === "select")
-    return (
-      <MateSelect
-        initial={mate}
-        onDone={chooseMate}
-        onBack={() => {
-          if (!settingsFrom) return goBack("/home");
-          setStep(settingsFrom);
-          setSettingsFrom(null);
-        }}
-      />
-    );
+  const picker = (
+    <MatePicker visible={picking} mate={mate} onPick={chooseMate} onClose={() => setPicking(false)} />
+  );
   if (step === "menu")
     return (
-      <Menu
-        mate={mate}
-        initial={params.question?.slice(0, 300)}
-        onBack={() => goBack("/home")}
-        onSettings={() => {
-          setSettingsFrom("menu");
-          setStep("select");
-        }}
-        onTopic={openTopic}
-        onSend={(text) => void ask(text)}
-      />
+      <>
+        <Menu
+          mate={mate}
+          initial={params.question?.slice(0, 300)}
+          onBack={() => goBack("/home")}
+          onSettings={() => setPicking(true)}
+          onTopic={openTopic}
+          onSend={(text) => void ask(text)}
+        />
+        {picker}
+      </>
     );
   const reportable = msgs
     .filter((m) => m.ai && !m.reported)
@@ -354,10 +348,7 @@ function Room() {
           cancel();
           setStep("menu");
         }}
-        onSettings={() => {
-          setSettingsFrom("chat");
-          setStep("select");
-        }}
+        onSettings={() => setPicking(true)}
         onStop={task === "answer" ? cancel : undefined}
         onQuick={(msgId, q) => {
           if (lock.current) return;
@@ -373,6 +364,7 @@ function Room() {
         onSchedule={(msgId, title, v) => void register(msgId, title, v)}
         onSend={(text) => void ask(text)}
       />
+      {picker}
       <ReportSheet
         key={reportKey}
         visible={reporting}

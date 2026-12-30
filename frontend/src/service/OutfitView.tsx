@@ -5,7 +5,7 @@
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import {
   AppState,
   Platform,
@@ -43,16 +43,42 @@ export function OutfitView({
   style,
   accessibilityLabel,
 }: Props) {
+  // 코스튬이 바뀌면 플레이어를 새로 만든다.
+  return (
+    <CharacterVideo
+      key={outfitId ?? ""}
+      video={play ? outfitVideo(outfitId) : null}
+      poster={outfitSource(outfitId)}
+      style={style}
+      accessibilityLabel={accessibilityLabel}
+    />
+  );
+}
+
+type SurfaceType = ComponentProps<typeof VideoView>["surfaceType"];
+
+/** 소리 없이 반복하는 캐릭터 영상(코스튬·AI 메이트). 화면을 떠났거나 동작 줄이기면 정지 그림만 그린다. */
+export function CharacterVideo({
+  video,
+  poster,
+  style,
+  accessibilityLabel,
+  surfaceType,
+}: {
+  video: number | null;
+  poster: ImageSourcePropType;
+  style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+  surfaceType?: SurfaceType;
+}) {
   const focused = useIsFocused();
   const reduced = useReducedMotion();
-  const video = play && focused && !reduced ? outfitVideo(outfitId) : null;
-  const poster = outfitSource(outfitId);
   const a11y = {
     accessible: true,
     accessibilityRole: "image" as const,
     accessibilityLabel,
   };
-  if (video === null)
+  if (video === null || !focused || reduced)
     return (
       <View style={style} pointerEvents="none" {...a11y}>
         <Image
@@ -62,14 +88,13 @@ export function OutfitView({
         />
       </View>
     );
-  // 코스튬이 바뀌면 플레이어를 새로 만든다.
   return (
     <LoopVideo
-      key={outfitId ?? ""}
       video={video}
       poster={poster}
       style={style}
       a11y={a11y}
+      surfaceType={surfaceType}
     />
   );
 }
@@ -79,11 +104,13 @@ function LoopVideo({
   poster,
   style,
   a11y,
+  surfaceType,
 }: {
   video: number;
   poster: ImageSourcePropType;
   style?: StyleProp<ViewStyle>;
   a11y: object;
+  surfaceType?: SurfaceType;
 }) {
   const [shown, setShown] = useState(false);
   const player = useVideoPlayer(video, (p) => {
@@ -142,6 +169,7 @@ function LoopVideo({
         style={styles.fill}
         contentFit="contain"
         nativeControls={false}
+        surfaceType={surfaceType}
         playsInline
         onFirstFrameRender={() => setShown(true)}
       />

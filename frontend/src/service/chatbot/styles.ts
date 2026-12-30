@@ -25,14 +25,12 @@ export const styles = StyleSheet.create({
   heroImg: { width: 180, height: 180 },
   menuHero: { height: 142 },
   menuHeroImg: { width: 126, height: 126 },
-  selectContent: { flexGrow: 1, justifyContent: "center", padding: space[5], gap: space[5] },
-  mateChoice: {
-    width: 68, height: 68, borderRadius: 34, borderWidth: 2, alignItems: "center", justifyContent: "center",
+  picker: { width: "100%", maxWidth: 340, alignSelf: "center", padding: space[5], gap: space[4] },
+  pickerRow: { flexDirection: "row", gap: space[2] },
+  pickerItem: {
+    flex: 1, alignItems: "center", gap: 6, paddingVertical: space[3], borderRadius: 16, borderWidth: 2,
   },
-  choiceCheck: {
-    width: 21, height: 21, borderRadius: 11, position: "absolute", right: -2, bottom: -2,
-    alignItems: "center", justifyContent: "center",
-  },
+  pickerImg: { width: 76, height: 76 },
   menuContent: { flexGrow: 1, padding: space[4], gap: space[5] },
   menuContentCompact: { paddingVertical: space[3], gap: space[4] },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
