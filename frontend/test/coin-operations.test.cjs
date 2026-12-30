@@ -184,7 +184,7 @@ test("buying: two taps charge once; too few coins, unsold and locked costumes ch
   assert.equal(wallet(disk).balance, 100);
   const before = everything(disk);
   await assert.rejects(coins.purchaseOutfit("outfit-05"), code("COINS_NOT_ENOUGH"));
-  for (const id of ["costume-lv2", "outfit-06", "outfit-09", "nope"])
+  for (const id of ["costume-lv2", "outfit-06", "outfit-10", "nope"])
     await assert.rejects(coins.purchaseOutfit(id), code("OUTFIT_NOT_FOR_SALE"));
   for (const id of ["outfit-05", "costume-lv2", "nope"]) await assert.rejects(coins.equipOutfit(id), code("OUTFIT_LOCKED"));
   assert.deepEqual(everything(disk), before);
@@ -221,4 +221,20 @@ test("a failed save undoes the whole operation; trying again pays or charges onc
   // The balance is always the sum of its ledger rows.
   assert.equal(wallet(disk).balance, saved(disk, "coins").reduce((n, c) => n + c.amount, 0));
   assert.equal(wallet(disk).equippedOutfitId, "outfit-03");
+});
+
+test("루카는 200코인에 한 번 구매하고 따로 적용하면 재실행 후에도 유지된다", async (t) => {
+  const { coins, reopen } = setup(t, "2026-12-01T00:00:00");
+  const before = await coins.getOutfits();
+  const luka = before.items.find(o => o.id === "outfit-09");
+  assert.deepEqual([luka.name, luka.price, luka.owned], ["루카", 200, false]);
+  await assert.rejects(coins.equipOutfit(luka.id), code("OUTFIT_LOCKED"));
+  const bought = await coins.purchaseOutfit(luka.id);
+  assert.equal(bought.balance, before.balance - 200);
+  assert.equal(bought.equippedOutfitId, before.equippedOutfitId);
+  await assert.rejects(coins.purchaseOutfit(luka.id), code("OUTFIT_OWNED"));
+  await coins.equipOutfit(luka.id);
+  const saved = await reopen().getOutfits();
+  assert.equal(saved.equippedOutfitId, luka.id);
+  assert.equal(saved.balance, bought.balance);
 });

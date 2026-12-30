@@ -22,9 +22,7 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   hero: { height: 210, alignItems: "center", justifyContent: "center" },
-  heroImg: { width: 180, height: 180 },
   menuHero: { height: 142 },
-  menuHeroImg: { width: 126, height: 126 },
   picker: {
     flexGrow: 1, width: "100%", maxWidth: 480, alignSelf: "center",
     paddingHorizontal: 22, paddingTop: 8, paddingBottom: 24, gap: 24,
@@ -37,7 +35,7 @@ export const styles = StyleSheet.create({
     width: 72, height: 72, alignItems: "center", justifyContent: "center",
     borderRadius: 36, borderWidth: 2.5, overflow: "hidden",
   },
-  pickerImg: { width: 54, height: 54 },
+  coachTone: { filter: "contrast(0.90) brightness(1.075)" },
   menuContent: { flexGrow: 1, padding: space[4], gap: space[5] },
   menuContentCompact: { paddingVertical: space[3], gap: space[4] },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },

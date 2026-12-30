@@ -460,3 +460,32 @@ test("a purchase that cannot be saved takes no coins and can be tried again", as
   expect((await wallet(page)).balance).toBe(305);
   expect(await rows(page, "outfits")).toHaveLength(1);
 });
+
+test("루카는 별도 캐릭터로 구매하고 착용하며 AI 메이트 선택을 바꾸지 않는다", async ({ page }) => {
+  await onboard(page);
+  await closeReward(page, "시작 선물 500코인", 500);
+  await page.evaluate(() => localStorage.setItem("chatbot.mate", "FRIEND"));
+  await openShop(page);
+  for (const name of ["탄이", "모리"])
+    await expect(page.getByRole("tab", { name: name + " 출시 예정" })).toBeDisabled();
+  await page.getByRole("tab", { name: "솔이 캐릭터" }).click();
+  await expect(page.getByRole("button", { name: "루카", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("준비 중인 코스튬, 업데이트 예정")).toHaveCount(2);
+  await page.getByRole("tab", { name: "루카 캐릭터" }).click();
+  await expect(page.getByRole("button", { name: "광부냥", exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "보유 중" }).click();
+  await expect(page.getByText("표시할 코스튬이 없어요")).toBeVisible();
+  await page.getByRole("tab", { name: "코인 상품" }).click();
+  const video = page.getByLabel("루카 미리보기", { exact: true }).locator("video");
+  await expect(video).toHaveJSProperty("loop", true);
+  await expect(video).toHaveJSProperty("muted", true);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "200코인으로 구매" }).click();
+  await expect(page.getByText("구매했어요", { exact: true })).toBeVisible();
+  expect(await wallet(page)).toMatchObject({ balance: 305, equippedOutfitId: null });
+  await page.getByRole("button", { name: "적용하기", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.reload();
+  await expect.poll(async () => (await wallet(page)).equippedOutfitId).toBe("outfit-09");
+  expect(await page.evaluate(() => localStorage.getItem("chatbot.mate"))).toBe("FRIEND");
+});

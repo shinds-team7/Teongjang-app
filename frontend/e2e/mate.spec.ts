@@ -385,13 +385,15 @@ test("five turns carry the purchase into a revised plan without saving", async (
   expect(await rows(page, "plans")).toEqual(before);
 });
 
-test("reduced motion shows the mate poster without a video", async ({ page }) => {
+test("reduced motion shows the mini coach in the menu and picker", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await fakeNano(page, {});
   await onboard(page);
   await closeGift(page);
   await openMate(page);
   const hero = page.getByLabel("메이트 스타일 바꾸기");
+  await expect(hero.locator("img").first()).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(0);
   await hero.click();
   await expect(page.getByRole("button", { name: "루카 코치와 시작하기" })).toBeVisible();
   await expect(page.locator("video")).toHaveCount(0);
@@ -404,8 +406,9 @@ test("coach previews, switching in chat and attribution of earlier messages", as
   await closeGift(page);
   await openMate(page);
   const change = page.getByLabel("메이트 스타일 바꾸기");
-  await expect(change.locator("img").first()).toBeVisible();
-  await expect(change.locator("video")).toHaveCount(0);
+  const luka = change.locator("img").first();
+  await expect(luka).toHaveAttribute("src", /analyst/);
+  await expect(page.locator("video")).toHaveCount(0);
   await change.click();
   await expect(page.getByText("내 통장을 지켜줄 AI 코치를 골라주세요")).toBeVisible();
   const icons = page.getByRole("button", { name: /탄이,|루카,|모리,/ });
@@ -413,18 +416,18 @@ test("coach previews, switching in chat and attribution of earlier messages", as
   await expect(icons.nth(0)).toHaveAccessibleName(/탄이/);
   await expect(icons.nth(1)).toHaveAccessibleName(/루카/);
   await expect(icons.nth(2)).toHaveAccessibleName(/모리/);
-  const video = page.locator("video");
-  await expect(video).toHaveJSProperty("muted", true);
-  await expect(video).toHaveJSProperty("loop", true);
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+  await expect(page.getByLabel("루카 코치", { exact: true })).toBeVisible();
+  await expect(icons.nth(1).locator("img").first()).toHaveAttribute("src", /analyst/);
+  await expect(page.locator("video")).toHaveCount(0);
   await icons.nth(2).click();
   await expect(page.getByText("#다정한")).toBeVisible();
-  await expect(video).toHaveCount(0);
+  await expect(page.locator("video")).toHaveCount(0);
   await page.getByRole("button", { name: "뒤로 가기", exact: true }).click();
   await expect(page.getByText("오늘은 어떤 숫자가 궁금하세요?")).toBeVisible();
   await change.click();
   await icons.nth(2).click();
   await page.getByRole("button", { name: "모리 코치와 시작하기" }).click();
+  await expect(change.locator("img").first()).toHaveAttribute("src", /friend/);
   await expect(page.getByText("오늘은 뭐가 고민이야?")).toBeVisible();
   const input = page.getByLabel("AI 메이트에게 질문");
   await input.fill("오늘 예산 얼마야?");

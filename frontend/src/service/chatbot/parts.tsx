@@ -14,22 +14,23 @@ import {
 } from "react-native";
 import { Button, T } from "@/components/ui";
 import { colors, floating, pressTransition, space, type } from "@/theme";
-import { CharacterVideo } from "../OutfitView";
 import { KeyboardFrame, Composer } from "./Composer";
-import { mateImg, type MateId, matePoster, mateVideo, profile, type TopicId, topics } from "./model";
+import { mateImg, type MateId, profile, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
-const luka = require("../../../assets/chatbot/luka.png");
+export function CoachImage({ id, side, label }: { id: MateId; side: number; label?: string }) {
+  return (
+    <View style={[styles.coachTone, { width: side, height: side }]}>
+      <Image source={mateImg[id]} resizeMode="contain" style={{ width: side, height: side }}
+        accessibilityLabel={label} />
+    </View>
+  );
+}
 
-function Hero({ compact }: { compact: boolean }) {
+function Hero({ compact, mate }: { compact: boolean; mate: MateId }) {
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
-      <Image
-        source={luka}
-        resizeMode="contain"
-        style={compact ? styles.menuHeroImg : styles.heroImg}
-        accessibilityLabel="AI 메이트 캐릭터"
-      />
+      <CoachImage id={mate} side={compact ? 126 : 180} label={profile(mate).name + " 캐릭터"} />
     </View>
   );
 }
@@ -133,7 +134,7 @@ function SettingsButton({ mate, onPress }: { mate: MateId; onPress: () => void }
       hitSlop={10}
       style={styles.backBtn}
     >
-      <Image source={mateImg[mate]} style={{ width: 34, height: 34 }} />
+      <CoachImage id={mate} side={34} />
     </Pressable>
   );
 }
@@ -155,7 +156,6 @@ export function MatePicker({ mate, onPick, onClose }: {
   const current = profile(selected);
   const { width, height } = useWindowDimensions();
   const side = Math.min(288, width * 0.72, Math.max(154, height * 0.34));
-  const size = { width: side, height: side };
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -173,13 +173,7 @@ export function MatePicker({ mate, onPick, onClose }: {
           {"내 통장을 지켜줄\nAI 코치를 골라주세요"}
         </T>
         <View style={styles.pickerPreview}>
-          {selected === "ANALYST" ? (
-            <CharacterVideo video={mateVideo} poster={matePoster} style={size}
-              surfaceType="textureView" accessibilityLabel="루카 코치" />
-          ) : (
-            <Image source={mateImg[selected]} resizeMode="contain" style={size}
-              accessibilityLabel={current.name + " 코치"} />
-          )}
+          <CoachImage id={selected} side={side} label={current.name + " 코치"} />
           <T size={24} weight="800">{current.name}</T>
           <View style={styles.traits}>
             {traits[selected].map((tag) => (
@@ -200,7 +194,7 @@ export function MatePicker({ mate, onPick, onClose }: {
                   { backgroundColor: m.tint, borderColor: selected === id ? colors.brand : "transparent" },
                   pressed && { opacity: 0.75 },
                 ]}>
-                <Image source={mateImg[id]} resizeMode="contain" style={styles.pickerImg} />
+                <CoachImage id={id} side={54} />
               </Pressable>
             );
           })}
@@ -240,7 +234,7 @@ export function Menu({
         >
           <View style={{ flexGrow: 1, justifyContent: "center", gap: space[2] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
-              <Hero compact={compact} />
+              <Hero compact={compact} mate={mate} />
               <View style={[styles.modeBadge, { alignSelf: "center", backgroundColor: m.tint, flexDirection: "row", gap: 6 }]}>
                 <T size={13} weight="700" color={m.ink}>{m.name}</T>
                 <Ionicons name="swap-horizontal" color={m.ink} size={16} />
