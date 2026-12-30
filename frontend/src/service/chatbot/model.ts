@@ -3,7 +3,7 @@ import { type ComponentProps } from "react";
 import { ApiError } from "../api/client";
 import type { ChatRequest, ChatResponse } from "../types";
 
-/** 메뉴의 움직이는 캐릭터(세 메이트 공통). 배경은 화면과 같은 흰색으로 구워 두었다. */
+/** 코치 선택 화면의 루카 영상. 배경은 화면과 같은 흰색으로 구워 두었다. */
 export const mateVideo: number = require("../../../assets/chatbot/mate.mp4");
 export const matePoster: number = require("../../../assets/chatbot/mate.jpg");
 

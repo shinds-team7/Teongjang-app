@@ -3,12 +3,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   type ViewStyle,
   Animated,
+  BackHandler,
   Image,
   Modal,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   View,
   useWindowDimensions,
 } from "react-native";
@@ -16,17 +16,17 @@ import { Button, T } from "@/components/ui";
 import { colors, floating, pressTransition, space, type } from "@/theme";
 import { CharacterVideo } from "../OutfitView";
 import { KeyboardFrame, Composer } from "./Composer";
-import { mateImg, type MateId, matePoster, mates, mateVideo, profile, type TopicId, topics } from "./model";
+import { mateImg, type MateId, matePoster, mateVideo, profile, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
-/** 메뉴 가운데의 움직이는 캐릭터. 나타나는 애니메이션(투명도)이 영상에도 먹도록 Android는 textureView로 그린다. */
+const luka = require("../../../assets/chatbot/luka.png");
+
 function Hero({ compact }: { compact: boolean }) {
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
-      <CharacterVideo
-        video={mateVideo}
-        poster={matePoster}
-        surfaceType="textureView"
+      <Image
+        source={luka}
+        resizeMode="contain"
         style={compact ? styles.menuHeroImg : styles.heroImg}
         accessibilityLabel="AI 메이트 캐릭터"
       />
@@ -138,49 +138,76 @@ function SettingsButton({ mate, onPress }: { mate: MateId; onPress: () => void }
   );
 }
 
-/** 메이트 선택 창. 처음 한 번 자동으로 뜨고, 이후엔 고양이를 눌러 연다. 고르면 바로 바뀌고 닫힌다. */
-export function MatePicker({
-  visible,
-  mate,
-  onPick,
-  onClose,
-}: {
-  visible: boolean;
+const coachOrder: MateId[] = ["COACH", "ANALYST", "FRIEND"];
+const traits: Record<MateId, string[]> = {
+  COACH: ["솔직한", "핵심만 콕", "반말"],
+  ANALYST: ["차분한", "숫자에 강한", "존댓말"],
+  FRIEND: ["다정한", "공감하는", "반말"],
+};
+
+/** 아이콘은 미리보기만 바꾼다. 시작 버튼으로 확정하기 전에는 현재 대화의 말투를 유지한다. */
+export function MatePicker({ mate, onPick, onClose }: {
   mate: MateId;
   onPick: (m: MateId) => void;
   onClose: () => void;
 }) {
+  const [selected, setSelected] = useState(mate);
+  const current = profile(selected);
+  const { width, height } = useWindowDimensions();
+  const side = Math.min(288, width * 0.72, Math.max(154, height * 0.34));
+  const size = { width: side, height: side };
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => {
+      onClose();
+      return true;
+    });
+    return () => back.remove();
+  }, [onClose]);
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.dim}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
-        <View style={[styles.dialog, styles.picker, floating]} accessibilityViewIsModal>
-          <T size={18} weight="800" accessibilityRole="header" style={styles.center}>
-            어떤 고양이와 함께할까요?
-          </T>
-          <View style={styles.pickerRow}>
-            {mates.map((m) => (
-              <Pressable
-                key={m.id}
-                accessibilityRole="button"
-                accessibilityLabel={m.name + ", " + m.desc}
-                accessibilityState={{ selected: mate === m.id }}
-                onPress={() => onPick(m.id)}
-                style={({ pressed }) => [
-                  styles.pickerItem,
-                  { backgroundColor: m.tint, borderColor: mate === m.id ? m.ink : "transparent" },
-                  pressed && { opacity: 0.75 },
-                ]}
-              >
-                <Image source={mateImg[m.id]} resizeMode="contain" style={styles.pickerImg} />
-                <T size={14} weight="700" color={m.ink}>{m.name}</T>
-              </Pressable>
+    <View style={styles.root}>
+      <View style={styles.roomHeader}><BackButton onPress={onClose} /></View>
+      <ScrollView contentContainerStyle={styles.picker}>
+        <T size={26} weight="800" accessibilityRole="header" style={styles.pickerTitle}>
+          {"내 통장을 지켜줄\nAI 코치를 골라주세요"}
+        </T>
+        <View style={styles.pickerPreview}>
+          {selected === "ANALYST" ? (
+            <CharacterVideo video={mateVideo} poster={matePoster} style={size}
+              surfaceType="textureView" accessibilityLabel="루카 코치" />
+          ) : (
+            <Image source={mateImg[selected]} resizeMode="contain" style={size}
+              accessibilityLabel={current.name + " 코치"} />
+          )}
+          <T size={24} weight="800">{current.name}</T>
+          <View style={styles.traits}>
+            {traits[selected].map((tag) => (
+              <T key={tag} size={14} weight="600" color={colors.brandDark}>#{tag}</T>
             ))}
           </View>
-          <Button label="닫기" variant="neutral" style={{ height: 44 }} onPress={onClose} />
         </View>
-      </View>
-    </Modal>
+        <View style={styles.pickerRow}>
+          {coachOrder.map((id) => {
+            const m = profile(id);
+            return (
+              <Pressable key={id} accessibilityRole="button"
+                accessibilityLabel={m.name + ", " + m.desc}
+                accessibilityState={{ selected: selected === id }}
+                onPress={() => setSelected(id)}
+                style={({ pressed }) => [
+                  styles.pickerItem,
+                  { backgroundColor: m.tint, borderColor: selected === id ? colors.brand : "transparent" },
+                  pressed && { opacity: 0.75 },
+                ]}>
+                <Image source={mateImg[id]} resizeMode="contain" style={styles.pickerImg} />
+              </Pressable>
+            );
+          })}
+        </View>
+        <Button label={current.name + " 코치와 시작하기"} onPress={() => onPick(selected)} />
+      </ScrollView>
+    </View>
   );
 }
 
@@ -211,7 +238,6 @@ export function Menu({
           contentContainerStyle={[styles.menuContent, compact && styles.menuContentCompact]}
           showsVerticalScrollIndicator={false}
         >
-          {/* 가운데 정렬로 감싸면 Hero가 이미지 폭으로 줄어 배경 빛이 잘린다 */}
           <View style={{ flexGrow: 1, justifyContent: "center", gap: space[2] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
               <Hero compact={compact} />
