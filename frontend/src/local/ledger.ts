@@ -210,7 +210,7 @@ export const OUTFITS: { id: string; name: string; price: number | null; unlockLe
   { id: "outfit-06", name: "굴비냥", price: null, unlockLevel: null, active: false },
   { id: "outfit-07", name: "냥태공", price: 200, unlockLevel: null, active: true },
   { id: "outfit-08", name: "산타냥이", price: 200, unlockLevel: null, active: true },
-  { id: "outfit-09", name: "상품 09", price: 200, unlockLevel: null, active: false },
+  { id: "outfit-09", name: "루카", price: 200, unlockLevel: null, active: true },
   { id: "outfit-10", name: "상품 10", price: 200, unlockLevel: null, active: false },
 ];
 

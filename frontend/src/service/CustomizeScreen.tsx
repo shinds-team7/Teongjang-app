@@ -34,6 +34,8 @@ import { publishWallet, useWallet } from "./wallet";
 
 const tabs = ["전체", "코인 상품", "성장 보상", "보유 중"] as const;
 type Tab = typeof tabs[number];
+const characters = ["모두", "솔이", "루카", "탄이", "모리"] as const;
+type Character = typeof characters[number];
 const themes = [
   { title: "조선", ids: ["outfit-03", "outfit-07", ATTENDANCE_OUTFIT_ID] },
   { title: "현대", ids: ["outfit-02", "outfit-01"] },
@@ -42,15 +44,22 @@ const themes = [
 ];
 const hidden = (o: Outfit) => o.id === ATTENDANCE_OUTFIT_ID && !o.owned;
 
-function groups(items: Outfit[], tab: Tab) {
+function groups(items: Outfit[], tab: Tab, character: Character) {
   const levels = items.filter(o => o.unlockLevel !== null).sort((a,b) => a.unlockLevel! - b.unlockLevel!);
-  const all = [
+  const soli = [
     { title: "성장 보상", items: levels, empty: Math.max(0, 6 - levels.length), placeholder: "등급 달성 시 해금" },
     ...themes.map(t => ({
       title: t.title,
       items: t.ids.map(id => items.find(o => o.id === id)).filter((o): o is Outfit => !!o),
       empty: 3 - t.ids.length, placeholder: t.title === "크리스마스" ? "업데이트 예정" : "도전과제 달성하기",
     })),
+  ];
+  const luka = items.filter(o => o.id === "outfit-09");
+  const all = [
+    ...(character === "모두" || character === "솔이" ? soli.map(group => ({ ...group, character: "솔이" })) : []),
+    ...(luka.length && (character === "모두" || character === "루카")
+      ? [{ character: "루카", title: "기본", items: luka, empty: 0, placeholder: "" }]
+      : []),
   ];
   if (tab === "전체") return all;
   return all.map(group => ({ ...group, empty: 0, items: group.items.filter(o =>
@@ -126,17 +135,27 @@ export function CustomizeScreen() {
     }
   };
 
+  const [character, setCharacter] = useState<Character>("모두");
   const [tab, setTab] = useState<Tab>("전체");
   const [showAds, setShowAds] = useState(false);
   const { height } = useWindowDimensions();
   const catalog = useRef<ScrollView>(null);
-  const sections = groups(list?.items ?? [], tab);
+  const sections = groups(list?.items ?? [], tab, character);
   const options = sections.flatMap(g => g.items).filter(o => !hidden(o));
   const current = options.find(o => o.id === selected) ?? options[0];
-  const theme = sections.find(g => current && g.items.includes(current))?.title;
+  const section = sections.find(g => current && g.items.includes(current));
   const select = (id: string) => {
     setSelected(id);
     setError(undefined);
+  };
+  const filter = (who: Character, nextTab: Tab) => {
+    setCharacter(who);
+    setTab(nextTab);
+    const next = groups(list?.items ?? [], nextTab, who).flatMap(g => g.items).filter(o => !hidden(o));
+    const first = next.find(o => o.id === current?.id) ?? next[0];
+    if (first) select(first.id);
+    else setError(undefined);
+    catalog.current?.scrollTo({ y: 0, animated: false });
   };
   const move = (step: number) => {
     if (!current || options.length < 2) return;
@@ -218,8 +237,24 @@ export function CustomizeScreen() {
       <ErrorNotice error={loadError} retry={load} />
       {!list && !loadError && <Loading />}
       {list && <>
+        <View style={grid.characters} accessibilityRole="tablist" accessibilityLabel="캐릭터">
+          {characters.map(who => {
+            const soon = who === "탄이" || who === "모리";
+            const chosen = who === character;
+            return (
+              <Pressable key={who} accessibilityRole="tab"
+                accessibilityLabel={who + (soon ? " 출시 예정" : " 캐릭터")}
+                accessibilityState={{ selected: chosen, disabled: soon }}
+                disabled={soon} onPress={() => filter(who, "전체")}
+                style={[grid.character, chosen && { backgroundColor: colors.brand }]}>
+                <T size={14} weight="700" color={chosen ? "#fff" : soon ? colors.textMuted : colors.text}>{who}</T>
+                {soon && <T size={10} color={colors.textMuted}>준비 중</T>}
+              </Pressable>
+            );
+          })}
+        </View>
         {current && <>
-          <View style={[grid.stage, { height: Math.min(252, height * 0.28) }]} {...swipe.panHandlers}>
+          <View style={[grid.stage, { height: Math.min(252, height * 0.245) }]} {...swipe.panHandlers}>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <OutfitView outfitId={current.id} accessibilityLabel={`${current.name} 미리보기`} style={grid.preview} />
             </View>
@@ -234,7 +269,7 @@ export function CustomizeScreen() {
           </View>
           <View style={grid.detail}>
             <View style={{ flex: 1, gap: 4 }}>
-              <T size={13} color={colors.textSub} weight="600">{theme}</T>
+              <T size={13} color={colors.textSub} weight="600">{section?.title}</T>
               <T size={22} weight="800" accessibilityLiveRegion="polite">{current.name}</T>
             </View>
             <Action outfit={current} balance={list.balance} busy={busy}
@@ -248,25 +283,22 @@ export function CustomizeScreen() {
             {tabs.map(t => (
               <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: t === tab }}
                 style={[grid.tab, t === tab && { borderBottomColor: colors.brand }]}
-                onPress={() => {
-                  setTab(t);
-                  const next = groups(list.items, t).flatMap(g => g.items).filter(o => !hidden(o));
-                  const first = next.find(o => o.id === current?.id) ?? next[0];
-                  if (first) select(first.id);
-                  catalog.current?.scrollTo({ y: 0, animated: false });
-                }}>
+                onPress={() => filter(character, t)}>
                 <T size={14} weight="700" color={t === tab ? colors.brand : colors.textMuted}>{t}</T>
               </Pressable>
             ))}
           </View>
           <ScrollView ref={catalog} contentContainerStyle={grid.list}>
             {!sections.length && <T color={colors.textMuted}>표시할 코스튬이 없어요</T>}
-            {tab === "전체" ? sections.map(group => (
-              <Grid key={group.title} items={group.items} selected={current?.id}
-                onSelect={select} placeholders={Array<string>(group.empty).fill(group.placeholder)} />
-            )) : (
-              <Grid items={options} selected={current?.id} onSelect={select} placeholders={[]} />
-            )}
+            {sections.map(group => (
+              <View key={group.character + group.title} style={{ gap: 10 }}>
+                <T size={15} weight="700" accessibilityRole="header">
+                  {group.character} · {group.title}
+                </T>
+                <Grid items={group.items} selected={current?.id}
+                  onSelect={select} placeholders={Array<string>(group.empty).fill(group.placeholder)} />
+              </View>
+            ))}
           </ScrollView>
         </View>
         <Sheet visible={showAds} title="코인 모으기" onClose={() => setShowAds(false)}>
@@ -396,6 +428,11 @@ function LockedOutfitThumbnail() {
 const grid = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.stage },
   header: { height: 56, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 10 },
+  characters: { flexDirection: "row", paddingHorizontal: 16, gap: 6, paddingBottom: 4 },
+  character: {
+    flex: 1, minHeight: 46, borderRadius: 15, alignItems: "center",
+    justifyContent: "center", backgroundColor: colors.card,
+  },
   balance: { flexDirection: "row", gap: 5, alignItems: "center", borderRadius: 22, paddingHorizontal: 11, paddingVertical: 7, backgroundColor: colors.card },
   stage: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
   preview: { width: "100%", height: "100%" },

@@ -319,7 +319,6 @@ function Room() {
       <>
         <View style={picking ? { display: "none" } : styles.root}>
           <Menu
-            active={!picking}
             mate={mate}
             initial={params.question?.slice(0, 300)}
             onBack={() => goBack("/home")}

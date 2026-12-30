@@ -22,9 +22,7 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   hero: { height: 210, alignItems: "center", justifyContent: "center" },
-  heroImg: { width: 180, height: 180 },
   menuHero: { height: 142 },
-  menuHeroImg: { width: 126, height: 126 },
   picker: {
     flexGrow: 1, width: "100%", maxWidth: 480, alignSelf: "center",
     paddingHorizontal: 22, paddingTop: 8, paddingBottom: 24, gap: 24,
