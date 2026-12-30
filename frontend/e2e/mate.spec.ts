@@ -385,17 +385,35 @@ test("five turns carry the purchase into a revised plan without saving", async (
   expect(await rows(page, "plans")).toEqual(before);
 });
 
-test("cat previews, switching in chat and attribution of earlier messages", async ({ page }) => {
+test("reduced motion shows the mate poster without a video", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await fakeNano(page, {});
+  await onboard(page);
+  await closeGift(page);
+  await openMate(page);
+  const hero = page.getByLabel("메이트 스타일 바꾸기");
+  await expect(hero).toBeVisible();
+  await expect(hero.locator("video")).toHaveCount(0);
+  await expect(hero.locator("img").first()).toBeVisible();
+});
+
+test("shared video, switching in chat and attribution of earlier messages", async ({ page }) => {
   await fakeNano(page, {});
   await onboard(page);
   await closeGift(page);
   await openMate(page);
   const change = page.getByLabel("메이트 스타일 바꾸기");
+  const video = change.locator("video");
+  await expect(video).toHaveJSProperty("muted", true);
+  await expect(video).toHaveJSProperty("loop", true);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);
+  const source = await video.getAttribute("src");
   await change.click();
-  await expect(page.getByText("러시안 블루 · 차분한 분석가")).toBeVisible();
+  await expect(page.getByText("어떤 고양이와 함께할까요?")).toBeVisible();
   await page.getByRole("button", { name: "모리, 다정한 친구" }).click();
-  await expect(page.getByText("랙돌 · 다정한 친구")).toBeVisible();
-  await page.getByRole("button", { name: "모리와 함께하기" }).click();
+  await expect(page.getByText("어떤 고양이와 함께할까요?")).toHaveCount(0);
+  await expect(page.getByText(/다정한 친구/)).toHaveCount(0);
+  await expect(video).toHaveAttribute("src", source!);
   await expect(page.getByText("오늘은 뭐가 고민이야?")).toBeVisible();
   const input = page.getByLabel("AI 메이트에게 질문");
   await input.fill("오늘 예산 얼마야?");
@@ -404,14 +422,14 @@ test("cat previews, switching in chat and attribution of earlier messages", asyn
   await expect(original).toBeVisible();
   await change.click();
   await page.getByRole("button", { name: "탄이, 솔직한 코치" }).click();
-  await expect(page.getByText("벵갈 · 솔직한 코치")).toBeVisible();
-  await page.getByRole("button", { name: "탄이와 함께하기" }).click();
+  await expect(page.getByText("어떤 고양이와 함께할까요?")).toHaveCount(0);
   await input.fill("오늘 예산 얼마야?");
   await input.press("Enter");
   await expect(page.getByText(/오늘 남은 한도는/)).toBeVisible();
   await expect(original).toBeVisible();
   await expect(page.getByText("모리", { exact: true })).toBeVisible();
-  await expect(page.getByText("탄이", { exact: true })).toBeVisible();
+  // 헤더와 새 답변의 이름
+  await expect(page.getByText("탄이", { exact: true })).toHaveCount(2);
   await input.fill("오늘 예산이랑 총지출 알려줘");
   await input.press("Enter");
   await expect(page.getByText("이번 달 총지출", { exact: true })).toBeVisible();

@@ -12,40 +12,22 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import Svg, {
-  Defs,
-  Ellipse,
-  RadialGradient,
-  Stop,
-} from "react-native-svg";
 import { Button, T } from "@/components/ui";
 import { colors, floating, pressTransition, space, type } from "@/theme";
+import { CharacterVideo } from "../OutfitView";
 import { KeyboardFrame, Composer } from "./Composer";
-import { mateImg, type MateId, mates, profile, type TopicId, topics } from "./model";
+import { mateImg, type MateId, matePoster, mates, mateVideo, profile, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
-/** 캐릭터 뒤의 메이트별로 다른 빛. */
-function Hero({ mate, compact = false }: { mate: MateId; compact?: boolean }) {
-  const { tint } = profile(mate);
+/** 메뉴 가운데의 움직이는 캐릭터. 나타나는 애니메이션(투명도)이 영상에도 먹도록 Android는 textureView로 그린다. */
+function Hero({ compact }: { compact: boolean }) {
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
-      <Svg
-        style={StyleSheet.absoluteFill}
-        viewBox="0 0 300 200"
-        preserveAspectRatio="none"
-      >
-        <Defs>
-          <RadialGradient id="glow" cx="50%" cy="55%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor={tint} stopOpacity="0.95" />
-            <Stop offset="0.6" stopColor={tint} stopOpacity="0.6" />
-            <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-          </RadialGradient>
-        </Defs>
-        <Ellipse cx="150" cy="110" rx="150" ry="95" fill="url(#glow)" />
-      </Svg>
-      <Image
-        source={mateImg[mate]}
-        style={[styles.heroImg, compact && styles.menuHeroImg]}
+      <CharacterVideo
+        video={mateVideo}
+        poster={matePoster}
+        surfaceType="textureView"
+        style={compact ? styles.menuHeroImg : styles.heroImg}
         accessibilityLabel="AI 메이트 캐릭터"
       />
     </View>
@@ -66,7 +48,7 @@ function BackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** 선택·메뉴·대화 공통 헤더. 세 화면이 같은 헤더를 써서 가운데만 바뀌는 한 대화방처럼 보인다. 설정 버튼이 없으면 자리만 둬 제목을 가운데에 맞춘다. */
+/** 메뉴·대화 공통 헤더. 두 화면이 같은 헤더를 써서 가운데만 바뀌는 한 대화방처럼 보인다. 설정 버튼이 없으면 자리만 둬 제목을 가운데에 맞춘다. */
 export function RoomHeader({
   mate,
   onBack,
@@ -85,7 +67,7 @@ export function RoomHeader({
       {/* 오른쪽 버튼이 둘이면 왼쪽에도 자리를 둬 제목을 가운데에 맞춘다 */}
       {report && <View style={styles.backBtn} />}
       <T size={17} weight="800" style={[styles.center, { flex: 1 }]}>
-        {mate ? profile(mate).name + " · " + profile(mate).desc : "AI 메이트"}
+        {mate ? profile(mate).name : "AI 메이트"}
       </T>
       {report && (
         <Pressable
@@ -109,7 +91,7 @@ export function RoomHeader({
   );
 }
 
-/** 선택·메뉴·대화의 가운데 내용이 바뀔 때 살짝 올라오며 나타나게 한다. */
+/** 메뉴·대화의 가운데 내용이 바뀔 때 살짝 올라오며 나타나게 한다. */
 export function EnterView({
   style,
   children,
@@ -156,53 +138,53 @@ function SettingsButton({ mate, onPress }: { mate: MateId; onPress: () => void }
   );
 }
 
-/** 1단계: 처음 한 번만 보이는 스타일 선택. 이후엔 고양이에서 들어온다. */
-export function MateSelect({
-  initial,
-  onDone,
-  onBack,
+/** 메이트 선택 창. 처음 한 번 자동으로 뜨고, 이후엔 고양이를 눌러 연다. 고르면 바로 바뀌고 닫힌다. */
+export function MatePicker({
+  visible,
+  mate,
+  onPick,
+  onClose,
 }: {
-  initial: MateId;
-  onDone: (m: MateId) => void;
-  onBack: () => void;
+  visible: boolean;
+  mate: MateId;
+  onPick: (m: MateId) => void;
+  onClose: () => void;
 }) {
-  const [selected, setSelected] = useState(initial);
-  const current = profile(selected);
   return (
-    <View style={styles.root}>
-      <RoomHeader onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.selectContent} showsVerticalScrollIndicator={false}>
-        <T size={24} weight="800" style={styles.center}>어떤 고양이와 함께할까요?</T>
-        <View style={{ alignItems: "center", gap: 10 }}>
-          <View style={{ borderRadius: 18, paddingVertical: 12, paddingHorizontal: 18, backgroundColor: current.tint }}>
-            <T size={15} weight="700" color={current.ink} style={styles.center}>{current.example}</T>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.dim}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
+        <View style={[styles.dialog, styles.picker, floating]} accessibilityViewIsModal>
+          <T size={18} weight="800" accessibilityRole="header" style={styles.center}>
+            어떤 고양이와 함께할까요?
+          </T>
+          <View style={styles.pickerRow}>
+            {mates.map((m) => (
+              <Pressable
+                key={m.id}
+                accessibilityRole="button"
+                accessibilityLabel={m.name + ", " + m.desc}
+                accessibilityState={{ selected: mate === m.id }}
+                onPress={() => onPick(m.id)}
+                style={({ pressed }) => [
+                  styles.pickerItem,
+                  { backgroundColor: m.tint, borderColor: mate === m.id ? m.ink : "transparent" },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Image source={mateImg[m.id]} resizeMode="contain" style={styles.pickerImg} />
+                <T size={14} weight="700" color={m.ink}>{m.name}</T>
+              </Pressable>
+            ))}
           </View>
-          <View style={{ width: "100%" }}><Hero mate={selected} /></View>
-          <T size={26} weight="800">{current.name}</T>
-          <T size={15} color={colors.textMuted}>{current.breed} · {current.desc}</T>
+          <Button label="닫기" variant="neutral" style={{ height: 44 }} onPress={onClose} />
         </View>
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 16 }}>
-          {mates.map(m => (
-            <Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.name + ", " + m.desc}
-              accessibilityState={{ selected: selected === m.id }} onPress={() => setSelected(m.id)}
-              style={({ pressed }) => [{ alignItems: "center", gap: 6 }, pressed && { opacity: 0.75 }]}>
-              <View style={[styles.mateChoice, { backgroundColor: m.tint, borderColor: selected === m.id ? m.ink : "transparent" }]}>
-                <Image source={mateImg[m.id]} resizeMode="contain" style={{ width: 50, height: 50 }} />
-                {selected === m.id && <View style={[styles.choiceCheck, { backgroundColor: m.ink }]}>
-                  <Ionicons name="checkmark" size={14} color="#fff" />
-                </View>}
-              </View>
-              <T weight="700" color={selected === m.id ? m.ink : colors.textMuted}>{m.name}</T>
-            </Pressable>
-          ))}
-        </View>
-        <Button style={{ backgroundColor: current.ink }} label={current.name + "와 함께하기"} onPress={() => onDone(selected)} />
-      </ScrollView>
-    </View>
+      </View>
+    </Modal>
   );
 }
 
-/** 2단계: {m.greeting} 메뉴 4개 + 자유 질문 입력. */
+/** {m.greeting} 메뉴 4개 + 자유 질문 입력. */
 export function Menu({
   mate,
   initial,
@@ -232,9 +214,9 @@ export function Menu({
           {/* 가운데 정렬로 감싸면 Hero가 이미지 폭으로 줄어 배경 빛이 잘린다 */}
           <View style={{ flexGrow: 1, justifyContent: "center", gap: space[2] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
-              <Hero mate={mate} compact={compact} />
+              <Hero compact={compact} />
               <View style={[styles.modeBadge, { alignSelf: "center", backgroundColor: m.tint, flexDirection: "row", gap: 6 }]}>
-                <T size={13} weight="700" color={m.ink}>{m.name} · {m.desc}</T>
+                <T size={13} weight="700" color={m.ink}>{m.name}</T>
                 <Ionicons name="swap-horizontal" color={m.ink} size={16} />
               </View>
             </Pressable>
