@@ -37,6 +37,7 @@ export const styles = StyleSheet.create({
     width: 72, height: 72, alignItems: "center", justifyContent: "center",
     borderRadius: 36, borderWidth: 2.5, overflow: "hidden",
   },
+  coachTone: { filter: "contrast(0.90) brightness(1.075)" },
   pickerImg: { width: 54, height: 54 },
   menuContent: { flexGrow: 1, padding: space[4], gap: space[5] },
   menuContentCompact: { paddingVertical: space[3], gap: space[4] },

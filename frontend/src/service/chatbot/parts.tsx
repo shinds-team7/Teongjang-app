@@ -19,14 +19,13 @@ import { KeyboardFrame, Composer } from "./Composer";
 import { mateImg, type MateId, matePoster, mateVideo, profile, type TopicId, topics } from "./model";
 import { styles } from "./styles";
 
-const luka = require("../../../assets/chatbot/luka.png");
-
-function Hero({ compact }: { compact: boolean }) {
+function Hero({ compact, active }: { compact: boolean; active: boolean }) {
   return (
     <View style={[styles.hero, compact && styles.menuHero]}>
-      <Image
-        source={luka}
-        resizeMode="contain"
+      <CharacterVideo
+        video={active ? mateVideo : null}
+        poster={matePoster}
+        surfaceType="textureView"
         style={compact ? styles.menuHeroImg : styles.heroImg}
         accessibilityLabel="AI 메이트 캐릭터"
       />
@@ -133,7 +132,7 @@ function SettingsButton({ mate, onPress }: { mate: MateId; onPress: () => void }
       hitSlop={10}
       style={styles.backBtn}
     >
-      <Image source={mateImg[mate]} style={{ width: 34, height: 34 }} />
+      <Image source={mateImg[mate]} style={[styles.coachTone, { width: 34, height: 34 }]} />
     </Pressable>
   );
 }
@@ -177,7 +176,7 @@ export function MatePicker({ mate, onPick, onClose }: {
             <CharacterVideo video={mateVideo} poster={matePoster} style={size}
               surfaceType="textureView" accessibilityLabel="루카 코치" />
           ) : (
-            <Image source={mateImg[selected]} resizeMode="contain" style={size}
+            <Image source={mateImg[selected]} resizeMode="contain" style={[styles.coachTone, size]}
               accessibilityLabel={current.name + " 코치"} />
           )}
           <T size={24} weight="800">{current.name}</T>
@@ -200,7 +199,7 @@ export function MatePicker({ mate, onPick, onClose }: {
                   { backgroundColor: m.tint, borderColor: selected === id ? colors.brand : "transparent" },
                   pressed && { opacity: 0.75 },
                 ]}>
-                <Image source={mateImg[id]} resizeMode="contain" style={styles.pickerImg} />
+                <Image source={mateImg[id]} resizeMode="contain" style={[styles.coachTone, styles.pickerImg]} />
               </Pressable>
             );
           })}
@@ -213,6 +212,7 @@ export function MatePicker({ mate, onPick, onClose }: {
 
 /** {m.greeting} 메뉴 4개 + 자유 질문 입력. */
 export function Menu({
+  active,
   mate,
   initial,
   onBack,
@@ -221,6 +221,7 @@ export function Menu({
   onSend,
 }: {
   mate: MateId;
+  active: boolean;
   initial?: string;
   onBack: () => void;
   onSettings: () => void;
@@ -240,7 +241,7 @@ export function Menu({
         >
           <View style={{ flexGrow: 1, justifyContent: "center", gap: space[2] }}>
             <Pressable accessibilityRole="button" accessibilityLabel="메이트 스타일 바꾸기" onPress={onSettings}>
-              <Hero compact={compact} />
+              <Hero compact={compact} active={active} />
               <View style={[styles.modeBadge, { alignSelf: "center", backgroundColor: m.tint, flexDirection: "row", gap: 6 }]}>
                 <T size={13} weight="700" color={m.ink}>{m.name}</T>
                 <Ionicons name="swap-horizontal" color={m.ink} size={16} />

@@ -319,6 +319,7 @@ function Room() {
       <>
         <View style={picking ? { display: "none" } : styles.root}>
           <Menu
+            active={!picking}
             mate={mate}
             initial={params.question?.slice(0, 300)}
             onBack={() => goBack("/home")}
@@ -482,7 +483,7 @@ function Speaker({ id }: { id: MateId }) {
   const cat = profile(id);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-      <Image source={mateImg[id]} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: cat.tint }} />
+      <Image source={mateImg[id]} style={[styles.coachTone, { width: 30, height: 30, borderRadius: 15, backgroundColor: cat.tint }]} />
       <T size={13} weight="800" color={cat.ink}>{cat.name}</T>
     </View>
   );
